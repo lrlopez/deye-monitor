@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Nuevo orden de las pantallas**: Configuración, Control, **Panel**, Gráfica, Estadísticas y Perfil de energía. Los ajustes quedan a la izquierda del panel y las consultas a la derecha; el equipo arranca en el panel (tercera posición), Control queda a un deslizamiento y Configuración a dos. Los puntos de abajo y el botón de la casa siguen llevando a cada pantalla.
+
 ## [v4.8.0] - 2026-12-19
 
 ### Añadido

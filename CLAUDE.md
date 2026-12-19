@@ -270,11 +270,13 @@ Detalles:
 ## Pantallas (6 tiles horizontales)
 
 ```
-[Dashboard] ←→ [Chart] ←→ [Stats] ←→ [Perfil energía] ←→ [Control] ←→ [Config]
-     0             1          2              3               4            5
+[Config] ←→ [Control] ←→ [Dashboard] ←→ [Chart] ←→ [Stats] ←→ [Perfil energía]
+    0            1             2             3          4             5
 ```
+Desde el 2026-12-19 (tras la v4.8.0) el inicio es la tile 2 (`TILE_IDX_DASH` en `main.cpp`): `setup()` hace `lv_tileview_set_tile(g_tile_dash, LV_ANIM_OFF)`
+tras crearlas; los puntos, el botón de casa y la pista de «toca la casa» usan ese índice. Los `tiles[]` de `main.cpp` van en orden de posición.
 
-### Control (tile 4) — `control_screen.cpp`
+### Control (tile 1) — `control_screen.cpp`
 - Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería», y el horario (248, 250-279) en «Horario»: barra de 24 h, días y editor de tramo en `lv_layer_top()` (inicio acotado por los tramos vecinos, `inv_tou_start_bounds()`). Pestaña «Perfiles» (la primera): hasta 8 perfiles en NVS (`prof`, claves `p0..p7` + `active`; blob de 104 B con versión y CRC32 en `inv_profile.h`, lógica pura probada). Un perfil guarda grupos (`INV_G_MODE/BATT/TOU` → `inv_group_fields()`); aplicarlo es un borrador con esos campos y la misma revisión (`s_prof_pending`). «En uso» = `inv_profile_matches()` con la última lectura. Van en `/api/config/export`/`import` (`inv_profiles`, hex) y la importación avisa con `control_screen_profiles_changed()`.
 - Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
 - Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
@@ -284,12 +286,12 @@ Detalles:
 
 Indicador de posición: puntos de paginación en el borde inferior.
 
-### Dashboard (tile 0)
+### Dashboard (tile 2, inicio)
 - Barra superior 22px: reloj + autoconsumo instantáneo con color (verde≥80%, amarillo≥50%, rojo<50%)
 - 4 tarjetas: Solar, Red, Batería (con barra SOC), Carga
 - Autoconsumo = `(PV - export) / PV × 100` (solo cuando PV > 10W)
 
-### Stats screen (tile 2)
+### Stats screen (tile 4)
 - Dos donuts SVG: CONSUMO y PRODUCCIÓN
 - Navegación día a día (± 6 días)
 - Tap en título → volver a hoy (título en azul si no es hoy)
@@ -300,13 +302,13 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - Solar directo = `load - discharge - import` (mín 0)
 - Autoconsumo = `pv - export - batt_charge` (mín 0)
 
-### Perfil de energía (tile 3) — `energy_profile.cpp`
+### Perfil de energía (tile 5) — `energy_profile.cpp`
 - Reemplaza a la antigua pantalla Summary semanal. Vista mensual: una barra por día
 - Mitad superior: PV + importación + descarga de batería; mitad inferior (negativa):
   consumo + exportación + carga de batería (valores diarios de `Cache.getDaily()`)
 - Navegación mes a mes; escala Y automática con gridlines cada `EP_GRID_STEP` kWh
 
-### Chart screen (tile 1)
+### Chart screen (tile 3)
 - `lv_chart` con 5 series: PV, Grid, Bat, Carga, SOC
 - Datos: `HourAgg` desde `Cache.getHourly()` (sin agregación en tiempo real)
 - Labels eje Y con `add_y_labels()` en contenedor con `LV_OBJ_FLAG_OVERFLOW_VISIBLE`
@@ -316,7 +318,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - **Fix click:** usar `LV_EVENT_PRESSED` (no `LV_EVENT_CLICKED`) con `lv_chart_get_pressed_point()`
 - **Fix scroll accidental:** `lv_obj_remove_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE)`
 
-### Config screen (tile 5)
+### Config screen (tile 0)
 - Scroll vertical habilitado (contenido total ~600px)
 - Menú de 9 tarjetas en 3 columnas, estilo EduBell (enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, **Batería** (`inverter_view.cpp`: configuración leída del inversor y tramo vigente, solo consulta), Gráfica, Telegram, Pantalla, Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
 - **Fix secciones:** `lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE)` para propagar gestos al padre

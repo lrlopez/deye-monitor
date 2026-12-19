@@ -1,6 +1,6 @@
 # Configuración
 
-La quinta pantalla (la última, a la derecha) reúne todos los ajustes del equipo. Desde aquí se puede
+La primera pantalla (en el extremo izquierdo, dos a la izquierda del panel) reúne todos los ajustes del equipo. Desde aquí se puede
 configurar todo sin ordenador.
 
 ## El menú

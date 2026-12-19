@@ -283,6 +283,7 @@ uint32_t                 g_inv_write_seq = 0;
 uint32_t                 g_energy_seq   = 0;
 uint32_t                 g_daily_seq    = 0;
 static lv_obj_t*         g_tileview     = nullptr;
+static const int          TILE_IDX_DASH  = 2;   // posición del inicio en el tileview
 static lv_obj_t*         g_tile_dash    = nullptr;
 static lv_obj_t*         g_tile_chart   = nullptr;
 static lv_obj_t*         g_tile_stats   = nullptr;
@@ -574,13 +575,14 @@ void setup() {
     lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_bg_color(tv, lv_color_hex(0x0D1117), 0);
 
-    // Dashboard(0) → Chart(1) → Stats(2) → Perfil energía(3) → Control(4) → Config(5)
-    g_tile_dash    = lv_tileview_add_tile(tv, 0, 0, LV_DIR_RIGHT);
-    g_tile_chart   = lv_tileview_add_tile(tv, 1, 0, LV_DIR_HOR);
-    g_tile_stats   = lv_tileview_add_tile(tv, 2, 0, LV_DIR_HOR);
-    g_tile_energy  = lv_tileview_add_tile(tv, 3, 0, LV_DIR_HOR);
-    g_tile_control = lv_tileview_add_tile(tv, 4, 0, LV_DIR_HOR);
-    g_tile_config  = lv_tileview_add_tile(tv, 5, 0, LV_DIR_LEFT);
+    // Config(0) → Control(1) → Dashboard(2, inicio) → Chart(3) → Stats(4) → Perfil energía(5)
+    // Los ajustes quedan a la izquierda del inicio y las consultas a la derecha.
+    g_tile_config  = lv_tileview_add_tile(tv, 0, 0, LV_DIR_RIGHT);
+    g_tile_control = lv_tileview_add_tile(tv, 1, 0, LV_DIR_HOR);
+    g_tile_dash    = lv_tileview_add_tile(tv, 2, 0, LV_DIR_HOR);
+    g_tile_chart   = lv_tileview_add_tile(tv, 3, 0, LV_DIR_HOR);
+    g_tile_stats   = lv_tileview_add_tile(tv, 4, 0, LV_DIR_HOR);
+    g_tile_energy  = lv_tileview_add_tile(tv, 5, 0, LV_DIR_LEFT);
 
     dashboard_init(g_tile_dash);
     chart_screen_init(g_tile_chart);
@@ -589,7 +591,12 @@ void setup() {
     control_screen_init(g_tile_control);
     config_screen_init(g_tile_config);
 
+    // Arrancar en el inicio (tercera posición) sin animación
+    lv_obj_update_layout(tv);
+    lv_tileview_set_tile(tv, g_tile_dash, LV_ANIM_OFF);
+
     pagination_dots_init(g_main_screen, 6);
+    pagination_dots_set(TILE_IDX_DASH);
 
     // Botón «inicio»: visible fuera del dashboard
     home_button_init(g_main_screen, []() {
@@ -599,8 +606,8 @@ void setup() {
 
     // DEYE-56: tocar un punto de paginación salta a esa pantalla
     pagination_dots_set_handler([](int idx) {
-        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart, g_tile_stats,
-                             g_tile_energy, g_tile_control, g_tile_config};
+        lv_obj_t* tiles[] = {g_tile_config, g_tile_control, g_tile_dash,
+                             g_tile_chart, g_tile_stats, g_tile_energy};
         if (g_tileview && idx >= 0 && idx < 6)
             lv_tileview_set_tile(g_tileview, tiles[idx], LV_ANIM_ON);
     });
@@ -608,17 +615,17 @@ void setup() {
     lv_obj_add_event_cb(tv, [](lv_event_t* e) {
         lv_obj_t* tile = lv_tileview_get_tile_active(lv_event_get_target_obj(e));
 
-        int idx = 0;
-        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart, g_tile_stats,
-                             g_tile_energy, g_tile_control, g_tile_config};
+        int idx = TILE_IDX_DASH;
+        lv_obj_t* tiles[] = {g_tile_config, g_tile_control, g_tile_dash,
+                             g_tile_chart, g_tile_stats, g_tile_energy};
         for (int i = 0; i < 6; i++) {
             if (tiles[i] == tile) { idx = i; break; }
         }
         pagination_dots_set(idx);
-        home_button_set_dashboard(idx == 0);
+        home_button_set_dashboard(idx == TILE_IDX_DASH);
 
         // DEYE-56: la primera vez que se sale del dashboard, explicar cómo volver
-        if (idx != 0 && !(s_hints & HINT_HOME)) {
+        if (idx != TILE_IDX_DASH && !(s_hints & HINT_HOME)) {
             s_hints |= HINT_HOME;
             Storage.saveHints(s_hints);
             ui_toast_show("Toca la casa para volver al inicio");

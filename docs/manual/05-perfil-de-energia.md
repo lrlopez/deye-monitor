@@ -1,6 +1,6 @@
 # Perfil de energía
 
-La cuarta pantalla muestra el **balance diario de un mes entero**: una barra por día, para ver de
+La última pantalla, en el extremo derecho, muestra el **balance diario de un mes entero**: una barra por día, para ver de
 un golpe cómo ha ido el mes.
 
 ![Perfil de energía mensual](img/pantalla-perfil.png)

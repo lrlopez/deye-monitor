@@ -94,10 +94,11 @@ arranca ya conectado a tu red y leyendo tu inversor.
 ## Moverse por las pantallas
 
 El equipo tiene **seis pantallas** dispuestas en horizontal. Se pasa de una a otra **deslizando el
-dedo** a izquierda o derecha:
+dedo** a izquierda o derecha. El equipo arranca en el **panel**, que es la tercera: a su izquierda
+quedan las pantallas para cambiar cosas y a su derecha, las de consulta.
 
 ```
-Panel ←→ Gráfica ←→ Estadísticas ←→ Perfil de energía ←→ Control ←→ Configuración
+Configuración ←→ Control ←→ Panel ←→ Gráfica ←→ Estadísticas ←→ Perfil de energía
 ```
 
 - Los **puntos** del borde inferior indican en cuál estás. **Se pueden tocar** para saltar

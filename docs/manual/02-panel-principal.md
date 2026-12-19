@@ -1,6 +1,6 @@
 # Panel principal
 
-Es la primera pantalla: todo lo que está pasando **ahora mismo** en tu instalación, actualizado cada
+Es la pantalla con la que arranca el equipo, la tercera empezando por la izquierda: todo lo que está pasando **ahora mismo** en tu instalación, actualizado cada
 cinco segundos.
 
 ![Panel principal](img/pantalla-dashboard.png)

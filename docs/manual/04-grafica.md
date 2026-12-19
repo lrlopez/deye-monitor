@@ -1,6 +1,6 @@
 # Gráfica
 
-La segunda pantalla dibuja la **evolución de las potencias** a lo largo del día (o de la semana), con
+La pantalla a la derecha del panel dibuja la **evolución de las potencias** a lo largo del día (o de la semana), con
 el nivel de la batería superpuesto.
 
 ![Gráfica de las últimas 24 horas](img/pantalla-grafica.png)

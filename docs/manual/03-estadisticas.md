@@ -1,6 +1,6 @@
 # Estadísticas
 
-La tercera pantalla resume **un día completo** de producción y consumo en dos gráficos de anillo,
+La segunda pantalla a la derecha del panel resume **un día completo** de producción y consumo en dos gráficos de anillo,
 con comparaciones frente a ayer y a la semana anterior.
 
 ![Pantalla de estadísticas](img/pantalla-estadisticas.png)

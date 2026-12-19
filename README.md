@@ -51,7 +51,7 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 - Caché en **PSRAM** de toda la historia horaria y diaria para acceso sin latencia
 
 ### Interfaz táctil (LVGL 9)
-- **6 pantallas** deslizables horizontalmente con indicador de posición
+- **6 pantallas** deslizables horizontalmente con indicador de posición: Configuración, Control, **Panel** (inicio, con el que arranca), Gráfica, Estadísticas y Perfil de energía
 - Dashboard de tiempo real con 4 tarjetas, indicador WiFi coloreado, frescura de datos y flechas de tendencia
 - Gráfica diaria con líneas temporales de 5 variables
 - Estadísticas diarias con donuts de consumo/producción, comparativa semana anterior y navegación día a día
@@ -204,11 +204,11 @@ deye-monitor/
 │   ├── psram_cache.h / .cpp       # Caché en PSRAM de toda la historia
 │   ├── psram_alloc.h / .cpp       # Allocator LVGL → PSRAM
 │   │
-│   ├── dashboard.h / .cpp         # Pantalla 0: tiempo real
-│   ├── chart_screen.h / .cpp      # Pantalla 1: gráfica diaria
-│   ├── stats_screen.h / .cpp      # Pantalla 2: estadísticas diarias
-│   ├── energy_profile.h / .cpp    # Pantalla 3: perfil de energía mensual
-│   ├── config_screen.h / .cpp     # Pantalla 4: configuración
+│   ├── dashboard.h / .cpp         # Pantalla de inicio (3.ª): tiempo real
+│   ├── chart_screen.h / .cpp      # 4.ª: gráfica diaria
+│   ├── stats_screen.h / .cpp      # 5.ª: estadísticas diarias
+│   ├── energy_profile.h / .cpp    # 6.ª: perfil de energía mensual
+│   ├── config_screen.h / .cpp     # 1.ª: configuración
 │   ├── splash_screen.h / .cpp     # Pantalla de inicio
 │   ├── calendar_popup.h / .cpp    # Calendario modal
 │   ├── pagination_dots.h / .cpp   # Indicador de posición
@@ -230,7 +230,7 @@ deye-monitor/
 
 ## 📱 Pantallas
 
-### Pantalla 0 — Dashboard
+### Panel (inicio) — Dashboard
 
 Vista principal con datos en tiempo real actualizados cada 5 segundos. La barra superior muestra el icono WiFi con código de color en el extremo izquierdo.
 
@@ -263,7 +263,7 @@ La hora «Act.» cambia de color según la antigüedad: **verde** < 10 s · **am
 
 Las flechas ↑ / ↓ en Batería y Red indican si la potencia ha subido o bajado más de 150 W respecto a la lectura anterior.
 
-### Pantalla 1 — Gráfica diaria
+### Gráfica diaria
 
 Gráfica de líneas con 5 series temporales por hora en una sola vista unificada:
 
@@ -282,7 +282,7 @@ El SOC se superpone a las series de potencia con su propio eje de porcentaje a l
 - Autoescalado o escala fija configurable
 - Refresco automático al llegar las 00:00
 
-### Pantalla 2 — Estadísticas diarias
+### Estadísticas diarias
 
 Donuts de distribución de energía con navegación día a día y selector de calendario.
 
@@ -292,7 +292,7 @@ Donuts de distribución de energía con navegación día a día y selector de ca
 - Tap en el título de fecha → volver a hoy
 - Botón 📅 → calendario mensual con días coloreados según disponibilidad de datos
 
-### Pantalla 3 — Perfil de energía mensual
+### Perfil de energía mensual
 
 Gráfica de barras apiladas simétricas con el balance energético de cada día del mes:
 
@@ -304,7 +304,7 @@ Gráfica de barras apiladas simétricas con el balance energético de cada día 
 - **Tap en el título del mes** → regresa al mes actual (el título se muestra en azul cuando se visualiza un mes anterior)
 - La pantalla se actualiza automáticamente al llegar nuevos datos del inversor
 
-### Pantalla 4 — Configuración
+### Configuración
 
 Formulario scrollable con teclado virtual:
 
@@ -622,7 +622,7 @@ Al iniciar por primera vez, la pantalla de splash mostrará el progreso de inici
 
 Para configurar WiFi y el datalogger:
 
-1. Desliza hasta la **pantalla de configuración** (última, a la derecha)
+1. Desliza hasta la **pantalla de configuración** (la del extremo izquierdo, dos a la izquierda del panel)
 2. Introduce el **SSID** de tu red (o pulsa 🔍 para escanear)
 3. Introduce la **contraseña WiFi**
 4. Introduce la **IP del datalogger** (ver etiqueta del stick WiFi o app SolarmanPV)

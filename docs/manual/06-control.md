@@ -1,7 +1,7 @@
 # Control del inversor
 
-La pantalla **Control**, entre [Perfil de energía](05-perfil-de-energia.md) y
-[Configuración](07-configuracion.md), cambia desde el propio equipo algunos ajustes del inversor: el
+La pantalla **Control**, entre [Configuración](07-configuracion.md) y el
+[panel](02-panel-principal.md) (a un deslizamiento a la izquierda del panel), cambia desde el propio equipo algunos ajustes del inversor: el
 **modo de trabajo**, los de la **batería** y el **horario** (*time of use*), y guarda **perfiles**: conjuntos
 de ajustes con nombre que se aplican con dos toques. Nada se escribe sin que veas antes la lista exacta de
 cambios, y nada se da por aplicado hasta que el equipo lo vuelve a leer del inversor.
