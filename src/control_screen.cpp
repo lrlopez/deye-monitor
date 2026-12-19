@@ -1,5 +1,6 @@
 #include "control_screen.h"
 #include <Arduino.h>
+#include <stdarg.h>
 #include "app_state.h"
 #include "inv_config.h"
 #include "storage.h"
@@ -30,7 +31,7 @@ static const lv_color_t CT_ROW_BG = lv_color_hex(0x161B22);
 
 // ── Filas editables ───────────────────────────────────────────────────────
 enum RowKind : uint8_t { RK_STEP, RK_LIST, RK_SWITCH };
-enum { TAB_MODE = 0, TAB_BATT, TAB_N };
+enum { TAB_MODE = 0, TAB_BATT, TAB_TOU, TAB_N };
 
 struct RowDef {
     uint8_t     tab;
@@ -174,6 +175,7 @@ static uint32_t  s_wait_seq  = 0;
 static uint32_t  s_wait_ms   = 0;
 static uint32_t  s_last_apply_ms = 0;
 static InvConfig s_sent_cfg  = InvConfig();
+static InvConfig s_sent_base = InvConfig();   // la lectura sobre la que se revisó (para contar cambios)
 static uint32_t  s_sent_fields = 0;
 static InvWriteResult s_result;
 
@@ -183,13 +185,20 @@ static uint32_t  changes()    { return s_base.valid ? inv_config_diff(s_base, ta
 
 static int count_bits(uint32_t v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
 
+// Cambios para contarlos a la persona: el horario cuenta por interruptor, días y tramos
+static int count_changes(const InvConfig& from, const InvConfig& to, uint32_t ch) {
+    return count_bits(ch & ~INV_F_TOU) + ((ch & INV_F_TOU) ? inv_tou_changes(from, to) : 0);
+}
+
 // Motivo de una validación fallida, en una frase. `field` recibe la fila a señalar.
 static void check_text(const InvCfgCheck& k, char* out, size_t n, uint32_t* field) {
     uint32_t f = inv_reg_field(k.reg);
     switch (k.err) {
         case INV_CFG_ERR_RANGE: {
             const RowDef* r = row_of(f);
+            const int sl = inv_reg_slot(k.reg);
             if (r && r->kind == RK_STEP) snprintf(out, n, "%s: entre %d y %d %s", r->label, r->min, r->max, r->unit);
+            else if (sl >= 0) snprintf(out, n, "Tramo %d: valor fuera de rango", sl + 1);
             else snprintf(out, n, "Valor fuera de rango (registro %u)", (unsigned)k.reg);
             break;
         }
@@ -198,11 +207,15 @@ static void check_text(const InvCfgCheck& k, char* out, size_t n, uint32_t* fiel
         case INV_CFG_ERR_GRID_A:
             snprintf(out, n, "La corriente desde la red supera la carga máxima"); f = INV_F_GRID_A; break;
         case INV_CFG_ERR_SLOT_SOC:
-            snprintf(out, n, "Un tramo del horario tiene su SOC por debajo del apagado"); f = INV_F_SOC_SHUT; break;
+            snprintf(out, n, "Tramo %d: objetivo por debajo del apagado", inv_reg_slot(k.reg) + 1);
+            f = INV_F_SOC_SHUT | INV_F_TOU; break;
+        case INV_CFG_ERR_SLOT_ORDER:
+        case INV_CFG_ERR_SLOT_TIME:
+            snprintf(out, n, "Tramo %d: las horas deben ir en orden", inv_reg_slot(k.reg) + 1); f = INV_F_TOU; break;
         case INV_CFG_ERR_NOT_VALID:
             snprintf(out, n, "Sin datos del inversor"); f = 0; break;
         default:
-            snprintf(out, n, "El horario leído del inversor no es válido"); f = 0; break;
+            snprintf(out, n, "Valor no válido"); f = 0; break;
     }
     if (field) *field = f;
 }
@@ -364,6 +377,348 @@ static void build_row(int i, int y) {
     lv_obj_set_width(u.hint, W - SX(20) - ctl_w);
 }
 
+
+// ═════════════════════════════════════════════════════════════════════════
+// Pestaña «Horario»: interruptor, días, línea de 24 h y los seis tramos
+// ═════════════════════════════════════════════════════════════════════════
+struct SlotUi { lv_obj_t* box; lv_obj_t* lbl; lv_obj_t* hint; lv_obj_t* btn; };
+static lv_obj_t* s_tou        = nullptr;   // contenedor de la pestaña (dentro de s_body)
+static RowUi     s_tou_row    = {};        // fila del interruptor general
+static lv_obj_t* s_days_box   = nullptr;
+static lv_obj_t* s_days_lbl   = nullptr;
+static lv_obj_t* s_day_btn[7] = {};
+static lv_obj_t* s_tbar       = nullptr;
+static lv_obj_t* s_tseg[INV_TOU_SLOTS + 1] = {};   // el tramo que cruza la medianoche va en dos piezas
+static lv_obj_t* s_thour[INV_TOU_SLOTS]    = {};
+static SlotUi    s_slot[INV_TOU_SLOTS]     = {};
+#define CT_TBAR_H  SY(40)
+
+// Horario que se ve: el del borrador si se ha tocado, si no el leído
+static const InvConfig& tou_cfg() { return (s_touched & INV_F_TOU) ? s_draft : s_base; }
+
+static void tou_begin() { s_draft = inv_config_merge(s_draft, s_base, ~s_touched); }
+static void tou_end() {
+    if (inv_config_diff(s_base, s_draft) & INV_F_TOU) s_touched |= INV_F_TOU; else s_touched &= ~INV_F_TOU;
+    paint();
+}
+
+static void fmt_hhmm(int m, char* out, size_t n) { snprintf(out, n, "%02d:%02d", (m / 60) % 24, m % 60); }
+
+static void slot_ov_open(int i);
+
+static lv_obj_t* mk_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg) {
+    lv_obj_t* o = lv_obj_create(p);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_set_style_bg_color(o, bg, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(o, SS(6), 0);
+    lv_obj_set_style_border_color(o, C_ERR, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    return o;
+}
+
+static void build_tou() {
+    const int W = SCREEN_WIDTH - 2 * CT_PAD, H = CT_ROW_H - SY(4);
+    s_tou = lv_obj_create(s_body);
+    lv_obj_remove_style_all(s_tou);
+    lv_obj_set_pos(s_tou, CT_PAD, SY(4));
+    lv_obj_remove_flag(s_tou, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(s_tou, LV_OBJ_FLAG_CLICKABLE);
+    int y = 0;
+
+    // Interruptor general (registro 248, bit 0)
+    RowUi& u = s_tou_row;
+    u.box = mk_box(s_tou, 0, y, W, H, CT_ROW_BG);
+    u.lbl = mk_label(u.box, &FONT_NORMAL, C_WHITE, "Programación horaria");
+    lv_obj_set_pos(u.lbl, SX(8), SY(4));
+    u.hint = mk_label(u.box, &FONT_SMALL, C_MUTED, "Aplica los tramos en los días marcados");
+    lv_obj_set_pos(u.hint, SX(8), SY(5) + FONT_NORMAL_SIZE);
+    const int sw_w = SX(52), sw_h = SY(26);
+    u.ctl = lv_switch_create(u.box);
+    lv_obj_set_size(u.ctl, sw_w, sw_h);
+    lv_obj_set_pos(u.ctl, W - SX(10) - sw_w, (H - sw_h) / 2);
+    lv_obj_set_style_bg_color(u.ctl, C_GBTN, 0);
+    lv_obj_set_style_bg_color(u.ctl, C_ACCENT, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    no_grey(u.ctl);
+    lv_obj_add_event_cb(u.ctl, [](lv_event_t* e) {
+        tou_begin();
+        s_draft.tou_enabled = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+        tou_end();
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+    y += CT_ROW_H;
+
+    // Días (bit 0 = lunes)
+    s_days_box = mk_box(s_tou, 0, y, W, H, CT_ROW_BG);
+    s_days_lbl = mk_label(s_days_box, &FONT_NORMAL, C_WHITE, "Días");
+    lv_obj_set_pos(s_days_lbl, SX(8), (H - FONT_NORMAL_SIZE) / 2 - SY(1));
+    static const char* const DAY[7] = { "L", "M", "X", "J", "V", "S", "D" };
+    const int D = LV_MIN(H - SY(8), SX(36)), gap = SX(6);
+    for (int i = 0; i < 7; i++) {
+        lv_obj_t* b = mk_btn(s_days_box, D, D, DAY[i], C_GBTN);
+        lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_pos(b, W - SX(8) - (7 - i) * D - (6 - i) * gap, (H - D) / 2);
+        lv_obj_add_event_cb(b, [](lv_event_t* e) {
+            tou_begin();
+            s_draft.days ^= (uint8_t)(1u << (int)(intptr_t)lv_event_get_user_data(e));
+            tou_end();
+        }, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        s_day_btn[i] = b;
+    }
+    y += CT_ROW_H;
+
+    // Línea temporal: cada columna es un tramo y su altura, el objetivo; verde = carga desde la red
+    s_tbar = mk_box(s_tou, 0, y, W, CT_TBAR_H, lv_color_hex(0x21262D));
+    for (int k = 0; k <= INV_TOU_SLOTS; k++) {
+        s_tseg[k] = mk_box(s_tbar, 0, 0, 1, 1, C_RUN);
+        lv_obj_set_style_radius(s_tseg[k], 0, 0);
+    }
+    y += CT_TBAR_H + SY(2);
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        s_thour[i] = mk_label(s_tou, &FONT_SMALL, C_MUTED, "");
+        lv_obj_set_y(s_thour[i], y);
+    }
+    y += FONT_SMALL_SIZE + SY(8);
+
+    // Tramos
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        SlotUi& t = s_slot[i];
+        t.box = mk_box(s_tou, 0, y, W, H, CT_ROW_BG);
+        lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(t.box, [](lv_event_t* e) { slot_ov_open((int)(intptr_t)lv_event_get_user_data(e)); },
+                            LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        t.lbl = mk_label(t.box, &FONT_NORMAL, C_WHITE, "");
+        lv_obj_set_pos(t.lbl, SX(8), SY(4));
+        t.hint = mk_label(t.box, &FONT_SMALL, C_MUTED, "");
+        lv_obj_set_pos(t.hint, SX(8), SY(5) + FONT_NORMAL_SIZE);
+        lv_obj_set_width(t.hint, W - SX(24) - CT_BTN_W);
+        lv_label_set_long_mode(t.hint, LV_LABEL_LONG_CLIP);
+        t.btn = mk_btn(t.box, CT_BTN_W, CT_BTN_H, LV_SYMBOL_EDIT, C_GBTN);
+        lv_obj_set_pos(t.btn, W - SX(6) - CT_BTN_W, (H - CT_BTN_H) / 2);
+        lv_obj_add_event_cb(t.btn, [](lv_event_t* e) { slot_ov_open((int)(intptr_t)lv_event_get_user_data(e)); },
+                            LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        y += CT_ROW_H;
+    }
+    lv_obj_set_size(s_tou, W, y);
+}
+
+static void tou_piece(int k, const InvTouSlot& sl, int from, int to, bool grid, bool on) {
+    const int W = lv_obj_get_width(s_tbar);
+    const int x0 = from * W / 1440, x1 = to * W / 1440;
+    const int h = LV_MAX(CT_TBAR_H * sl.soc / 100, SS(2));
+    lv_obj_set_pos(s_tseg[k], x0, CT_TBAR_H - h);
+    lv_obj_set_size(s_tseg[k], LV_MAX(x1 - x0 - 1, 1), h);
+    lv_obj_set_style_bg_color(s_tseg[k], grid ? lv_color_hex(0x2D7D46) : C_RUN, 0);
+    lv_obj_set_style_bg_opa(s_tseg[k], on ? LV_OPA_COVER : LV_OPA_30, 0);
+    show(s_tseg[k], true);
+}
+
+// `bad_slot`: tramo a marcar en rojo con `why` (-1 ninguno); `bad_days`: días marcados en rojo
+static void paint_tou(int bad_slot, bool bad_days, const char* why) {
+    const InvConfig& c = tou_cfg();
+    const bool ch_on   = c.tou_enabled != s_base.tou_enabled;
+    const bool ch_days = c.days != s_base.days;
+
+    lv_obj_set_style_text_color(s_tou_row.lbl, ch_on ? C_ACCENT2 : C_WHITE, 0);
+    if (lv_obj_has_state(s_tou_row.ctl, LV_STATE_CHECKED) != c.tou_enabled) {
+        if (c.tou_enabled) lv_obj_add_state(s_tou_row.ctl, LV_STATE_CHECKED);
+        else               lv_obj_remove_state(s_tou_row.ctl, LV_STATE_CHECKED);
+    }
+    enable(s_tou_row.ctl, s_writable);
+
+    lv_obj_set_style_text_color(s_days_lbl, bad_days ? C_ERR : ch_days ? C_ACCENT2 : C_WHITE, 0);
+    lv_obj_set_style_border_width(s_days_box, bad_days ? 1 : 0, 0);
+    for (int i = 0; i < 7; i++) {
+        const bool on = (c.days >> i) & 1;
+        lv_obj_set_style_bg_color(s_day_btn[i], on ? C_ACCENT : C_GBTN, 0);
+        lv_obj_set_style_bg_color(s_day_btn[i], on ? C_ACCENT : C_GBTN, LV_STATE_DISABLED);
+        enable(s_day_btn[i], s_writable);
+    }
+
+    // Línea temporal y horas
+    char b[96];
+    int k = 0;
+    const int W = lv_obj_get_width(s_tbar);
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        const InvTouSlot& sl = c.slot[i];
+        const int len = inv_tou_len_min(c, i), a = sl.start_min;
+        show(s_thour[i], len > 0);
+        if (len == 0) continue;
+        const bool grid = sl.grid_charge && c.grid_charge;
+        const int end = a + len;
+        tou_piece(k++, sl, a, LV_MIN(end, 1440), grid, c.tou_enabled);
+        if (end > 1440 && k <= INV_TOU_SLOTS) tou_piece(k++, sl, 0, end - 1440, grid, c.tou_enabled);
+        if (a % 60) snprintf(b, sizeof(b), "%d:%02d", a / 60, a % 60); else snprintf(b, sizeof(b), "%dh", a / 60);
+        lv_label_set_text(s_thour[i], b);
+        lv_obj_update_layout(s_thour[i]);
+        lv_obj_set_x(s_thour[i], LV_MIN(a * W / 1440, W - lv_obj_get_width(s_thour[i])));
+    }
+    for (; k <= INV_TOU_SLOTS; k++) show(s_tseg[k], false);
+
+    // Tramos
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        const InvTouSlot& sl = c.slot[i];
+        const InvTouSlot& was = s_base.slot[i];
+        const SlotUi& t = s_slot[i];
+        const bool used = inv_tou_len_min(c, i) > 0;
+        const bool changed = sl.start_min != was.start_min || sl.power_w != was.power_w || sl.soc != was.soc ||
+                             sl.grid_charge != was.grid_charge;
+        char r[16];
+        inv_tou_range(c, i, r, sizeof(r));
+        snprintf(b, sizeof(b), "%d   %s", i + 1, used ? r : "Sin usar");
+        lv_label_set_text(t.lbl, b);
+        const bool bad = i == bad_slot;
+        lv_obj_set_style_text_color(t.lbl, bad ? C_ERR : changed ? C_ACCENT2 : used ? C_WHITE : C_MUTED, 0);
+        lv_obj_set_style_border_width(t.box, bad ? 1 : 0, 0);
+        if (bad) snprintf(b, sizeof(b), "%s", why);
+        else     snprintf(b, sizeof(b), "Objetivo %u %%, %u W%s", (unsigned)sl.soc, (unsigned)sl.power_w,
+                          sl.grid_charge ? ", carga con la red" : "");
+        lv_label_set_text(t.hint, b);
+        lv_obj_set_style_text_color(t.hint, bad ? C_ERR : changed ? C_ACCENT2 : C_MUTED, 0);
+        enable(t.btn, s_writable);
+        if (s_writable) lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+// ── Editor de un tramo (capa propia sobre lv_layer_top) ───────────────────
+enum { SL_START = 0, SL_POWER, SL_SOC, SL_N };
+static lv_obj_t*  s_sl_ov    = nullptr;
+static lv_obj_t*  s_sl_title = nullptr;
+static lv_obj_t*  s_sl_sub   = nullptr;
+static lv_obj_t*  s_sl_val[SL_N]   = {};
+static lv_obj_t*  s_sl_minus[SL_N] = {};
+static lv_obj_t*  s_sl_plus[SL_N]  = {};
+static lv_obj_t*  s_sl_grid  = nullptr;
+static int        s_sl_i     = 0;
+static InvTouSlot s_sl       = {};
+static int        s_sl_lo = 0, s_sl_hi = 1435;
+
+static void slot_ov_paint() {
+    char b[48];
+    const InvConfig& c = tou_cfg();
+    InvConfig tmp = c; tmp.slot[s_sl_i] = s_sl;
+    const int end = inv_tou_end_min(tmp, s_sl_i);
+    char e[8]; fmt_hhmm(end, e, sizeof(e));
+    snprintf(b, sizeof(b), "Acaba a las %s, cuando empieza el siguiente", e);
+    lv_label_set_text(s_sl_sub, b);
+    fmt_hhmm(s_sl.start_min, b, sizeof(b));                  lv_label_set_text(s_sl_val[SL_START], b);
+    snprintf(b, sizeof(b), "%u W", (unsigned)s_sl.power_w);  lv_label_set_text(s_sl_val[SL_POWER], b);
+    snprintf(b, sizeof(b), "%u %%", (unsigned)s_sl.soc);     lv_label_set_text(s_sl_val[SL_SOC], b);
+    enable(s_sl_minus[SL_START], s_sl.start_min > s_sl_lo);
+    enable(s_sl_plus[SL_START],  s_sl.start_min < s_sl_hi);
+    enable(s_sl_minus[SL_POWER], s_sl.power_w > 0);
+    enable(s_sl_plus[SL_POWER],  s_sl.power_w < TUNE_INV_MAX_W);
+    enable(s_sl_minus[SL_SOC],   s_sl.soc > c.soc_shutdown);
+    enable(s_sl_plus[SL_SOC],    s_sl.soc < 100);
+    if (lv_obj_has_state(s_sl_grid, LV_STATE_CHECKED) != s_sl.grid_charge) {
+        if (s_sl.grid_charge) lv_obj_add_state(s_sl_grid, LV_STATE_CHECKED);
+        else                  lv_obj_remove_state(s_sl_grid, LV_STATE_CHECKED);
+    }
+}
+
+static void slot_step_cb(lv_event_t* e) {
+    const int f = (int)(intptr_t)lv_event_get_user_data(e);
+    const int dir = lv_event_get_target_obj(e) == s_sl_plus[f] ? 1 : -1;
+    const InvConfig& c = tou_cfg();
+    // Fuera de la rejilla (p. ej. 42 %), al múltiplo siguiente en la dirección pulsada
+    auto stepv = [dir](int cur, int st) { return (cur % st) ? (dir > 0 ? (cur / st + 1) * st : (cur / st) * st) : cur + dir * st; };
+    if (f == SL_START) s_sl.start_min = (uint16_t)LV_CLAMP(s_sl_lo, stepv(s_sl.start_min, 5), s_sl_hi);
+    if (f == SL_POWER) s_sl.power_w   = (uint16_t)LV_CLAMP(0, stepv(s_sl.power_w, 100), TUNE_INV_MAX_W);
+    if (f == SL_SOC)   s_sl.soc       = (uint8_t)LV_CLAMP((int)c.soc_shutdown, stepv(s_sl.soc, 1), 100);
+    slot_ov_paint();
+}
+
+static void slot_ov_open(int i) {
+    if (!s_writable || !s_base.valid || s_ov_state != OV_NONE) return;
+    const InvConfig& c = tou_cfg();
+    s_sl_i = i;
+    s_sl = c.slot[i];
+    inv_tou_start_bounds(c, i, s_sl_lo, s_sl_hi);
+    char b[24]; snprintf(b, sizeof(b), "Tramo %d", i + 1);
+    lv_label_set_text(s_sl_title, b);
+    slot_ov_paint();
+    show(s_sl_ov, true);
+    lv_obj_move_foreground(s_sl_ov);
+}
+
+static void build_slot_overlay() {
+    s_sl_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_sl_ov);
+    lv_obj_set_size(s_sl_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(s_sl_ov, C_OVERLAY, 0);
+    lv_obj_set_style_bg_opa(s_sl_ov, LV_OPA_60, 0);
+    lv_obj_add_flag(s_sl_ov, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(s_sl_ov, LV_OBJ_FLAG_SCROLLABLE);
+
+    const int PW = SX(400), PAD = SX(12), IW = PW - 2 * PAD;
+    const int RH = CT_BTN_H + SY(8);
+    lv_obj_t* p = lv_obj_create(s_sl_ov);
+    lv_obj_set_size(p, PW, LV_SIZE_CONTENT);
+    lv_obj_center(p);
+    lv_obj_set_style_bg_color(p, C_CARD, 0);
+    lv_obj_set_style_border_color(p, C_BORDER, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_radius(p, UI_RADIUS, 0);
+    lv_obj_set_style_pad_all(p, PAD, 0);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+
+    int y = 0;
+    s_sl_title = mk_label(p, &FONT_NORMAL, C_WHITE, "");
+    lv_obj_set_pos(s_sl_title, 0, y);
+    y += FONT_NORMAL_SIZE + SY(4);
+    s_sl_sub = mk_label(p, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_pos(s_sl_sub, 0, y);
+    y += FONT_SMALL_SIZE + SY(8);
+
+    static const char* const LBL[SL_N] = { "Empieza", "Potencia", "Objetivo de batería" };
+    for (int f = 0; f < SL_N; f++) {
+        lv_obj_t* l = mk_label(p, &FONT_NORMAL, C_WHITE, LBL[f]);
+        lv_obj_set_pos(l, 0, y + (CT_BTN_H - FONT_NORMAL_SIZE) / 2 - SY(1));
+        const int x0 = IW - CT_BTN_W * 2 - CT_VAL_W;
+        s_sl_minus[f] = mk_btn(p, CT_BTN_W, CT_BTN_H, LV_SYMBOL_MINUS, C_GBTN);
+        lv_obj_set_pos(s_sl_minus[f], x0, y);
+        s_sl_val[f] = mk_label(p, &FONT_NORMAL, C_WHITE, "");
+        lv_obj_set_width(s_sl_val[f], CT_VAL_W);
+        lv_obj_set_style_text_align(s_sl_val[f], LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(s_sl_val[f], x0 + CT_BTN_W, y + (CT_BTN_H - FONT_NORMAL_SIZE) / 2 - SY(1));
+        s_sl_plus[f] = mk_btn(p, CT_BTN_W, CT_BTN_H, LV_SYMBOL_PLUS, C_GBTN);
+        lv_obj_set_pos(s_sl_plus[f], x0 + CT_BTN_W + CT_VAL_W, y);
+        for (lv_obj_t* b : { s_sl_minus[f], s_sl_plus[f] }) {
+            lv_obj_add_event_cb(b, slot_step_cb, LV_EVENT_SHORT_CLICKED, (void*)(intptr_t)f);
+            lv_obj_add_event_cb(b, slot_step_cb, LV_EVENT_LONG_PRESSED_REPEAT, (void*)(intptr_t)f);
+        }
+        y += RH;
+    }
+    lv_obj_t* gl = mk_label(p, &FONT_NORMAL, C_WHITE, "Cargar desde la red");
+    lv_obj_set_pos(gl, 0, y + (CT_BTN_H - FONT_NORMAL_SIZE) / 2 - SY(1));
+    const int sw_w = SX(52), sw_h = SY(26);
+    s_sl_grid = lv_switch_create(p);
+    lv_obj_set_size(s_sl_grid, sw_w, sw_h);
+    lv_obj_set_pos(s_sl_grid, IW - sw_w - SX(4), y + (CT_BTN_H - sw_h) / 2);
+    lv_obj_set_style_bg_color(s_sl_grid, C_GBTN, 0);
+    lv_obj_set_style_bg_color(s_sl_grid, C_ACCENT, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_add_event_cb(s_sl_grid, [](lv_event_t* e) {
+        s_sl.grid_charge = lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+    y += RH + SY(6);
+
+    const int bw = SX(118), bh = FONT_NORMAL_SIZE + SY(14);
+    lv_obj_t* ok = mk_btn(p, bw, bh, "Aceptar", C_BTN);
+    lv_obj_set_pos(ok, IW - bw, y);
+    lv_obj_add_event_cb(ok, [](lv_event_t*) {
+        show(s_sl_ov, false);
+        tou_begin();
+        s_draft.slot[s_sl_i] = s_sl;
+        tou_end();
+    }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* cancel = mk_btn(p, bw, bh, "Cancelar", C_GBTN);
+    lv_obj_set_pos(cancel, IW - 2 * bw - SX(8), y);
+    lv_obj_add_event_cb(cancel, [](lv_event_t*) { show(s_sl_ov, false); }, LV_EVENT_CLICKED, nullptr);
+    show(s_sl_ov, false);
+}
+
 static void select_tab(int t) {
     s_cur_tab = t;
     for (int k = 0; k < TAB_N; k++) {
@@ -375,6 +730,7 @@ static void select_tab(int t) {
         show(s_row[i].box, on);
         if (on) { lv_obj_set_y(s_row[i].box, y); y += CT_ROW_H; }
     }
+    show(s_tou, t == TAB_TOU);
     lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
     paint();
 }
@@ -399,7 +755,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Barra superior: [casa] [Modo][Batería]  ...  leído hace N min ──────
-    static const char* const TAB_TXT[TAB_N] = { "Modo", "Batería" };
+    static const char* const TAB_TXT[TAB_N] = { "Modo", "Batería", "Horario" };
     for (int k = 0; k < TAB_N; k++) {
         s_tab[k] = mk_btn(tile, CT_TAB_W, NAV_BTN_H, TAB_TXT[k], C_GBTN);
         lv_obj_set_pos(s_tab[k], NAV_PREV_X + k * (CT_TAB_W + SX(4)), (NAV_H - NAV_BTN_H) / 2);
@@ -418,6 +774,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_set_scroll_dir(s_body, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(s_body, LV_SCROLLBAR_MODE_AUTO);
     for (int i = 0; i < ROW_N; i++) build_row(i, 0);
+    build_tou();
     s_empty = mk_label(s_body, &FONT_NORMAL, C_MUTED, "Sin datos del inversor todavía.\nSe leen al conectar con el datalogger.");
     lv_obj_set_style_text_align(s_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_empty, LV_ALIGN_CENTER, 0, 0);
@@ -445,6 +802,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_set_height(s_foot_lbl, FONT_SMALL_SIZE + SY(4));
 
     build_overlay();
+    build_slot_overlay();
     select_tab(TAB_MODE);
 }
 
@@ -454,6 +812,7 @@ static void paint() {
     const bool have = s_base.valid;
     show(s_empty, !have);
     for (int i = 0; i < ROW_N; i++) if (ROWS[i].tab == s_cur_tab) show(s_row[i].box, have);
+    show(s_tou, have && s_cur_tab == TAB_TOU);
 
     // Validación del borrador: la fila con el problema, en rojo y con el motivo
     const uint32_t ch = changes();
@@ -507,8 +866,12 @@ static void paint() {
         }
     }
 
+    int bad_slot = -1;
+    if (bad & INV_F_TOU) bad_slot = inv_reg_slot(chk.reg);
+    paint_tou(bad_slot, (bad & INV_F_TOU) && chk.reg == 248, why);
+
     // Pie
-    const int n = count_bits(ch);
+    const int n = count_changes(s_base, target_cfg(), ch);
     if (!s_writable) {
         lv_label_set_text(s_foot_lbl, "Solo consulta. Permite los cambios en Configuración > Inversor.");
         lv_obj_set_style_text_color(s_foot_lbl, C_MUTED, 0);
@@ -570,7 +933,7 @@ static void ov_buttons(const char* a, const char* b, const char* c) {
 static void ov_fill_review() {
     const InvConfig t = target_cfg();
     const uint32_t ch = changes();
-    char body[512] = "", warn[256] = "";
+    char body[1024] = "", warn[512] = "";
     size_t bl = 0, wl = 0;
     for (int i = 0; i < ROW_N; i++) {
         const RowDef& r = ROWS[i];
@@ -581,9 +944,66 @@ static void ov_fill_review() {
         bl += snprintf(body + bl, bl < sizeof(body) ? sizeof(body) - bl : 0, "%s%s: %s " LV_SYMBOL_RIGHT " %s",
                        bl ? "\n" : "", r.label, a, z);
     }
+    auto add_line = [&](const char* fmt, ...) {
+        if (bl >= sizeof(body)) return;
+        if (bl) body[bl++] = '\n';
+        va_list ap; va_start(ap, fmt);
+        bl += vsnprintf(body + bl, bl < sizeof(body) ? sizeof(body) - bl : 0, fmt, ap);
+        va_end(ap);
+    };
     auto add_warn = [&](const char* w) {
         wl += snprintf(warn + wl, wl < sizeof(warn) ? sizeof(warn) - wl : 0, "%s" LV_SYMBOL_WARNING " %s", wl ? "\n" : "", w);
     };
+    if (ch & INV_F_TOU) {
+        const InvConfig& a = s_base;
+        if (a.tou_enabled != t.tou_enabled)
+            add_line("Programación horaria: %s " LV_SYMBOL_RIGHT " %s", a.tou_enabled ? "Sí" : "No", t.tou_enabled ? "Sí" : "No");
+        if (a.days != t.days) {
+            char d0[24], d1[24]; inv_days_text(a.days, d0, sizeof(d0)); inv_days_text(t.days, d1, sizeof(d1));
+            add_line("Días: %s " LV_SYMBOL_RIGHT " %s", d0, d1);
+        }
+        for (int i = 0; i < INV_TOU_SLOTS; i++) {
+            const InvTouSlot &x = a.slot[i], &y = t.slot[i];
+            char parts[160] = ""; size_t pl = 0;
+            auto part = [&](const char* fmt, ...) {
+                if (pl) pl += snprintf(parts + pl, pl < sizeof(parts) ? sizeof(parts) - pl : 0, ", ");
+                va_list ap; va_start(ap, fmt);
+                pl += vsnprintf(parts + pl, pl < sizeof(parts) ? sizeof(parts) - pl : 0, fmt, ap);
+                va_end(ap);
+            };
+            if (x.start_min != y.start_min) {
+                char h0[8], h1[8]; fmt_hhmm(x.start_min, h0, sizeof(h0)); fmt_hhmm(y.start_min, h1, sizeof(h1));
+                part("empieza %s " LV_SYMBOL_RIGHT " %s", h0, h1);
+            }
+            if (x.soc != y.soc)                 part("objetivo %u " LV_SYMBOL_RIGHT " %u %%", (unsigned)x.soc, (unsigned)y.soc);
+            if (x.power_w != y.power_w)         part("%u " LV_SYMBOL_RIGHT " %u W", (unsigned)x.power_w, (unsigned)y.power_w);
+            if (x.grid_charge != y.grid_charge) part("carga con la red: %s", y.grid_charge ? "Sí" : "No");
+            if (pl) add_line("Tramo %d: %s", i + 1, parts);
+        }
+        if (t.tou_enabled && (t.days & 0x7F) == 0) add_warn("Programación activa sin ningún día marcado: no se aplicará.");
+        bool warned_grid = false, warned_low = false, warned_off = false;
+        for (int i = 0; i < INV_TOU_SLOTS; i++) {
+            const InvTouSlot &x = a.slot[i], &y = t.slot[i];
+            const bool ch_slot = x.start_min != y.start_min || x.power_w != y.power_w || x.soc != y.soc || x.grid_charge != y.grid_charge;
+            if (!ch_slot || inv_tou_len_min(t, i) == 0) continue;
+            char w[120];
+            if (y.grid_charge && t.grid_charge && !warned_grid) {
+                warned_grid = true;
+                snprintf(w, sizeof(w), "Tramo %d cargará la batería con la red hasta el %u %%.", i + 1, (unsigned)y.soc);
+                add_warn(w);
+            }
+            if (y.grid_charge && !t.grid_charge && !warned_off) {
+                warned_off = true;
+                snprintf(w, sizeof(w), "Tramo %d marca carga con la red, pero \"Cargar desde la red\" está desactivado.", i + 1);
+                add_warn(w);
+            }
+            if (y.soc < t.soc_low && !warned_low) {
+                warned_low = true;
+                snprintf(w, sizeof(w), "Tramo %d deja bajar la batería por debajo del nivel de batería baja.", i + 1);
+                add_warn(w);
+            }
+        }
+    }
     if ((ch & INV_F_GRID_CHARGE) && t.grid_charge)
         add_warn("La batería podrá cargarse desde la red en los tramos marcados.");
     if ((ch & (INV_F_SELL_W | INV_F_SOLAR_SELL)) && t.solar_sell && t.max_sell_w == 0)
@@ -633,6 +1053,7 @@ static void ov_apply() {
         return;
     }
     s_sent_cfg    = target_cfg();
+    s_sent_base   = s_base;
     s_sent_fields = changes();
     g_inv_write_target = s_sent_cfg;
     g_inv_write_fields = s_sent_fields;
@@ -657,7 +1078,7 @@ static void ov_result() {
     char b[200];
     const char* title = "";
     lv_color_t col = C_ERR;
-    const int n = count_bits(s_sent_fields);
+    const int n = count_changes(s_sent_base, s_sent_cfg, s_sent_fields);
     const bool wrote = r.status == INV_WR_OK || r.status == INV_WR_PARTIAL;
     if (wrote && r.before_ok) {   // valores de antes, para «Deshacer»
         InvConfig before;

@@ -275,7 +275,7 @@ Detalles:
 ```
 
 ### Control (tile 4) — `control_screen.cpp`
-- Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería»; el horario (fase 3) y los perfiles (fase 4) están pendientes.
+- Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería», y el horario (248, 250-279) en «Horario»: barra de 24 h, días y editor de tramo en `lv_layer_top()` (inicio acotado por los tramos vecinos, `inv_tou_start_bounds()`). Los perfiles (fase 4) están pendientes.
 - Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
 - Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
 - Interruptor general «Permitir cambios en el inversor» (Configuración → Inversor, NVS `inv_wr`, apagado por defecto, solo desde la pantalla táctil): sin él, solo consulta.

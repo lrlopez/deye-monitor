@@ -231,17 +231,21 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
     }
     if (c.grid_charge_a > c.max_charge_a) { r.err = INV_CFG_ERR_GRID_A; r.reg = 230; return r; }
     if (c.days > 0x7F) { r.err = INV_CFG_ERR_RANGE; r.reg = 248; return r; }
-    int descents = 0;
+    int descents = 0, bad_order = 0;
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
         const InvTouSlot& s = c.slot[i];
         if (s.start_min >= 1440) { r.err = INV_CFG_ERR_SLOT_TIME; r.reg = (uint16_t)(250 + i); return r; }
         if (s.power_w > TUNE_INV_MAX_W) { r.err = INV_CFG_ERR_RANGE; r.reg = (uint16_t)(256 + i); return r; }
         if (s.soc > 100) { r.err = INV_CFG_ERR_RANGE; r.reg = (uint16_t)(268 + i); return r; }
         if (s.soc < c.soc_shutdown) { r.err = INV_CFG_ERR_SLOT_SOC; r.reg = (uint16_t)(268 + i); return r; }
-        if (c.slot[(i + 1) % INV_TOU_SLOTS].start_min < s.start_min) descents++;
+        if (c.slot[(i + 1) % INV_TOU_SLOTS].start_min < s.start_min) {
+            // Se señala el primer salto atrás a mitad de la lista (el del último al primero es la medianoche)
+            if (i + 1 < INV_TOU_SLOTS && !bad_order) bad_order = i + 1;
+            descents++;
+        }
     }
     // Los tramos recorren el día en orden: como mucho un salto atrás, el que cruza la medianoche
-    if (descents > 1) { r.err = INV_CFG_ERR_SLOT_ORDER; r.reg = 250; return r; }
+    if (descents > 1) { r.err = INV_CFG_ERR_SLOT_ORDER; r.reg = (uint16_t)(250 + bad_order); return r; }
     return r;
 }
 
@@ -415,6 +419,50 @@ inline uint32_t inv_reg_field(uint16_t reg) {
         case 230: return INV_F_GRID_A;      case 229: return INV_F_GRID_SOC;
         default:  return (reg >= 248 && reg <= 279) ? INV_F_TOU : 0;
     }
+}
+
+// Días de la programación como letras («L M X J V»), «Todos» o «Ninguno»
+inline void inv_days_text(uint8_t days, char* out, size_t n) {
+    static const char* const D[7] = { "L", "M", "X", "J", "V", "S", "D" };
+    days &= 0x7F;
+    if (days == 0x7F) { snprintf(out, n, "Todos"); return; }
+    if (days == 0)    { snprintf(out, n, "Ninguno"); return; }
+    size_t l = 0;
+    out[0] = '\0';
+    for (int i = 0; i < 7; i++)
+        if ((days >> i) & 1) l += snprintf(out + l, l < n ? n - l : 0, "%s%s", l ? " " : "", D[i]);
+}
+
+// Margen para la hora de inicio del tramo `i` (en minutos, paso de 5) sin desordenar el día: entre el
+// inicio del anterior y el del siguiente. El primero puede empezar desde las 00:00 y el último llegar a
+// las 23:55. Si el horario leído ya cruza la medianoche a mitad de la lista, no hay margen coherente:
+// entonces se deja todo el día y la validación decide.
+inline void inv_tou_start_bounds(const InvConfig& c, int i, int& lo, int& hi) {
+    lo = i > 0 ? c.slot[i - 1].start_min : 0;
+    hi = i < INV_TOU_SLOTS - 1 ? c.slot[i + 1].start_min : 1435;
+    if (lo > hi) { lo = 0; hi = 1435; }
+    lo = (lo + 4) / 5 * 5;
+    hi = hi / 5 * 5;
+    if (lo > hi) { lo = 0; hi = 1435; }
+}
+
+// Cuántos ajustes del horario difieren: interruptor, días y cada tramo cuentan uno
+inline int inv_tou_changes(const InvConfig& a, const InvConfig& b) {
+    int n = (a.tou_enabled != b.tou_enabled) + (a.days != b.days);
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        const InvTouSlot &x = a.slot[i], &y = b.slot[i];
+        n += x.start_min != y.start_min || x.power_w != y.power_w || x.soc != y.soc || x.grid_charge != y.grid_charge;
+    }
+    return n;
+}
+
+// Tramo al que se refiere un registro del horario (250-279); -1 si ninguno
+inline int inv_reg_slot(uint16_t reg) {
+    if (reg >= 250 && reg <= 279) {
+        const int k = (reg - 250) % 6;
+        return (reg >= 262 && reg <= 267) ? -1 : k;   // 262-267: tensiones, no se editan
+    }
+    return -1;
 }
 
 // Resultado de una escritura completa (lectura, escritura FC 16 y relectura) en SolarmanClient

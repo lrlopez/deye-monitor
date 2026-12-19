@@ -1,3 +1,4 @@
+#include <functional>
 #include "pagination_dots.h"
 #include "home_button.h"
 #include "ui_toast.h"
@@ -213,7 +214,38 @@ static void build_scene(const char* name, lv_obj_t* scr) {
                     for (int t = 0; t < times; t++) lv_obj_send_event(b, LV_EVENT_SHORT_CLICKED, nullptr);
             }
         };
-        const bool batt = strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
+        if (!strncmp(name, "ctl_tou", 7)) {               // ctl_tou / ctl_tou_slot (editor) / ctl_tou_edit (borrador) / ctl_tou_review
+            click_label(scr, "Horario"); run(100);
+            if (strcmp(name, "ctl_tou")) {
+                lv_obj_t* l = find_label(scr, "2   04:00-08:00");
+                if (!l) { fprintf(stderr, "sin tramo 2\n"); exit(2); }
+                lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, nullptr); run(100);
+                lv_obj_t* top = lv_layer_top();
+                auto press = [&](int row, const char* sym, int n) {   // fila del editor: 0 empieza, 1 potencia, 2 objetivo
+                    int seen = 0;
+                    std::function<void(lv_obj_t*)> walk = [&](lv_obj_t* o) {
+                        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+                        if (lv_obj_check_type(o, &lv_button_class) && lv_obj_get_child_count(o) &&
+                            !strcmp(lv_label_get_text(lv_obj_get_child(o, 0)), sym)) {
+                            if (seen++ == row) for (int t = 0; t < n; t++) lv_obj_send_event(o, LV_EVENT_SHORT_CLICKED, nullptr);
+                            return;
+                        }
+                        for (uint32_t k = 0; k < lv_obj_get_child_count(o); k++) walk(lv_obj_get_child(o, k));
+                    };
+                    walk(top);
+                };
+                press(0, LV_SYMBOL_PLUS, 12); press(2, LV_SYMBOL_MINUS, 10);   // tramo 2: 05:00 y 80 %
+                run(100);
+                if (strcmp(name, "ctl_tou_slot")) {
+                    click_label(top, "Aceptar"); run(100);
+                    lv_obj_t* d = find_label(scr, "D"); if (d) lv_obj_send_event(lv_obj_get_parent(d), LV_EVENT_CLICKED, nullptr);
+                    run(100);
+                    if (!strcmp(name, "ctl_tou_review")) { click_label(scr, "Revisar"); run(200); }
+                }
+            }
+            run(300);
+        }
+        const bool batt = strncmp(name, "ctl_tou", 7) && strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
         if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
         if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);
         else if (strcmp(name, "ctl_batt") && batt) { step("Carga m\xC3\xA1xima", LV_SYMBOL_PLUS, 4); step("Apagado", LV_SYMBOL_PLUS, 2); }

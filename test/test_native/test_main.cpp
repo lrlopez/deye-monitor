@@ -1592,6 +1592,38 @@ void test_inv_reg_field() {
     TEST_ASSERT_EQUAL_UINT32(0, inv_reg_field(204));
 }
 
+void test_inv_tou_helpers() {
+    char b[24];
+    inv_days_text(0x1F, b, sizeof b); TEST_ASSERT_EQUAL_STRING("L M X J V", b);
+    inv_days_text(0x7F, b, sizeof b); TEST_ASSERT_EQUAL_STRING("Todos", b);
+    inv_days_text(0x00, b, sizeof b); TEST_ASSERT_EQUAL_STRING("Ninguno", b);
+    inv_days_text(0x60, b, sizeof b); TEST_ASSERT_EQUAL_STRING("S D", b);
+
+    const InvConfig c = inv_dump_cfg();   // 0:00, 4:00, 8:00, 12:00, 16:00, 22:00
+    int lo, hi;
+    inv_tou_start_bounds(c, 0, lo, hi); TEST_ASSERT_EQUAL_INT(0, lo);    TEST_ASSERT_EQUAL_INT(240, hi);
+    inv_tou_start_bounds(c, 2, lo, hi); TEST_ASSERT_EQUAL_INT(240, lo);  TEST_ASSERT_EQUAL_INT(720, hi);
+    inv_tou_start_bounds(c, 5, lo, hi); TEST_ASSERT_EQUAL_INT(960, lo);  TEST_ASSERT_EQUAL_INT(1435, hi);
+    InvConfig w = c; w.slot[3].start_min = 100;                            // horario leído ya desordenado
+    inv_tou_start_bounds(w, 2, lo, hi); TEST_ASSERT_EQUAL_INT(0, lo);    TEST_ASSERT_EQUAL_INT(1435, hi);
+
+    InvConfig t = c; t.days = 0x1F; t.slot[1].soc = 80; t.slot[1].start_min = 300;
+    TEST_ASSERT_EQUAL_INT(2, inv_tou_changes(c, t));
+    TEST_ASSERT_EQUAL_INT(0, inv_tou_changes(c, c));
+
+    TEST_ASSERT_EQUAL_INT(1, inv_reg_slot(251));
+    TEST_ASSERT_EQUAL_INT(1, inv_reg_slot(257));
+    TEST_ASSERT_EQUAL_INT(5, inv_reg_slot(273));
+    TEST_ASSERT_EQUAL_INT(-1, inv_reg_slot(263));
+    TEST_ASSERT_EQUAL_INT(-1, inv_reg_slot(248));
+
+    // Un tramo que empieza antes que el anterior (y no por la medianoche) se señala a él
+    InvConfig o = c; o.slot[3].start_min = 300;   // 12:00 -> 05:00, entre 08:00 y 16:00
+    const InvCfgCheck k = inv_config_validate(o);
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_SLOT_ORDER, k.err);
+    TEST_ASSERT_EQUAL_UINT16(253, k.reg);
+}
+
 void test_solarman_write_frame() {
     const uint16_t v = 2;
     uint8_t f[128];
@@ -1676,6 +1708,7 @@ int main(int, char**) {
     RUN_TEST(test_inv_merge_only_edited_fields);
     RUN_TEST(test_inv_merge_encode_plan);
     RUN_TEST(test_inv_reg_field);
+    RUN_TEST(test_inv_tou_helpers);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);
