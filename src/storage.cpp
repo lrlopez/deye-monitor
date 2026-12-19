@@ -11,6 +11,7 @@ static String nvs_str(Preferences& p, const char* key, const char* def) {
 }
 
 static const char* NS_CFG    = "cfg";
+static const char* NS_PROF   = "prof";
 static const char* NS_HIST_D = "hist_d";
 static const char* NS_HIST_H = "hist_h";
 
@@ -292,6 +293,68 @@ void StorageManager::saveInvWritable(bool enabled) {
     Preferences p;
     p.begin(NS_CFG, false);
     p.putBool("inv_wr", enabled);
+    p.end();
+}
+
+// ── Perfiles del inversor ─────────────────────────────────────────────────
+// Se abre en escritura también para leer: en solo lectura, un espacio aún no creado registra un error.
+int StorageManager::loadProfiles(InvProfile* out, uint8_t* state) {
+    Preferences p;
+    int n = 0;
+    const bool open = p.begin(NS_PROF, false);
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        out[i] = InvProfile();
+        state[i] = PROF_EMPTY;
+        if (!open) continue;
+        char key[4]; snprintf(key, sizeof(key), "p%d", i);
+        if (!p.isKey(key)) continue;
+        uint8_t b[INV_PROF_BLOB];
+        const size_t len = p.getBytesLength(key);
+        const bool ok = len == sizeof(b) && p.getBytes(key, b, sizeof(b)) == sizeof(b) &&
+                        inv_profile_decode(b, (int)len, out[i]);
+        state[i] = ok ? PROF_OK : PROF_BAD;
+        n++;
+    }
+    if (open) p.end();
+    return n;
+}
+
+bool StorageManager::saveProfile(int i, const InvProfile& prof) {
+    if (i < 0 || i >= INV_PROF_MAX) return false;
+    uint8_t b[INV_PROF_BLOB];
+    if (!inv_profile_encode(prof, b, sizeof(b))) return false;
+    Preferences p;
+    if (!p.begin(NS_PROF, false)) return false;
+    char key[4]; snprintf(key, sizeof(key), "p%d", i);
+    const bool ok = p.putBytes(key, b, sizeof(b)) == sizeof(b);
+    p.end();
+    return ok;
+}
+
+void StorageManager::deleteProfile(int i) {
+    if (i < 0 || i >= INV_PROF_MAX) return;
+    Preferences p;
+    if (!p.begin(NS_PROF, false)) return;
+    char key[4]; snprintf(key, sizeof(key), "p%d", i);
+    if (p.isKey(key)) p.remove(key);
+    if (p.getChar("active", -1) == i) p.remove("active");
+    p.end();
+}
+
+int8_t StorageManager::loadActiveProfile() {
+    Preferences p;
+    if (!p.begin(NS_PROF, false)) return -1;
+    const int8_t v = p.isKey("active") ? p.getChar("active", -1) : -1;
+    p.end();
+    return v;
+}
+
+void StorageManager::saveActiveProfile(int8_t i) {
+    if (loadActiveProfile() == i) return;
+    Preferences p;
+    if (!p.begin(NS_PROF, false)) return;
+    if (i < 0) { if (p.isKey("active")) p.remove("active"); }
+    else       p.putChar("active", i);
     p.end();
 }
 

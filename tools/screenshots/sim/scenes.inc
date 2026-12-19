@@ -203,8 +203,31 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         // ctl_mode / ctl_batt / ctl_ro (sin permiso) / ctl_edit (borrador) / ctl_bad (no válido)
         // ctl_review / ctl_wait / ctl_ok / ctl_partial
         extern bool g_inv_wr; g_inv_wr = strcmp(name, "ctl_ro") != 0;
+        extern void sim_seed_profiles(); if (strcmp(name, "ctl_prof_empty")) sim_seed_profiles();
         control_screen_init(scr); control_screen_set_active(true);
         g_now_ms += 100; control_screen_tick(); run(200);
+        if (!strcmp(name, "ctl_mode") || !strcmp(name, "ctl_ro")) { click_label(scr, "Modo"); run(100); }
+        if (!strncmp(name, "ctl_prof", 8)) {             // ctl_prof / _empty / _menu / _new / _review
+            lv_obj_t* top = lv_layer_top();
+            if (!strcmp(name, "ctl_prof_menu")) {
+                lv_obj_t* l = find_label(scr, "Verano"); if (!l) { fprintf(stderr, "sin Verano\n"); exit(2); }
+                lv_obj_t* box = lv_obj_get_parent(l);
+                for (uint32_t k = 0; k < lv_obj_get_child_count(box); k++)
+                    if (lv_obj_check_type(lv_obj_get_child(box, k), &lv_button_class))
+                        lv_obj_send_event(lv_obj_get_child(box, k), LV_EVENT_CLICKED, nullptr);
+            } else if (!strcmp(name, "ctl_prof_new")) {
+                click_label(scr, LV_SYMBOL_PLUS " Nuevo perfil"); run(100);
+                std::function<lv_obj_t*(lv_obj_t*)> ta = [&](lv_obj_t* o) -> lv_obj_t* {
+                    if (lv_obj_check_type(o, &lv_textarea_class)) return o;
+                    for (uint32_t k = 0; k < lv_obj_get_child_count(o); k++) if (lv_obj_t* r = ta(lv_obj_get_child(o, k))) return r;
+                    return nullptr;
+                };
+                if (lv_obj_t* t = ta(top)) lv_textarea_set_text(t, "Puente de mayo");
+            } else if (!strcmp(name, "ctl_prof_review")) {
+                lv_obj_t* l = find_label(scr, "Verano"); if (l) lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, nullptr);
+            }
+            run(300);
+        }
         auto step = [&](const char* label, const char* sym, int times) {   // pulsa − o + de una fila
             lv_obj_t* l = find_label(scr, label); if (!l) { fprintf(stderr, "sin fila %s\n", label); exit(2); }
             lv_obj_t* box = lv_obj_get_parent(l);
@@ -245,7 +268,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             }
             run(300);
         }
-        const bool batt = strncmp(name, "ctl_tou", 7) && strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
+        const bool batt = strncmp(name, "ctl_tou", 7) && strncmp(name, "ctl_prof", 8) && strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
         if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
         if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);
         else if (strcmp(name, "ctl_batt") && batt) { step("Carga m\xC3\xA1xima", LV_SYMBOL_PLUS, 4); step("Apagado", LV_SYMBOL_PLUS, 2); }

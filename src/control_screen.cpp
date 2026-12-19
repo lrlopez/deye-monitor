@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include "app_state.h"
 #include "inv_config.h"
+#include "inv_profile.h"
 #include "storage.h"
 #include "tuning.h"
 #include "ui_constants.h"
@@ -25,13 +26,13 @@ extern volatile bool g_ota_active;   // main.cpp: actualización de firmware en 
 #define CT_BTN_H     (FONT_NORMAL_SIZE + SY(12))
 #define CT_VAL_W     SX(76)
 #define CT_DD_W      SX(196)
-#define CT_TAB_W     SX(78)
+#define CT_TAB_W     SX(74)
 
 static const lv_color_t CT_ROW_BG = lv_color_hex(0x161B22);
 
 // ── Filas editables ───────────────────────────────────────────────────────
 enum RowKind : uint8_t { RK_STEP, RK_LIST, RK_SWITCH };
-enum { TAB_MODE = 0, TAB_BATT, TAB_TOU, TAB_N };
+enum { TAB_PROF = 0, TAB_MODE, TAB_BATT, TAB_TOU, TAB_N };
 
 struct RowDef {
     uint8_t     tab;
@@ -178,6 +179,16 @@ static InvConfig s_sent_cfg  = InvConfig();
 static InvConfig s_sent_base = InvConfig();   // la lectura sobre la que se revisó (para contar cambios)
 static uint32_t  s_sent_fields = 0;
 static InvWriteResult s_result;
+
+// Perfiles (pestaña «Perfiles»)
+static InvProfile s_prof[INV_PROF_MAX];
+static uint8_t    s_prof_state[INV_PROF_MAX] = {};
+static int8_t     s_prof_active  = -1;   // último aplicado y verificado (NVS)
+static int        s_prof_pending = -1;   // el que se está revisando o aplicando
+static void build_profiles();
+static void paint_profiles();
+static void build_prof_menu();
+static void build_name_dlg();
 
 // Lo que se aplicaría ahora: la lectura con los campos editados encima
 static InvConfig target_cfg() { return inv_config_merge(s_base, s_draft, s_touched); }
@@ -731,6 +742,7 @@ static void select_tab(int t) {
         if (on) { lv_obj_set_y(s_row[i].box, y); y += CT_ROW_H; }
     }
     show(s_tou, t == TAB_TOU);
+    paint_profiles();
     lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
     paint();
 }
@@ -740,11 +752,11 @@ static void build_overlay();
 static void foot_a_cb(lv_event_t*) {
     if (s_ov_state != OV_NONE) return;
     if (changes()) { s_touched = 0; paint(); }            // Descartar
-    else if (s_undo_ok) ov_review(true);                   // Deshacer
+    else if (s_undo_ok) { s_prof_pending = -1; ov_review(true); }   // Deshacer
 }
 
 static void foot_b_cb(lv_event_t*) {
-    if (s_ov_state == OV_NONE && changes()) ov_review(false);
+    if (s_ov_state == OV_NONE && changes()) { s_prof_pending = -1; ov_review(false); }
 }
 
 void control_screen_init(lv_obj_t* tile) {
@@ -755,7 +767,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Barra superior: [casa] [Modo][Batería]  ...  leído hace N min ──────
-    static const char* const TAB_TXT[TAB_N] = { "Modo", "Batería", "Horario" };
+    static const char* const TAB_TXT[TAB_N] = { "Perfiles", "Modo", "Batería", "Horario" };
     for (int k = 0; k < TAB_N; k++) {
         s_tab[k] = mk_btn(tile, CT_TAB_W, NAV_BTN_H, TAB_TXT[k], C_GBTN);
         lv_obj_set_pos(s_tab[k], NAV_PREV_X + k * (CT_TAB_W + SX(4)), (NAV_H - NAV_BTN_H) / 2);
@@ -775,6 +787,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_set_scrollbar_mode(s_body, LV_SCROLLBAR_MODE_AUTO);
     for (int i = 0; i < ROW_N; i++) build_row(i, 0);
     build_tou();
+    build_profiles();
     s_empty = mk_label(s_body, &FONT_NORMAL, C_MUTED, "Sin datos del inversor todavía.\nSe leen al conectar con el datalogger.");
     lv_obj_set_style_text_align(s_empty, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_empty, LV_ALIGN_CENTER, 0, 0);
@@ -803,7 +816,9 @@ void control_screen_init(lv_obj_t* tile) {
 
     build_overlay();
     build_slot_overlay();
-    select_tab(TAB_MODE);
+    build_prof_menu();
+    build_name_dlg();
+    select_tab(TAB_PROF);
 }
 
 // ── Pintado ───────────────────────────────────────────────────────────────
@@ -869,6 +884,7 @@ static void paint() {
     int bad_slot = -1;
     if (bad & INV_F_TOU) bad_slot = inv_reg_slot(chk.reg);
     paint_tou(bad_slot, (bad & INV_F_TOU) && chk.reg == 248, why);
+    paint_profiles();
 
     // Pie
     const int n = count_changes(s_base, target_cfg(), ch);
@@ -1012,6 +1028,13 @@ static void ov_fill_review() {
         add_warn("Con descarga 0 A la batería no alimentará la casa.");
     if ((ch & INV_F_MODE) && t.mode == 0)
         add_warn("Selling first vierte a la red: comprueba que tu contrato lo permite.");
+    if (s_prof_pending >= 0 && s_prof[s_prof_pending].serial && g_cfg.logger_serial &&
+        s_prof[s_prof_pending].serial != g_cfg.logger_serial) {
+        char w[120];
+        snprintf(w, sizeof(w), "Este perfil se creó con otro datalogger (serie %lu).",
+                 (unsigned long)s_prof[s_prof_pending].serial);
+        add_warn(w);
+    }
 
     lv_label_set_text(s_ov_body, body);
     lv_label_set_text(s_ov_warn, warn);
@@ -1032,7 +1055,12 @@ static void ov_review(bool undo) {
     }
     g_inv_cfg_req = true;   // la lista se rehace si llega una lectura más reciente
     s_ov_state = OV_REVIEW;
-    lv_label_set_text(s_ov_title, undo ? "Deshacer el último cambio" : "Revisar los cambios");
+    if (s_prof_pending >= 0 && !undo) {
+        char t[64]; snprintf(t, sizeof(t), "Aplicar el perfil \"%s\"", s_prof[s_prof_pending].name);
+        lv_label_set_text(s_ov_title, t);
+    } else {
+        lv_label_set_text(s_ov_title, undo ? "Deshacer el último cambio" : "Revisar los cambios");
+    }
     lv_obj_set_style_text_color(s_ov_title, C_WHITE, 0);
     show(s_ov_spin, false);
     ov_fill_review();
@@ -1086,6 +1114,10 @@ static void ov_result() {
             s_undo_cfg = before; s_undo_fields = s_sent_fields; s_undo_ok = true;
         }
     }
+    if (s_prof_pending >= 0 && (r.status == INV_WR_OK || r.status == INV_WR_NOCHANGE)) {
+        s_prof_active = (int8_t)s_prof_pending;
+        Storage.saveActiveProfile(s_prof_active);
+    }
     switch (r.status) {
         case INV_WR_OK:
             title = LV_SYMBOL_OK " Aplicado y verificado"; col = C_OK;
@@ -1133,16 +1165,17 @@ static void ov_btn_cb(lv_event_t* e) {
     const int k = (int)(intptr_t)lv_event_get_user_data(e);
     switch (s_ov_state) {
         case OV_REVIEW:
-            if (k == 0) { if (s_ov_is_undo) s_touched = 0; ov_close(); }
+            if (k == 0) { if (s_ov_is_undo || s_prof_pending >= 0) s_touched = 0; s_prof_pending = -1; ov_close(); }
             else        ov_apply();
             break;
         case OV_APPLYING:   // solo aparece «Cerrar» si el logger tarda: se sigue esperando por detrás
             ov_close();
             break;
         case OV_RESULT:
-            if (k == 0)      ov_close();
+            if (k == 0)      { if (s_prof_pending >= 0) s_touched = 0;
+                               s_prof_pending = -1; ov_close(); }
             else if (k == 1) { s_draft = inv_config_merge(s_base, s_sent_cfg, s_sent_fields); s_touched = s_sent_fields; ov_review(false); }
-            else             { s_touched = 0; ov_review(true); }
+            else             { s_touched = 0; s_prof_pending = -1; ov_review(true); }
             break;
         default: break;
     }
@@ -1203,6 +1236,434 @@ static void build_overlay() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════
+// Pestaña «Perfiles»: tarjetas, menú de cada perfil y diálogo de nombre
+// ═════════════════════════════════════════════════════════════════════════
+struct CardUi { lv_obj_t* box; lv_obj_t* name; lv_obj_t* sum; lv_obj_t* edit; };
+static lv_obj_t* s_pv       = nullptr;   // contenedor de la pestaña (dentro de s_body)
+static lv_obj_t* s_pv_head  = nullptr;   // perfil aplicado / ayuda
+static CardUi    s_card[INV_PROF_MAX] = {};
+static lv_obj_t* s_card_new = nullptr;
+#define CT_SUM_LH  (lv_font_get_line_height(&FONT_SMALL) + SY(2))
+#define CT_CARD_H  (lv_font_get_line_height(&FONT_NORMAL) + 3 * CT_SUM_LH + SY(16))
+
+static void prof_reload() {
+    Storage.loadProfiles(s_prof, s_prof_state);
+    s_prof_active = Storage.loadActiveProfile();
+    if (s_prof_active >= INV_PROF_MAX || (s_prof_active >= 0 && s_prof_state[s_prof_active] != StorageManager::PROF_OK))
+        s_prof_active = -1;
+}
+
+static int prof_count() {
+    int n = 0;
+    for (int i = 0; i < INV_PROF_MAX; i++) if (s_prof_state[i] != StorageManager::PROF_EMPTY) n++;
+    return n;
+}
+
+static void prof_menu_open(int i);
+static void name_dlg_open(int i);
+
+// Tocar un perfil: borrador = sus valores (solo sus grupos) y la misma revisión que un cambio a mano
+static void prof_review(int i) {
+    if (!s_base.valid || s_ov_state != OV_NONE || s_waiting || changes()) return;
+    const InvProfile& p = s_prof[i];
+    const uint32_t f = inv_group_fields(p.groups);
+    s_draft   = inv_config_merge(s_base, p.cfg, f);
+    s_touched = f;
+    s_prof_pending = i;
+    const InvCfgCheck chk = inv_config_validate(target_cfg());
+    if (!changes() || chk.err != INV_CFG_OK) {   // nada que revisar: se explica en la misma capa
+        char why[80] = "", b[200];
+        if (chk.err != INV_CFG_OK) {
+            check_text(chk, why, sizeof(why), nullptr);
+            snprintf(b, sizeof(b), "%s. Revisa el perfil o vuelve a guardarlo con los ajustes actuales.", why);
+            lv_label_set_text(s_ov_title, LV_SYMBOL_CLOSE " No se puede aplicar");
+            lv_obj_set_style_text_color(s_ov_title, C_ERR, 0);
+        } else {
+            snprintf(b, sizeof(b), "El inversor ya tiene los ajustes de \"%s\".", p.name);
+            lv_label_set_text(s_ov_title, LV_SYMBOL_OK " Sin cambios");
+            lv_obj_set_style_text_color(s_ov_title, C_OK, 0);
+            s_prof_active = (int8_t)i;
+            Storage.saveActiveProfile(s_prof_active);
+        }
+        s_touched = 0;
+        s_prof_pending = -1;
+        s_result = InvWriteResult();
+        s_ov_state = OV_RESULT;
+        lv_label_set_text(s_ov_body, b);
+        show(s_ov_warn, false);
+        show(s_ov_spin, false);
+        ov_buttons("Cerrar", nullptr, nullptr);
+        show(s_ov, true);
+        lv_obj_move_foreground(s_ov);
+        paint();
+        return;
+    }
+    ov_review(false);
+}
+
+static void card_cb(lv_event_t* e) {
+    const int i = (int)(intptr_t)lv_event_get_user_data(e);
+    if (s_prof_state[i] == StorageManager::PROF_OK && s_writable) prof_review(i);
+    else prof_menu_open(i);
+}
+
+static void build_profiles() {
+    const int W = SCREEN_WIDTH;
+    const int CW = (W - 3 * CT_PAD) / 2;
+    s_pv = lv_obj_create(s_body);
+    lv_obj_remove_style_all(s_pv);
+    lv_obj_set_size(s_pv, W, LV_SIZE_CONTENT);
+    lv_obj_remove_flag(s_pv, LV_OBJ_FLAG_SCROLLABLE);
+    s_pv_head = mk_label(s_pv, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_pos(s_pv_head, CT_PAD, SY(4));
+    lv_obj_set_width(s_pv_head, W - 2 * CT_PAD);
+    lv_label_set_long_mode(s_pv_head, LV_LABEL_LONG_WRAP);
+
+    const int EW = SX(40), EH = FONT_NORMAL_SIZE + SY(10);
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        CardUi& c = s_card[i];
+        c.box = mk_box(s_pv, 0, 0, CW, CT_CARD_H, CT_ROW_BG);
+        lv_obj_add_flag(c.box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_bg_color(c.box, C_PRESS, LV_STATE_PRESSED);
+        lv_obj_set_style_border_color(c.box, C_OK, 0);
+        lv_obj_add_event_cb(c.box, card_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        c.name = mk_label(c.box, &FONT_NORMAL, C_WHITE, "");
+        lv_obj_set_pos(c.name, SX(8), SY(6));
+        lv_obj_set_width(c.name, CW - EW - SX(20));
+        lv_label_set_long_mode(c.name, LV_LABEL_LONG_DOT);
+        c.sum = mk_label(c.box, &FONT_SMALL, C_MUTED, "");
+        lv_obj_set_pos(c.sum, SX(8), SY(8) + lv_font_get_line_height(&FONT_NORMAL));
+        lv_obj_set_width(c.sum, CW - SX(16));
+        lv_obj_set_height(c.sum, 3 * CT_SUM_LH);
+        lv_label_set_long_mode(c.sum, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_text_line_space(c.sum, SY(2), 0);
+        c.edit = mk_btn(c.box, EW, EH, LV_SYMBOL_EDIT, C_GBTN);
+        lv_obj_set_pos(c.edit, CW - EW - SX(6), SY(4));
+        lv_obj_add_event_cb(c.edit, [](lv_event_t* e) {
+            prof_menu_open((int)(intptr_t)lv_event_get_user_data(e));
+        }, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    }
+    s_card_new = mk_box(s_pv, 0, 0, CW, CT_CARD_H, C_BG);
+    lv_obj_add_flag(s_card_new, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_border_color(s_card_new, C_BORDER, 0);
+    lv_obj_set_style_border_width(s_card_new, 1, 0);
+    lv_obj_set_style_bg_color(s_card_new, C_PRESS, LV_STATE_PRESSED);
+    lv_obj_t* l = mk_label(s_card_new, &FONT_NORMAL, C_RUN, LV_SYMBOL_PLUS " Nuevo perfil");
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, -FONT_SMALL_SIZE / 2 - SY(2));
+    l = mk_label(s_card_new, &FONT_SMALL, C_MUTED, "con los ajustes actuales");
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, FONT_NORMAL_SIZE / 2 + SY(2));
+    lv_obj_add_event_cb(s_card_new, [](lv_event_t*) { name_dlg_open(-1); }, LV_EVENT_CLICKED, nullptr);
+    prof_reload();
+}
+
+static void paint_profiles() {
+    if (!s_pv) return;
+    show(s_pv, s_base.valid && s_cur_tab == TAB_PROF);
+    if (s_cur_tab != TAB_PROF) return;
+
+    // Cabecera: perfil aplicado (y si sigue en el inversor), o ayuda
+    char b[200];
+    lv_color_t hc = C_MUTED;
+    const bool draft = changes() != 0;
+    const int n = prof_count();
+    if (draft) {
+        snprintf(b, sizeof(b), "Hay cambios sin aplicar en las otras pestañas: aplícalos o descártalos antes de usar un perfil.");
+        hc = C_ACCENT2;
+    } else if (s_prof_active >= 0) {
+        const InvProfile& a = s_prof[s_prof_active];
+        if (inv_profile_matches(s_base, a)) {
+            snprintf(b, sizeof(b), LV_SYMBOL_OK " En uso: \"%s\". Toca otro perfil para revisar y aplicar sus cambios.", a.name);
+            hc = C_OK;
+        } else {
+            snprintf(b, sizeof(b), LV_SYMBOL_WARNING " \"%s\" se aplicó, pero el inversor ya no tiene sus ajustes: se han cambiado desde fuera.", a.name);
+            hc = C_WARN;
+        }
+    } else if (n == 0) {
+        snprintf(b, sizeof(b), "Guarda los ajustes actuales del inversor como perfil para volver a ellos con dos toques.");
+    } else {
+        snprintf(b, sizeof(b), "Toca un perfil para revisar y aplicar sus cambios.");
+    }
+    if (!s_writable && !draft) snprintf(b, sizeof(b), "Solo consulta: puedes guardar perfiles, pero no aplicarlos.");
+    lv_label_set_text(s_pv_head, b);
+    lv_obj_set_style_text_color(s_pv_head, hc, 0);
+    lv_obj_update_layout(s_pv_head);
+
+    const int CW = (SCREEN_WIDTH - 3 * CT_PAD) / 2;
+    int k = 0;
+    const int y0 = SY(4) + lv_obj_get_height(s_pv_head) + SY(6);
+    auto place = [&](lv_obj_t* o) {
+        lv_obj_set_pos(o, CT_PAD + (k % 2) * (CW + CT_PAD), y0 + (k / 2) * (CT_CARD_H + SY(8)));
+        k++;
+    };
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        CardUi& c = s_card[i];
+        const uint8_t st = s_prof_state[i];
+        show(c.box, st != StorageManager::PROF_EMPTY);
+        if (st == StorageManager::PROF_EMPTY) continue;
+        place(c.box);
+        if (st == StorageManager::PROF_BAD) {
+            lv_label_set_text(c.name, "Perfil dañado");
+            lv_obj_set_style_text_color(c.name, C_ERR, 0);
+            lv_label_set_text(c.sum, "No se puede leer ni aplicar.\nBórralo y vuelve a crearlo.");
+            lv_obj_set_style_border_width(c.box, 0, 0);
+            continue;
+        }
+        const InvProfile& p = s_prof[i];
+        const bool on = inv_profile_matches(s_base, p);
+        if (on) snprintf(b, sizeof(b), LV_SYMBOL_OK " %s", p.name);
+        else    snprintf(b, sizeof(b), "%s", p.name);
+        lv_label_set_text(c.name, b);
+        lv_obj_set_style_text_color(c.name, on ? C_OK : C_WHITE, 0);
+        lv_obj_set_style_border_width(c.box, on ? 1 : 0, 0);
+        inv_profile_summary(p, b, sizeof(b));
+        lv_label_set_text(c.sum, b);
+        lv_obj_set_style_bg_opa(c.box, draft && s_writable ? LV_OPA_50 : LV_OPA_COVER, 0);
+    }
+    show(s_card_new, n < INV_PROF_MAX);
+    if (n < INV_PROF_MAX) place(s_card_new);
+}
+
+// ── Menú de un perfil ─────────────────────────────────────────────────────
+enum PmAct : uint8_t { PM_NONE, PM_EDIT, PM_UPDATE, PM_DELETE, PM_CANCEL, PM_DO_UPDATE, PM_DO_DELETE };
+static lv_obj_t* s_pm       = nullptr;
+static lv_obj_t* s_pm_title = nullptr;
+static lv_obj_t* s_pm_body  = nullptr;
+static lv_obj_t* s_pm_btn[4] = {};
+static PmAct     s_pm_act[4] = {};
+static int       s_pm_i     = -1;
+
+static void pm_set(const char* title, const char* body, const PmAct* acts, const char* const* txt, int n) {
+    lv_label_set_text(s_pm_title, title);
+    lv_label_set_text(s_pm_body, body);
+    show(s_pm_body, body[0] != 0);
+    for (int k = 0; k < 4; k++) {
+        show(s_pm_btn[k], k < n);
+        if (k >= n) continue;
+        s_pm_act[k] = acts[k];
+        btn_text(s_pm_btn[k], txt[k]);
+        const bool danger = acts[k] == PM_DO_DELETE, main = acts[k] == PM_DO_UPDATE;
+        lv_obj_set_style_bg_color(s_pm_btn[k], danger ? lv_color_hex(0xB3261E) : main ? C_BTN : C_GBTN, 0);
+    }
+}
+
+static void prof_menu_open(int i) {
+    if (s_ov_state != OV_NONE) return;
+    s_pm_i = i;
+    char t[64];
+    if (s_prof_state[i] == StorageManager::PROF_BAD) {
+        static const PmAct a[] = { PM_DELETE, PM_CANCEL };
+        static const char* const x[] = { LV_SYMBOL_TRASH " Borrar", "Cancelar" };
+        pm_set("Perfil dañado", "", a, x, 2);
+    } else {
+        snprintf(t, sizeof(t), "%s", s_prof[i].name);
+        static const PmAct a[] = { PM_EDIT, PM_UPDATE, PM_DELETE, PM_CANCEL };
+        static const char* const x[] = { LV_SYMBOL_EDIT " Nombre y grupos", LV_SYMBOL_DOWNLOAD " Guardar los ajustes actuales",
+                                         LV_SYMBOL_TRASH " Borrar", "Cancelar" };
+        pm_set(t, "", a, x, s_base.valid ? 4 : 3);
+        if (!s_base.valid) {   // sin lectura no hay «ajustes actuales» que guardar
+            static const PmAct a2[] = { PM_EDIT, PM_DELETE, PM_CANCEL };
+            static const char* const x2[] = { LV_SYMBOL_EDIT " Nombre y grupos", LV_SYMBOL_TRASH " Borrar", "Cancelar" };
+            pm_set(t, "", a2, x2, 3);
+        }
+    }
+    show(s_pm, true);
+    lv_obj_move_foreground(s_pm);
+}
+
+static void pm_btn_cb(lv_event_t* e) {
+    const int k = (int)(intptr_t)lv_event_get_user_data(e);
+    const int i = s_pm_i;
+    if (i < 0) { show(s_pm, false); return; }
+    char t[64], b[200];
+    switch (s_pm_act[k]) {
+        case PM_EDIT:
+            show(s_pm, false);
+            name_dlg_open(i);
+            break;
+        case PM_UPDATE: {
+            snprintf(t, sizeof(t), "Guardar en \"%s\"", s_prof[i].name);
+            snprintf(b, sizeof(b), "El perfil pasará a tener los ajustes que tiene ahora el inversor en sus grupos. "
+                                   "Los valores que guarda ahora se perderán.");
+            static const PmAct a[] = { PM_DO_UPDATE, PM_CANCEL };
+            static const char* const x[] = { "Guardar", "Cancelar" };
+            pm_set(t, b, a, x, 2);
+            break;
+        }
+        case PM_DELETE: {
+            snprintf(t, sizeof(t), "Borrar \"%s\"", s_prof_state[i] == StorageManager::PROF_OK ? s_prof[i].name : "perfil dañado");
+            static const PmAct a[] = { PM_DO_DELETE, PM_CANCEL };
+            static const char* const x[] = { LV_SYMBOL_TRASH " Borrar", "Cancelar" };
+            pm_set(t, "El perfil se borrará de este equipo. El inversor no cambia.", a, x, 2);
+            break;
+        }
+        case PM_DO_UPDATE: {
+            InvProfile p = inv_profile_from(s_base, s_prof[i].name, s_prof[i].groups, g_cfg.logger_serial);
+            Storage.saveProfile(i, p);
+            prof_reload();
+            show(s_pm, false);
+            paint();
+            break;
+        }
+        case PM_DO_DELETE:
+            Storage.deleteProfile(i);
+            prof_reload();
+            show(s_pm, false);
+            paint();
+            break;
+        default:
+            show(s_pm, false);
+            break;
+    }
+}
+
+static lv_obj_t* mk_panel(lv_obj_t* parent, int w) {
+    lv_obj_t* p = lv_obj_create(parent);
+    lv_obj_set_width(p, w);
+    lv_obj_set_height(p, LV_SIZE_CONTENT);
+    lv_obj_center(p);
+    lv_obj_set_style_bg_color(p, C_CARD, 0);
+    lv_obj_set_style_border_color(p, C_BORDER, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_radius(p, UI_RADIUS, 0);
+    lv_obj_set_style_pad_all(p, SX(12), 0);
+    lv_obj_set_style_pad_row(p, SY(8), 0);
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    return p;
+}
+
+static lv_obj_t* mk_cover() {
+    lv_obj_t* o = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, SCREEN_WIDTH, SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(o, C_OVERLAY, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_60, 0);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+static void build_prof_menu() {
+    s_pm = mk_cover();
+    lv_obj_t* p = mk_panel(s_pm, SX(340));
+    s_pm_title = mk_label(p, &FONT_NORMAL, C_WHITE, "");
+    lv_obj_set_width(s_pm_title, LV_PCT(100));
+    lv_label_set_long_mode(s_pm_title, LV_LABEL_LONG_DOT);
+    s_pm_body = mk_label(p, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_width(s_pm_body, LV_PCT(100));
+    lv_label_set_long_mode(s_pm_body, LV_LABEL_LONG_WRAP);
+    for (int k = 0; k < 4; k++) {
+        s_pm_btn[k] = mk_btn(p, LV_PCT(100), FONT_NORMAL_SIZE + SY(14), "", C_GBTN);
+        lv_obj_add_event_cb(s_pm_btn[k], pm_btn_cb, LV_EVENT_CLICKED, (void*)(intptr_t)k);
+    }
+    show(s_pm, false);
+}
+
+// ── Diálogo de nombre y grupos (perfil nuevo o existente) ─────────────────
+static lv_obj_t* s_nd       = nullptr;
+static lv_obj_t* s_nd_title = nullptr;
+static lv_obj_t* s_nd_ta    = nullptr;
+static lv_obj_t* s_nd_err   = nullptr;
+static lv_obj_t* s_nd_cb[3] = {};
+static lv_obj_t* s_nd_kb    = nullptr;
+static int       s_nd_i     = -1;   // -1: perfil nuevo
+
+static void name_dlg_close() { show(s_nd, false); }
+
+static void name_dlg_save() {
+    // Nombre sin espacios a los lados
+    char name[INV_PROF_NAME_LEN * 2 + 1];
+    snprintf(name, sizeof(name), "%s", lv_textarea_get_text(s_nd_ta));
+    char* a = name;
+    while (*a == ' ') a++;
+    int l = (int)strlen(a);
+    while (l > 0 && a[l - 1] == ' ') a[--l] = 0;
+    uint8_t g = 0;
+    for (int k = 0; k < 3; k++) if (lv_obj_has_state(s_nd_cb[k], LV_STATE_CHECKED)) g |= (uint8_t)(1u << k);
+    const char* err = !*a ? "Escribe un nombre." : !g ? "Marca al menos un grupo." : nullptr;
+    int slot = s_nd_i;
+    if (!err && slot < 0) {
+        for (int i = 0; i < INV_PROF_MAX && slot < 0; i++) if (s_prof_state[i] == StorageManager::PROF_EMPTY) slot = i;
+        if (slot < 0) err = "No caben más perfiles.";
+        else if (!s_base.valid) err = "Sin datos del inversor todavía.";
+    }
+    if (err) { lv_label_set_text(s_nd_err, err); show(s_nd_err, true); return; }
+    InvProfile p = s_nd_i < 0 ? inv_profile_from(s_base, a, g, g_cfg.logger_serial)
+                              : inv_profile_from(s_prof[slot].cfg, a, g, s_prof[slot].serial);
+    if (!Storage.saveProfile(slot, p)) { lv_label_set_text(s_nd_err, "No se pudo guardar."); show(s_nd_err, true); return; }
+    prof_reload();
+    name_dlg_close();
+    paint();
+}
+
+static void name_dlg_open(int i) {
+    if (s_ov_state != OV_NONE) return;
+    if (i < 0 && (!s_base.valid || prof_count() >= INV_PROF_MAX)) return;
+    s_nd_i = i;
+    lv_label_set_text(s_nd_title, i < 0 ? "Nuevo perfil con los ajustes actuales" : "Nombre y grupos");
+    lv_textarea_set_text(s_nd_ta, i < 0 ? "" : s_prof[i].name);
+    const uint8_t g = i < 0 ? INV_G_ALL : s_prof[i].groups;
+    for (int k = 0; k < 3; k++) {
+        if (g & (1u << k)) lv_obj_add_state(s_nd_cb[k], LV_STATE_CHECKED);
+        else               lv_obj_remove_state(s_nd_cb[k], LV_STATE_CHECKED);
+    }
+    show(s_nd_err, false);
+    show(s_nd, true);
+    lv_obj_move_foreground(s_nd);
+    lv_obj_add_state(s_nd_ta, LV_STATE_FOCUSED);
+}
+
+static void build_name_dlg() {
+    s_nd = mk_cover();
+    lv_obj_set_style_bg_color(s_nd, C_BG, 0);
+    lv_obj_set_style_bg_opa(s_nd, LV_OPA_COVER, 0);
+    const int PAD = SX(10), BW = SX(100), BH = FONT_NORMAL_SIZE + SY(12);
+    lv_obj_t* save = mk_btn(s_nd, BW, BH, "Guardar", C_BTN);
+    lv_obj_set_pos(save, SCREEN_WIDTH - PAD - BW, SY(6));
+    lv_obj_add_event_cb(save, [](lv_event_t*) { name_dlg_save(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* cancel = mk_btn(s_nd, BW, BH, "Cancelar", C_GBTN);
+    lv_obj_set_pos(cancel, SCREEN_WIDTH - PAD - 2 * BW - SX(8), SY(6));
+    lv_obj_add_event_cb(cancel, [](lv_event_t*) { name_dlg_close(); }, LV_EVENT_CLICKED, nullptr);
+    s_nd_title = mk_label(s_nd, &FONT_SMALL, C_WHITE, "");
+    lv_obj_set_pos(s_nd_title, PAD, SY(6) + (BH - FONT_SMALL_SIZE) / 2);
+    lv_obj_set_width(s_nd_title, SCREEN_WIDTH - 2 * PAD - 2 * BW - SX(16));
+    lv_label_set_long_mode(s_nd_title, LV_LABEL_LONG_WRAP);
+
+    int y = SY(12) + BH;
+    s_nd_ta = lv_textarea_create(s_nd);
+    lv_textarea_set_one_line(s_nd_ta, true);
+    lv_textarea_set_max_length(s_nd_ta, INV_PROF_NAME_LEN);
+    lv_textarea_set_placeholder_text(s_nd_ta, "Nombre, p. ej. Invierno");
+    lv_obj_set_style_text_font(s_nd_ta, &FONT_NORMAL, 0);
+    lv_obj_set_pos(s_nd_ta, PAD, y);
+    lv_obj_set_width(s_nd_ta, SCREEN_WIDTH - 2 * PAD);
+    y += FONT_NORMAL_SIZE + SY(22);
+
+    static const char* const G[3] = { "Modo", "Batería", "Horario" };
+    const int cw = SX(110);
+    for (int k = 0; k < 3; k++) {
+        s_nd_cb[k] = lv_checkbox_create(s_nd);
+        lv_checkbox_set_text(s_nd_cb[k], G[k]);
+        lv_obj_set_style_text_font(s_nd_cb[k], &FONT_NORMAL, 0);
+        lv_obj_set_style_text_color(s_nd_cb[k], C_WHITE, 0);
+        lv_obj_set_pos(s_nd_cb[k], PAD + k * cw, y);
+    }
+    s_nd_err = mk_label(s_nd, &FONT_SMALL, C_ERR, "");
+    lv_obj_set_pos(s_nd_err, PAD + 3 * cw, y + SY(4));
+    lv_obj_set_width(s_nd_err, SCREEN_WIDTH - 2 * PAD - 3 * cw);
+    lv_label_set_long_mode(s_nd_err, LV_LABEL_LONG_WRAP);
+    y += FONT_NORMAL_SIZE + SY(14);
+
+    s_nd_kb = lv_keyboard_create(s_nd);
+    lv_obj_set_size(s_nd_kb, SCREEN_WIDTH, SCREEN_HEIGHT - y);
+    lv_obj_align(s_nd_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_keyboard_set_textarea(s_nd_kb, s_nd_ta);
+    lv_obj_add_event_cb(s_nd_kb, [](lv_event_t*) { name_dlg_save(); }, LV_EVENT_READY, nullptr);
+    lv_obj_add_event_cb(s_nd_kb, [](lv_event_t*) { name_dlg_close(); }, LV_EVENT_CANCEL, nullptr);
+    show(s_nd, false);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
 void control_screen_set_active(bool active) {
     if (active && !s_active) g_inv_cfg_req = true;   // datos recientes al entrar
     s_active = active;
@@ -1218,8 +1679,16 @@ void control_screen_set_writable(bool on) {
 
 bool control_screen_writable() { return s_writable; }
 
+static volatile bool s_prof_dirty = false;
+void control_screen_profiles_changed() { s_prof_dirty = true; }
+
 void control_screen_tick() {
     if (!s_tile) return;
+    if (s_prof_dirty && s_ov_state == OV_NONE && s_prof_pending < 0) {
+        s_prof_dirty = false;
+        prof_reload();
+        paint();
+    }
     bool new_cfg = false, got_result = false;
     if (g_mutex && xSemaphoreTake(g_mutex, 0) == pdTRUE) {
         if (g_inv_cfg_ms != s_base_ms) { s_base = g_inv_cfg; s_base_ms = g_inv_cfg_ms; new_cfg = true; }

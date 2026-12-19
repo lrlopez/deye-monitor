@@ -19,6 +19,7 @@
 #include "mqtt_ha.h"
 #include "bat_capacity.h"
 #include "inv_config.h"
+#include "inv_profile.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -1592,6 +1593,52 @@ void test_inv_reg_field() {
     TEST_ASSERT_EQUAL_UINT32(0, inv_reg_field(204));
 }
 
+void test_inv_profile_blob() {
+    const InvConfig c = inv_dump_cfg();
+    InvProfile p = inv_profile_from(c, "Invierno", INV_G_BATT | INV_G_TOU, 1123366755u);
+    uint8_t b[INV_PROF_BLOB + 4];
+    TEST_ASSERT_EQUAL_INT(104, INV_PROF_BLOB);
+    TEST_ASSERT_EQUAL_INT(0, inv_profile_encode(p, b, INV_PROF_BLOB - 1));
+    TEST_ASSERT_EQUAL_INT(INV_PROF_BLOB, inv_profile_encode(p, b, sizeof b));
+    InvProfile q;
+    TEST_ASSERT_TRUE(inv_profile_decode(b, INV_PROF_BLOB, q));
+    TEST_ASSERT_EQUAL_STRING("Invierno", q.name);
+    TEST_ASSERT_EQUAL_UINT8(INV_G_BATT | INV_G_TOU, q.groups);
+    TEST_ASSERT_EQUAL_UINT32(1123366755u, q.serial);
+    TEST_ASSERT_EQUAL_UINT32(0, inv_config_diff(c, q.cfg));
+    TEST_ASSERT_TRUE(inv_profile_matches(c, q));
+
+    // Dañado (CRC), otra versión, tamaño equivocado
+    b[40] ^= 1;  TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q)); b[40] ^= 1;
+    b[0] = 2;    TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q)); b[0] = INV_PROF_VERSION;
+    TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB - 1, q));
+    TEST_ASSERT_TRUE(inv_profile_decode(b, INV_PROF_BLOB, q));
+
+    // Solo cuentan los grupos del perfil
+    InvConfig other = c; other.mode = (uint8_t)(c.mode == 2 ? 1 : 2);
+    TEST_ASSERT_TRUE(inv_profile_matches(other, q));
+    other.slot[2].soc = (uint8_t)(c.slot[2].soc == 50 ? 60 : 50);
+    TEST_ASSERT_FALSE(inv_profile_matches(other, q));
+    InvConfig none = c; none.valid = false;
+    TEST_ASSERT_FALSE(inv_profile_matches(none, q));
+
+    TEST_ASSERT_EQUAL_UINT32(INV_F_TOU, inv_group_fields(INV_G_TOU));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_ALL, inv_group_fields(INV_G_ALL));
+    TEST_ASSERT_EQUAL_UINT32(0, inv_group_fields(INV_G_MODE) & inv_group_fields(INV_G_BATT));
+
+    // Nombre largo: se recorta sin partir un carácter UTF-8 («ñ» son 2 bytes)
+    InvProfile l = inv_profile_from(c, "Mañana de invierno ñ", INV_G_MODE, 0);   // 21 bytes antes de la «ñ» final
+    TEST_ASSERT_EQUAL_STRING("Mañana de invierno ", l.name);
+    InvProfile m = inv_profile_from(c, "Noches de invierno ñx", INV_G_MODE, 0);  // la «ñ» quedaría a medias
+    TEST_ASSERT_EQUAL_STRING("Noches de invierno ", m.name);
+
+    char sum[160];
+    inv_profile_summary(q, sum, sizeof sum);
+    TEST_ASSERT_NOT_NULL(strstr(sum, "Batería "));
+    TEST_ASSERT_NOT_NULL(strstr(sum, "Horario"));
+    TEST_ASSERT_NULL(strstr(sum, "Zero export"));
+}
+
 void test_inv_tou_helpers() {
     char b[24];
     inv_days_text(0x1F, b, sizeof b); TEST_ASSERT_EQUAL_STRING("L M X J V", b);
@@ -1709,6 +1756,7 @@ int main(int, char**) {
     RUN_TEST(test_inv_merge_encode_plan);
     RUN_TEST(test_inv_reg_field);
     RUN_TEST(test_inv_tou_helpers);
+    RUN_TEST(test_inv_profile_blob);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);

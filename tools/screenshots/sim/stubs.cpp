@@ -77,7 +77,25 @@ SemaphoreHandle_t g_mutex = (SemaphoreHandle_t)1;
 volatile bool g_inv_write_req = false; InvConfig g_inv_write_target; uint32_t g_inv_write_fields = 0;
 InvWriteResult g_inv_write_result; uint32_t g_inv_write_seq = 0; volatile bool g_ota_active = false;
 bool g_inv_wr = true;
+AppConfig g_cfg = [] { AppConfig c{}; c.logger_serial = 1123366755u; return c; }();
 bool StorageManager::loadInvWritable() { return g_inv_wr; } void StorageManager::saveInvWritable(bool v) { g_inv_wr = v; }
+// Perfiles en memoria; las escenas los siembran con sim_seed_profiles()
+static InvProfile g_prof[INV_PROF_MAX]; static uint8_t g_prof_st[INV_PROF_MAX]; static int8_t g_prof_act = -1;
+int StorageManager::loadProfiles(InvProfile* out, uint8_t* st) {
+    int n = 0; for (int i = 0; i < INV_PROF_MAX; i++) { out[i] = g_prof[i]; st[i] = g_prof_st[i]; n += st[i] != 0; } return n;
+}
+bool StorageManager::saveProfile(int i, const InvProfile& p) { g_prof[i] = p; g_prof_st[i] = PROF_OK; return true; }
+void StorageManager::deleteProfile(int i) { g_prof_st[i] = PROF_EMPTY; if (g_prof_act == i) g_prof_act = -1; }
+int8_t StorageManager::loadActiveProfile() { return g_prof_act; } void StorageManager::saveActiveProfile(int8_t i) { g_prof_act = i; }
+void sim_seed_profiles() {   // «Invierno» = lo que tiene el inversor (en uso), «Verano» y «Noche barata» difieren
+    const InvConfig c = mock_inv_cfg();
+    g_prof[0] = inv_profile_from(c, "Invierno", INV_G_ALL, 1123366755u); g_prof_st[0] = StorageManager::PROF_OK;
+    InvConfig v = c; v.mode = 0; v.max_charge_a = 80; v.grid_charge = false; v.tou_enabled = false; v.soc_shutdown = 15;
+    g_prof[1] = inv_profile_from(v, "Verano", INV_G_ALL, 1123366755u); g_prof_st[1] = StorageManager::PROF_OK;
+    InvConfig nb = c; nb.slot[0].soc = 80; nb.slot[1].start_min = 300; nb.days = 0x7F;
+    g_prof[2] = inv_profile_from(nb, "Noche barata", INV_G_TOU, 1123366755u); g_prof_st[2] = StorageManager::PROF_OK;
+    g_prof_act = 0;
+}
 int g_scan_mode = 0;
 int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode > max ? max : g_scan_mode; for (int i = 0; i < n; i++) snprintf(ips[i], 16, "192.168.1.%d", 50 + i * 17); return n; }
 bool logger_verify(const char*, uint32_t, uint8_t) { return true; }

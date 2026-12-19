@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "solarman.h"
+#include "inv_profile.h"
 
 // ── Configuración de red e inversor ──────────────────────────────────────
 struct AppConfig {
@@ -125,6 +126,15 @@ public:
     // Solo se cambia desde la pantalla táctil (no entra en la exportación de configuración de la web).
     bool    loadInvWritable();
     void    saveInvWritable(bool enabled);
+
+    // Perfiles del inversor (espacio NVS «prof», claves p0..p7, blob de inv_profile.h).
+    // state[i]: 0 hueco libre, 1 perfil válido, 2 dañado (CRC o versión). Devuelve cuántos no están libres.
+    enum : uint8_t { PROF_EMPTY = 0, PROF_OK = 1, PROF_BAD = 2 };
+    int     loadProfiles(InvProfile* out, uint8_t* state);
+    bool    saveProfile(int i, const InvProfile& p);
+    void    deleteProfile(int i);
+    int8_t  loadActiveProfile();               // último perfil aplicado y verificado; -1 si ninguno
+    void    saveActiveProfile(int8_t i);
 
     // ── Pistas de uso ya mostradas (DEYE-56): una máscara de bits ──────────
     // Cada pista se enseña una sola vez; el bit lo marca quien la muestra.

@@ -2,10 +2,11 @@
 
 La pantalla **Control**, entre [Perfil de energía](05-perfil-de-energia.md) y
 [Configuración](07-configuracion.md), cambia desde el propio equipo algunos ajustes del inversor: el
-**modo de trabajo**, los de la **batería** y el **horario** (*time of use*). Nada se escribe sin que veas antes la lista exacta de
+**modo de trabajo**, los de la **batería** y el **horario** (*time of use*), y guarda **perfiles**: conjuntos
+de ajustes con nombre que se aplican con dos toques. Nada se escribe sin que veas antes la lista exacta de
 cambios, y nada se da por aplicado hasta que el equipo lo vuelve a leer del inversor.
 
-![Pantalla Control, pestaña Modo](img/control-modo.png)
+![Pantalla Control, pestaña Perfiles](img/control-perfiles.png)
 
 !!! warning "Antes de empezar"
     Estos ajustes los suele fijar el instalador. Un valor equivocado puede dejar la casa sin batería
@@ -22,10 +23,13 @@ puede cambiar desde la pantalla táctil.
 
 ## Qué se puede cambiar
 
-Arriba, tres pestañas agrupan los ajustes. A la derecha, cuándo se leyó el inversor por última vez:
+Arriba, cuatro pestañas: **Perfiles** (la que se abre al entrar, ver [Perfiles](#perfiles)) y tres
+que agrupan los ajustes. A la derecha, cuándo se leyó el inversor por última vez:
 el equipo lo vuelve a leer al entrar en la pantalla y después cada 10 minutos.
 
 **Modo**
+
+![Pantalla Control, pestaña Modo](img/control-modo.png)
 
 | Ajuste | Qué hace |
 |---|---|
@@ -129,6 +133,51 @@ El resultado puede ser:
 
 Si el datalogger tarda en contestar, puedes cerrar el aviso: el cambio se aplicará en cuanto conteste
 y el resultado aparecerá igualmente. Entre dos cambios hay que esperar unos segundos.
+
+## Perfiles
+
+Un perfil es una «foto» con nombre de los ajustes del inversor, por ejemplo **Invierno** y **Verano**,
+para pasar de uno a otro sin repasar cada ajuste. Se guardan en el propio equipo (hasta 8) y no se
+pierden al reiniciarlo, al actualizar el firmware ni al borrar el historial.
+
+![Pestaña Perfiles](img/control-perfiles.png)
+
+Cada tarjeta muestra el nombre y un resumen de lo que guarda. El perfil cuyos ajustes tiene ahora el
+inversor se marca en **verde** con ✓. Arriba se indica el último perfil aplicado y, en amarillo, si el
+inversor ya no tiene sus ajustes porque alguien los cambió después (desde el panel, desde la app o
+desde las otras pestañas). Nunca se vuelve a aplicar solo.
+
+**Crear un perfil.** Deja el inversor como quieras (desde las otras pestañas o desde el propio
+inversor), pulsa **Nuevo perfil**, escribe un nombre y elige qué grupos guarda:
+
+![Nuevo perfil](img/control-perfil-nuevo.png)
+
+- **Modo**, **Batería** y **Horario** son las tres pestañas. Un perfil solo cambia los grupos marcados
+  y deja el resto como esté: así, un perfil **Noche barata** con solo el horario no toca el modo ni la
+  batería.
+
+**Aplicar un perfil.** Toca su tarjeta. Se abre la misma revisión que en un cambio a mano, con solo lo
+que cambia respecto al inversor y los avisos que correspondan; nada se escribe hasta pulsar
+**Aplicar**. Si el inversor ya tiene esos ajustes, lo dice y no escribe nada.
+
+![Revisión de un perfil](img/control-perfil-revision.png)
+
+Si tienes cambios sin aplicar en las otras pestañas, aplícalos o descártalos antes de usar un perfil.
+Para aplicar perfiles hace falta **Permitir cambios en el inversor**; sin ello, se pueden crear,
+cambiar y borrar, pero no aplicar.
+
+**Cambiar o borrar un perfil.** El botón del lápiz de cada tarjeta abre su menú:
+
+![Menú de un perfil](img/control-perfil-menu.png)
+
+- **Nombre y grupos**: cambia el nombre o los grupos que aplica (los valores guardados no cambian).
+- **Guardar los ajustes actuales**: sustituye los valores del perfil por los que tiene ahora el
+  inversor. Es la forma de corregir un perfil: ajusta el inversor y vuelve a guardarlo.
+- **Borrar**: pide confirmación. El inversor no cambia.
+
+Si un perfil se creó con otro datalogger, la revisión lo avisa. Un perfil que no se puede leer aparece
+como **Perfil dañado**: bórralo y vuelve a crearlo. Los perfiles van incluidos en la
+[copia de seguridad de la configuración](11-datos-y-copias.md#copia-de-seguridad-de-la-configuracion).
 
 ## Deshacer
 

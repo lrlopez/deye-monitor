@@ -275,7 +275,7 @@ Detalles:
 ```
 
 ### Control (tile 4) — `control_screen.cpp`
-- Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería», y el horario (248, 250-279) en «Horario»: barra de 24 h, días y editor de tramo en `lv_layer_top()` (inicio acotado por los tramos vecinos, `inv_tou_start_bounds()`). Los perfiles (fase 4) están pendientes.
+- Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería», y el horario (248, 250-279) en «Horario»: barra de 24 h, días y editor de tramo en `lv_layer_top()` (inicio acotado por los tramos vecinos, `inv_tou_start_bounds()`). Pestaña «Perfiles» (la primera): hasta 8 perfiles en NVS (`prof`, claves `p0..p7` + `active`; blob de 104 B con versión y CRC32 en `inv_profile.h`, lógica pura probada). Un perfil guarda grupos (`INV_G_MODE/BATT/TOU` → `inv_group_fields()`); aplicarlo es un borrador con esos campos y la misma revisión (`s_prof_pending`). «En uso» = `inv_profile_matches()` con la última lectura. Van en `/api/config/export`/`import` (`inv_profiles`, hex) y la importación avisa con `control_screen_profiles_changed()`.
 - Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
 - Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
 - Interruptor general «Permitir cambios en el inversor» (Configuración → Inversor, NVS `inv_wr`, apagado por defecto, solo desde la pantalla táctil): sin él, solo consulta.
@@ -418,6 +418,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `tg_batt`, `tg_solar`, `tg_grid`, `tg_logger` | UChar/Bool | Config alertas |
 | `session` | Bytes | Último epoch grabado (recovery) |
 | `inv_wr` | Bool | Permitir cambios en el inversor (pantalla Control) |
+| `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
 
 ---
 

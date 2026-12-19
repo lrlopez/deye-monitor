@@ -2,7 +2,7 @@
 #include <lvgl.h>
 
 // Pantalla «Control» (tile entre Perfil de energía y Configuración): edita en vivo el modo de trabajo y la
-// batería del inversor. Los cambios son un borrador; «Revisar» enseña la lista exacta (actual y nuevo) y
+// batería del inversor, el horario y perfiles guardados. Los cambios son un borrador; «Revisar» enseña la lista exacta (actual y nuevo) y
 // «Aplicar» la manda a solarmanTask (g_inv_write_*), que escribe, relee y publica el resultado. Tras
 // aplicar queda «Deshacer» con los valores de antes (en RAM: se pierde al reiniciar).
 // Sin «Permitir cambios en el inversor» (Configuración → Inversor) la pantalla es de solo consulta.
@@ -12,3 +12,4 @@ void control_screen_tick();                  // desde loop(): barata si no hay n
 void control_screen_set_active(bool active); // la tile está a la vista
 void control_screen_set_writable(bool on);   // cambia «Permitir cambios en el inversor»
 bool control_screen_writable();
+void control_screen_profiles_changed();   // otra tarea (importación web) cambió los perfiles en NVS

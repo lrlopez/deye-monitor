@@ -36,9 +36,10 @@ o de un mes completo, en un fichero que se abre en cualquier hoja de cálculo. V
 En `/admin`, la tarjeta **Copia de seguridad** permite:
 
 - **Descargar la copia**: un fichero `deye_config_backup.json` con tu configuración (red, inversor,
-  gráfica, Telegram, pantalla…).
+  gráfica, Telegram, pantalla…) y los [perfiles del inversor](06-control.md#perfiles).
 - **Restaurar la copia**: sube ese fichero y pulsa **Restaurar copia** (pide confirmación, porque
-  sobrescribe la configuración actual).
+  sobrescribe la configuración actual). Si la copia trae perfiles, sustituyen a los del equipo;
+  restaurarlos no cambia nada en el inversor.
 
 Es útil antes de una actualización arriesgada o al **sustituir el equipo** por otro.
 

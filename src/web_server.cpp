@@ -7,6 +7,7 @@
 #include "web_server.h"
 #include "config.h"
 #include "storage.h"
+#include "control_screen.h"
 #include "data_store.h"
 #include "psram_cache.h"
 #include "web_assets_chartjs.h"
@@ -2263,6 +2264,26 @@ static void handle_config_export() {
     doc["bl_night_end_h"]      = blcfg.night_end_h;
     doc["ui_clock_mode"]       = clock_mode_enabled();
 
+    // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
+    {
+        static InvProfile prof[INV_PROF_MAX];   // ~1 KB: fuera de la pila de la tarea web
+        uint8_t st[INV_PROF_MAX];
+        Storage.loadProfiles(prof, st);
+        JsonArray arr = doc["inv_profiles"].to<JsonArray>();
+        for (int i = 0; i < INV_PROF_MAX; i++) {
+            if (st[i] != StorageManager::PROF_OK) continue;
+            uint8_t b[INV_PROF_BLOB];
+            if (!inv_profile_encode(prof[i], b, sizeof(b))) continue;
+            char hex[2 * INV_PROF_BLOB + 1];
+            for (int k = 0; k < INV_PROF_BLOB; k++) snprintf(hex + 2 * k, 3, "%02x", b[k]);
+            JsonObject o = arr.add<JsonObject>();
+            o["slot"] = i;
+            o["name"] = prof[i].name;   // informativo; manda el blob
+            o["blob"] = hex;
+        }
+        doc["inv_profile_active"] = Storage.loadActiveProfile();
+    }
+
     String out;
     serializeJsonPretty(doc, out);
 
@@ -2362,6 +2383,31 @@ static void handle_config_import() {
     Storage.saveTelegramConfig(tgcfg);
     Storage.saveBacklightConfig(blcfg);
     if (doc["ui_clock_mode"].is<bool>()) clock_mode_set_enabled(doc["ui_clock_mode"]);
+
+    // Perfiles: si la copia los trae, sustituyen a los de este equipo (los dañados o de otra versión se omiten).
+    if (doc["inv_profiles"].is<JsonArrayConst>()) {
+        static InvProfile got[INV_PROF_MAX];   // fuera de la pila de la tarea web
+        bool have[INV_PROF_MAX] = {};
+        for (JsonObjectConst o : doc["inv_profiles"].as<JsonArrayConst>()) {
+            const int i = o["slot"] | -1;
+            const char* hex = o["blob"] | "";
+            if (i < 0 || i >= INV_PROF_MAX || strlen(hex) != 2 * INV_PROF_BLOB) continue;
+            uint8_t b[INV_PROF_BLOB];
+            bool ok = true;
+            for (int k = 0; k < INV_PROF_BLOB && ok; k++) {
+                unsigned v;
+                ok = sscanf(hex + 2 * k, "%2x", &v) == 1;
+                b[k] = (uint8_t)v;
+            }
+            if (ok && inv_profile_decode(b, INV_PROF_BLOB, got[i])) have[i] = true;
+        }
+        for (int i = 0; i < INV_PROF_MAX; i++) {
+            if (have[i]) Storage.saveProfile(i, got[i]); else Storage.deleteProfile(i);
+        }
+        const int act = doc["inv_profile_active"] | -1;
+        Storage.saveActiveProfile((int8_t)(act >= 0 && act < INV_PROF_MAX && have[act] ? act : -1));
+        control_screen_profiles_changed();   // la pantalla los vuelve a leer en su próximo tick
+    }
 
     server.send(200, "text/plain", "OK");
 }
