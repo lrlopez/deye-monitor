@@ -51,7 +51,7 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 - Caché en **PSRAM** de toda la historia horaria y diaria para acceso sin latencia
 
 ### Interfaz táctil (LVGL 9)
-- **5 pantallas** deslizables horizontalmente con indicador de posición
+- **6 pantallas** deslizables horizontalmente con indicador de posición
 - Dashboard de tiempo real con 4 tarjetas, indicador WiFi coloreado, frescura de datos y flechas de tendencia
 - Gráfica diaria con líneas temporales de 5 variables
 - Estadísticas diarias con donuts de consumo/producción, comparativa semana anterior y navegación día a día
@@ -83,6 +83,12 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 - Comandos del bot para consultar datos desde cualquier lugar
 - Silenciado temporal de alertas
 - Cambio de umbrales en caliente sin reiniciar
+
+### Control del inversor
+- Pantalla **Control**: cambia el modo de trabajo, la batería y el horario (*time of use*) del inversor con revisión «actual → nuevo», escritura Modbus FC 16, relectura de comprobación y deshacer
+- Hasta **8 perfiles** con nombre guardados en flash, que se aplican con dos toques
+- Apagado por defecto («Permitir cambios en el inversor», solo desde la pantalla) y **PIN opcional** de 4 cifras
+- Aplicar perfiles en remoto: web `/control` (tras la contraseña), Telegram con código de confirmación y selector de Home Assistant por MQTT (opcional)
 
 ### Otras características
 - Configuración WiFi, IP del logger, nombre mDNS y demás parámetros por pantalla táctil, guardados en **NVS**
@@ -414,6 +420,9 @@ Configura el bot en la pantalla de configuración con el token de @BotFather y t
 | `/umbral N` | Cambiar umbral de alerta batería | `/umbral 20` |
 | `/silenciar` | Silenciar alertas durante 1 hora | 🔕 Alertas silenciadas |
 | `/activar` | Reactivar alertas | 🔔 Alertas activas |
+| `/perfiles` | Perfiles del inversor y el que está en uso | 1. Invierno — en uso |
+| `/perfil nombre\|n` | Cambios que haría el perfil y código de confirmación | `/perfil Verano` |
+| `/confirmar código` | Aplica el perfil pedido (2 minutos, un intento) | `/confirmar 4821` |
 | `/ayuda` | Lista de comandos | — |
 
 ### Alertas proactivas

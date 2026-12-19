@@ -399,7 +399,7 @@ UniversalTelegramBot bot(token, client);
 **Seguridad:** solo responde al `chat_id` configurado.
 
 ### Comandos implementados
-`/estado`, `/bateria`, `/hoy`, `/dia YYYYMMDD`, `/semana`, `/sistema`, `/umbral N`, `/silenciar`, `/activar`, `/ayuda`
+`/estado`, `/bateria`, `/hoy`, `/dia YYYYMMDD`, `/semana`, `/mes`, `/anio`, `/sistema`, `/umbral N`, `/silenciar`, `/activar`, `/perfiles`, `/perfil`, `/confirmar`, `/ayuda`
 
 ### Alertas proactivas
 Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:

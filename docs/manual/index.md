@@ -17,8 +17,9 @@ servidor, ni nube, ni suscripción: solo tu red WiFi.
   comparación con ayer y con la semana anterior ([Estadísticas](03-estadisticas.md)).
 - **Revisar el historial**: gráfica de potencias de las últimas 24 horas o de la semana, y balance
   diario de todo el mes ([Gráfica](04-grafica.md), [Perfil de energía](05-perfil-de-energia.md)).
-- **Cambiar ajustes del inversor** (modo de trabajo y batería) con revisión previa, comprobación y
-  deshacer ([Control del inversor](06-control.md)).
+- **Cambiar ajustes del inversor** (modo de trabajo, batería y horario) con revisión previa,
+  comprobación y deshacer, y guardar **perfiles** que se aplican con dos toques, también desde la web,
+  Telegram o Home Assistant ([Control del inversor](06-control.md)).
 - **Configurar todo desde la propia pantalla** ([Configuración](07-configuracion.md)) o desde el
   navegador ([Interfaz web](08-interfaz-web.md)).
 - **Recibir avisos y consultar datos desde el móvil** con el bot de Telegram

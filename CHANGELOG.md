@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.8.0] - 2026-12-19
+
 ### Añadido
 
 - **Control remoto de perfiles del inversor** (fase 5): los perfiles guardados en la pantalla se pueden aplicar desde la **web** (`/control`, tras la clave de administración: lista con el perfil en uso, revisión de cambios «actual → nuevo», aplicar y resultado tras la relectura; API `/api/inv/profiles`, `/api/inv/preview`, `/api/inv/apply`, `/api/inv/status`), desde **Telegram** (`/perfiles`, `/perfil nombre|n` con la lista de cambios y un código de 4 cifras de un solo uso, y `/confirmar código` en 2 minutos; el bot avisa del resultado) y desde **Home Assistant** (selector «Perfil del inversor» por MQTT con los perfiles y «Personalizado», solo si se marca «Permitir que Home Assistant cambie el perfil del inversor» en `/admin`, NVS `mq_prof`, apagado por defecto). Mismas comprobaciones que la pantalla (`inv_remote.cpp`): «Permitir cambios en el inversor», lectura reciente, validación, sin otra escritura en curso y pausa mínima entre cambios. Los cambios sueltos siguen siendo solo de la pantalla. Lógica pura con tests (`inv_profile_find`, `inv_config_changes_text`, `mqtt_profile_select_payload`).
