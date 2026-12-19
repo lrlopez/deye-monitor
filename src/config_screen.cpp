@@ -13,6 +13,8 @@
 #include "ui_toast.h"
 #include "ui_dialog.h"
 #include "fw_update.h"
+#include "app_state.h"
+#include "inverter_view.h"
 
 // Posición absoluta del campo SSID en pantalla (para anclar el dropdown)
 // sec_wifi está en y=28, campo SSID en y=18 dentro de la sección
@@ -61,7 +63,6 @@ static lv_obj_t* s_ta_grid_max_w = nullptr;
 static lv_obj_t* s_ta_bat_cap_w  = nullptr;
 static lv_obj_t* s_cb_bat_auto   = nullptr;   // «usar la capacidad configurada en el inversor» (reg. 204)
 static lv_obj_t* s_ta_bat_vnom   = nullptr;   // tensión nominal en V (para pasar Ah a Wh)
-extern volatile uint16_t g_batt_cap_ah;       // main.cpp: capacidad leída del inversor (Ah; 0 = sin leer)
 
 // Texto del checkbox con lo leído del inversor: «Usar la del inversor: 628 Ah» / «(sin leer)»
 static void bat_auto_refresh_text() {
@@ -141,21 +142,26 @@ static const FieldRule* first_invalid_rule() {
 // Subpáginas (DEYE-57)
 // ═════════════════════════════════════════════════════════════════════════
 // En vez de una lista de 9 secciones que obliga a hacer scroll, la pantalla
-// muestra un MENÚ de rejilla y, al elegir una entrada, solo esa sección. Las
-// secciones se crean una vez y se muestran/ocultan: todos los widgets siguen
-// existiendo, así que Guardar sigue leyendo todos los campos de una vez.
+// muestra un MENÚ de tarjetas (icono de color, título y resumen, como en EduBell) y, al elegir
+// una, solo esa sección. Las secciones se crean una vez y se muestran/ocultan: todos los widgets
+// siguen existiendo, así que Guardar sigue leyendo todos los campos de una vez.
 // «WiFi y red» reúne lo que antes eran dos secciones (WiFi y Red); «Actualizaciones» da información del
-// sistema y permite instalar una versión desde GitHub.
-enum { SEC_WIFI = 0, SEC_INV, SEC_CHART, SEC_TG, SEC_PANT, SEC_ADMIN, SEC_UPD, SEC_DATA, SEC_N };
+// sistema y permite instalar una versión desde GitHub; «Batería» (inverter_view.cpp) es solo de consulta.
+// El orden es también el de las escenas cfgsN de tools/screenshots.
+enum { SEC_WIFI = 0, SEC_INV, SEC_BATT, SEC_CHART, SEC_TG, SEC_PANT, SEC_ADMIN, SEC_UPD, SEC_DATA, SEC_N };
 static lv_obj_t*  s_sec[SEC_N]      = {};     // la tarjeta de cada sección
-static lv_obj_t*  s_menu_btn[SEC_N] = {};     // su botón del menú
-static lv_obj_t*  s_menu_sum[SEC_N] = {};     // línea de resumen del botón
+static lv_obj_t*  s_menu_btn[SEC_N] = {};     // su tarjeta del menú
+static lv_obj_t*  s_menu_sum[SEC_N] = {};     // línea de resumen de la tarjeta
 static const char* SEC_TITLE[SEC_N] = {
-    "WiFi y red", "Inversor", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla", "Acceso web", "Actualizaciones", "Datos"
+    "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla", "Acceso web",
+    "Actualizaciones", "Datos"
 };
 static const char* SEC_ICON[SEC_N] = {
-    LV_SYMBOL_WIFI, LV_SYMBOL_EDIT, LV_SYMBOL_CHART, LV_SYMBOL_BELL,
+    LV_SYMBOL_WIFI, LV_SYMBOL_EDIT, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHART, LV_SYMBOL_BELL,
     LV_SYMBOL_EYE_OPEN, LV_SYMBOL_WARNING, LV_SYMBOL_DOWNLOAD, LV_SYMBOL_TRASH
+};
+static const uint32_t SEC_COLOR[SEC_N] = {    // color del icono
+    0x4A9EFF, 0xF5C518, 0x2ECC71, 0x4A9EFF, 0xF5C518, 0x8B96A8, 0xF59E0B, 0x2ECC71, 0xE74C3C
 };
 static int        s_cur_sec = -1;             // -1 = menú
 static lv_obj_t*  s_title_lbl   = nullptr;    // título superior; en una subpágina hace de "volver"
@@ -829,10 +835,11 @@ static void upd_install_cb(lv_event_t*) {
 // Menú y navegación entre subpáginas (DEYE-57)
 // ═════════════════════════════════════════════════════════════════════════
 #define SEC_TOP        SY(30)             // y de la sección abierta (= la del bloque WiFi, que ancla el desplegable de SSID)
-#define MENU_COLS      2
+#define MENU_COLS      3
 #define MENU_GAP       SX(6)
-#define MENU_CELL_H    SY(42)
-#define MENU_Y0        SY(32)
+#define MENU_PAD       SX(7)               // con más relleno, «Actualizaciones» no cabe a 800×480
+#define MENU_CELL_H    SY(60)              // tres filas + botones caben sin desplazar la pantalla
+#define MENU_Y0        SY(30)
 
 static int s_menu_bottom = 0;             // y inferior de la rejilla del menú
 
@@ -870,11 +877,11 @@ static void menu_update_summaries() {
 
     const char* ssid = lv_textarea_get_text(ta_ssid);
     if (!ssid[0])                           menu_set_summary(SEC_WIFI, "Sin configurar", C_WARN);
-    else if (WiFi.status() == WL_CONNECTED) {
-        snprintf(b, sizeof(b), "%s - %s", ssid, WiFi.localIP().toString().c_str());
-        menu_set_summary(SEC_WIFI, b, C_MUTED);
-    } else                                  menu_set_summary(SEC_WIFI, "Sin conexi\xC3\xB3n", C_WARN);
+    else if (WiFi.status() == WL_CONNECTED) menu_set_summary(SEC_WIFI, ssid, C_MUTED);
+    else                                    menu_set_summary(SEC_WIFI, "Sin conexi\xC3\xB3n", C_WARN);
     menu_set_summary(SEC_INV, lv_textarea_get_text(ta_logger_ip), C_MUTED);
+    inverter_view_summary(b, sizeof(b));
+    menu_set_summary(SEC_BATT, b, C_MUTED);
     if (lv_obj_has_state(cb_autoscale, LV_STATE_CHECKED)) snprintf(b, sizeof(b), "Autoescalado");
     else snprintf(b, sizeof(b), "M\xC3\xA1x %d kW", (int)lv_slider_get_value(slider_kw_global));
     menu_set_summary(SEC_CHART, b, C_MUTED);
@@ -885,12 +892,12 @@ static void menu_update_summaries() {
     snprintf(b, sizeof(b), "Brillo %d%%", (int)lv_slider_get_value(s_slider_bl_op));
     menu_set_summary(SEC_PANT, b, C_MUTED);
     const bool pw = !Storage.loadAdminPassword().isEmpty();
-    menu_set_summary(SEC_ADMIN, pw ? "Clave configurada" : "Sin clave: web bloqueada", pw ? C_OK : C_WARN);
+    menu_set_summary(SEC_ADMIN, pw ? "Con clave" : "Sin clave", pw ? C_OK : C_WARN);
     menu_set_summary(SEC_DATA, "Borrar historial", C_MUTED);
 
     // Un campo inválido en una sección prevalece sobre su resumen normal
     for (int i = 0; i < SEC_N; i++)
-        if (bad[i]) menu_set_summary(i, LV_SYMBOL_WARNING " Revisa los campos en rojo", C_ERR);
+        if (bad[i]) menu_set_summary(i, LV_SYMBOL_WARNING " Revisar", C_ERR);
 }
 
 static void show_menu() {
@@ -911,6 +918,7 @@ static void show_menu() {
 static void show_section(int idx) {
     if (idx < 0 || idx >= SEC_N) return;
     s_cur_sec = idx;
+    if (idx == SEC_BATT) { g_inv_cfg_req = true; inverter_view_refresh(); }   // al abrirla, datos recientes
     close_ssid_list();
     if (kb) lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
     for (int i = 0; i < SEC_N; i++) {
@@ -941,34 +949,33 @@ static void build_menu(lv_obj_t* parent) {
         s_menu_btn[i] = b;
         lv_obj_set_pos(b, SX(10) + col * (cell_w + MENU_GAP), MENU_Y0 + row * (MENU_CELL_H + MENU_GAP));
         lv_obj_set_size(b, cell_w, MENU_CELL_H);
-        lv_obj_set_style_bg_color(b, C_CARD, 0);
+        lv_obj_set_style_bg_color(b, C_TILE, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(b, C_PRESS, LV_STATE_PRESSED);
-        lv_obj_set_style_border_color(b, C_ACCENT, 0);
-        lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_opa(b, LV_OPA_30, 0);
+        lv_obj_set_style_bg_color(b, C_TILE_PRESS, LV_STATE_PRESSED);
+        lv_obj_set_style_border_width(b, 0, 0);
         lv_obj_set_style_radius(b, UI_RADIUS, 0);
-        lv_obj_set_style_pad_hor(b, SX(8), 0);
-        lv_obj_set_style_pad_ver(b, SY(4), 0);
+        lv_obj_set_style_pad_hor(b, MENU_PAD, 0);
+        lv_obj_set_style_pad_ver(b, 0, 0);
         lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, menu_btn_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
 
-        lv_obj_t* t = lv_label_create(b);
-        lv_obj_set_pos(t, 0, 0);
-        lv_obj_set_style_text_font(t, &FONT_NORMAL, 0);
-        lv_obj_set_style_text_color(t, C_WHITE, 0);
-        char buf[40];
-        snprintf(buf, sizeof(buf), "%s  %s", SEC_ICON[i], SEC_TITLE[i]);
-        lv_label_set_text(t, buf);
-
-        s_menu_sum[i] = lv_label_create(b);
-        lv_obj_set_pos(s_menu_sum[i], 0, FONT_NORMAL_SIZE + SY(2));
-        lv_obj_set_width(s_menu_sum[i], cell_w - 2 * SX(8));
-        lv_label_set_long_mode(s_menu_sum[i], LV_LABEL_LONG_CLIP);
-        lv_obj_set_style_text_font(s_menu_sum[i], &FONT_SMALL, 0);
-        lv_obj_set_style_text_color(s_menu_sum[i], C_MUTED, 0);
-        lv_label_set_text(s_menu_sum[i], "");
+        // Icono, título y resumen, uno debajo de otro. Los tres son hijos directos de la tarjeta
+        // (los simuladores de capturas la localizan por el texto del título).
+        auto line = [&](int y, const lv_font_t* f, lv_color_t c, const char* txt) {
+            lv_obj_t* l = lv_label_create(b);
+            lv_obj_set_pos(l, 0, y);
+            lv_obj_set_width(l, cell_w - 2 * MENU_PAD);
+            lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+            lv_obj_set_height(l, lv_font_get_line_height(f));   // una línea: si no cabe, acaba en «...»
+            lv_obj_set_style_text_font(l, f, 0);
+            lv_obj_set_style_text_color(l, c, 0);
+            lv_label_set_text(l, txt);
+            return l;
+        };
+        line(SY(5),  &FONT_NORMAL, lv_color_hex(SEC_COLOR[i]), SEC_ICON[i]);
+        line(SY(23), &FONT_NORMAL, C_WHITE, SEC_TITLE[i]);
+        s_menu_sum[i] = line(SY(42), &FONT_SMALL, C_MUTED, "");
     }
     s_menu_bottom = MENU_Y0 + ((SEC_N + MENU_COLS - 1) / MENU_COLS) * (MENU_CELL_H + MENU_GAP);
 }
@@ -1132,6 +1139,14 @@ void config_screen_init(lv_obj_t* parent) {
     s_ta_grid_max_w = ta_grid_max_w;
     s_ta_bat_cap_w  = ta_bat_cap_w;
     s_ta_bat_vnom   = ta_bat_vnom;
+
+    // ── Sección Batería: configuración leída del inversor (solo consulta) ─────
+    {
+        lv_obj_t* sec_batt = make_section(parent, LV_SYMBOL_BATTERY_FULL " BATER\xC3\x8D\x41 Y PROGRAMACI\xC3\x93N",
+                                          SEC_INV_Y, SY(100));
+        s_sec[SEC_BATT] = sec_batt;
+        lv_obj_set_height(sec_batt, inverter_view_build(sec_batt) + CFG_SEC_PAD * 2);
+    }
 
     // ── Sección Gráfica ───────────────────────────────────────────────────────
     // h=100: fila checkbox(16+10) + fila label/valor(20) + fila slider(24) + padding
@@ -1650,8 +1665,10 @@ void config_screen_tick() {
     // «Actualizaciones» abierta: estado de la consulta/instalación al instante (cada 0,5 s)
     if (s_cur_sec == SEC_UPD && millis() - s_upd_last >= 500) { s_upd_last = millis(); upd_refresh(); }
     if (s_cur_sec == SEC_INV && millis() - s_upd_last >= 1000) { s_upd_last = millis(); bat_auto_refresh_text(); }
+    if (s_cur_sec == SEC_BATT && millis() - s_upd_last >= 1000) { s_upd_last = millis(); inverter_view_refresh(); }
     if (millis() - s_last_net_refresh < 5000) return;
     s_last_net_refresh = millis();
+    if (s_cur_sec < 0) menu_update_summaries();   // objetivo de la batería, conexión WiFi…
 
     if (WiFi.status() == WL_CONNECTED) {
         lv_label_set_text(lbl_ip, WiFi.localIP().toString().c_str());

@@ -563,7 +563,8 @@ async function refresh(){
     let eta='';
     if(l.batt_eta_mode>0){
       const m=l.batt_eta_min, t=m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min';
-      eta=' \xb7 '+(l.batt_eta_mode===1?'quedan ':'llena en ')+t;
+      const part=l.batt_eta_soc>0&&l.batt_eta_soc<100;   // carga hasta el objetivo del tramo, no hasta llenarse
+      eta=' \xb7 '+(l.batt_eta_mode===1?'quedan ':part?'al '+l.batt_eta_soc+' % en ':'llena en ')+t;
     }
     ip('batt-sub').textContent=Math.abs(bw)+' W \xb7 '+(bw<0?'Cargando':bw>0?'Descargando':'En reposo')+eta;
     // Tensión de batería y temperatura del inversor (DEYE-36) en una línea aparte: no caben en la de arriba
@@ -2708,13 +2709,13 @@ static void handle_api_data() {
     snprintf(json, sizeof(json),
         R"({"live":{"pv_w":%d,"pv1_w":%d,"pv2_w":%d,)"
         R"("grid_w":%d,"batt_w":%d,"batt_soc":%d,"load_w":%d,)"
-        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_v":%.1f,"temp_c":%s},)"
+        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s},)"
         R"("daily":{"pv_kwh":%.2f,"export_kwh":%.2f,"import_kwh":%.2f,)"
         R"("load_kwh":%.2f,"batt_charge_kwh":%.2f,"batt_discharge_kwh":%.2f,)"
         R"("valid":%s}})",
         (int)e.pv_power, (int)e.pv1_power, (int)e.pv2_power,
         (int)e.grid_power, (int)e.batt_power, (int)e.batt_soc, (int)e.load_power,
-        (int)eta.mode, (unsigned)eta.minutes, (double)e.batt_voltage_v, temp_json,
+        (int)eta.mode, (unsigned)eta.minutes, (unsigned)eta.soc, (double)e.batt_voltage_v, temp_json,
         d.pv_kwh, d.export_kwh, d.import_kwh,
         d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh,
         d.valid ? "true" : "false");

@@ -18,6 +18,7 @@
 #include "period_totals.h"
 #include "mqtt_ha.h"
 #include "bat_capacity.h"
+#include "inv_config.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -1266,8 +1267,145 @@ void test_battery_voltage_validator() {
     TEST_ASSERT_EQUAL_UINT16(0, valid_battery_voltage_dv("x"));
 }
 
+// ── Configuración del inversor y programación horaria (inv_config.h) ──────
+// Volcado real (2026-12-19) de los registros 204..279 de un SUN-6K-SG05
+static const uint16_t INV_DUMP[INV_CFG_COUNT] = {
+    628, 4500, 10, 90, 0, 0, 40, 120, 0, 1, 0, 8, 990, 20, 50, 25, 4600, 5200, 4750, 240,     // 204-223
+    1440, 4900, 30, 40, 4900, 30, 40, 0, 1, 0, 0, 0, 5100, 95, 5400, 100, 0, 0, 0, 1,         // 224-243
+    2, 3500, 0, 1, 255, 0,                                                                    // 244-249
+    0, 400, 800, 1200, 1600, 2200,  6000, 6000, 6000, 6000, 6000, 6000,                       // 250-261
+    4900, 4900, 4900, 4900, 4900, 4900,  100, 90, 25, 25, 24, 100,  5, 5, 4, 4, 4, 5 };       // 262-279
+
+static InvConfig inv_from_dump(int reg = -1, uint16_t val = 0) {
+    uint16_t r[INV_CFG_COUNT];
+    memcpy(r, INV_DUMP, sizeof r);
+    if (reg >= 0) r[reg - INV_CFG_BASE] = val;
+    InvConfig c; inv_config_parse(r, c);
+    return c;
+}
+
+void test_inv_config_parse_real_dump() {
+    const InvConfig c = inv_from_dump();
+    TEST_ASSERT_TRUE(c.valid);
+    TEST_ASSERT_EQUAL_UINT16(628, c.cap_ah);
+    TEST_ASSERT_EQUAL_UINT16(40, c.max_charge_a);
+    TEST_ASSERT_EQUAL_UINT16(120, c.max_discharge_a);
+    TEST_ASSERT_EQUAL_UINT16(40, c.grid_charge_a);
+    TEST_ASSERT_EQUAL_UINT8(20, c.soc_shutdown);
+    TEST_ASSERT_EQUAL_UINT8(25, c.soc_low);
+    TEST_ASSERT_EQUAL_UINT8(50, c.soc_restart);
+    TEST_ASSERT_TRUE(c.grid_charge);
+    TEST_ASSERT_EQUAL_UINT8(2, c.mode);
+    TEST_ASSERT_TRUE(c.tou_enabled);
+    static const uint8_t soc[6] = { 100, 90, 25, 25, 24, 100 };
+    static const uint16_t st[6] = { 0, 240, 480, 720, 960, 1320 };
+    static const bool grid[6]   = { true, true, false, false, false, true };
+    for (int i = 0; i < 6; i++) {
+        TEST_ASSERT_EQUAL_UINT16(st[i], c.slot[i].start_min);
+        TEST_ASSERT_EQUAL_UINT8(soc[i], c.slot[i].soc);
+        TEST_ASSERT_EQUAL_UINT16(6000, c.slot[i].power_w);
+        TEST_ASSERT_TRUE(grid[i] == c.slot[i].grid_charge);
+    }
+}
+
+void test_inv_config_rejects_impossible_values() {
+    TEST_ASSERT_FALSE(inv_from_dump(252, 2500).valid);    // hora
+    TEST_ASSERT_FALSE(inv_from_dump(252, 860).valid);     // minutos
+    TEST_ASSERT_FALSE(inv_from_dump(270, 101).valid);     // SOC del tramo
+    TEST_ASSERT_FALSE(inv_from_dump(217, 4600).valid);    // SOC de apagado
+    TEST_ASSERT_FALSE(inv_from_dump(244, 7).valid);       // modo
+    TEST_ASSERT_FALSE(inv_from_dump(204, 0).valid);       // capacidad
+    uint16_t zero[INV_CFG_COUNT] = { 0 };
+    InvConfig c;
+    TEST_ASSERT_FALSE(inv_config_parse(zero, c));
+}
+
+void test_inv_tou_days() {
+    const InvConfig all = inv_from_dump();
+    for (int d = 0; d < 7; d++) TEST_ASSERT_TRUE(inv_tou_day_on(all, d));
+    // Leído del inversor real tras desmarcar lunes y miércoles: 245
+    const InvConfig c = inv_from_dump(248, 245);
+    TEST_ASSERT_TRUE(c.tou_enabled);
+    static const bool on[7] = { true, false, true, false, true, true, true };   // domingo..sábado
+    for (int d = 0; d < 7; d++) TEST_ASSERT_TRUE(on[d] == inv_tou_day_on(c, d));
+    TEST_ASSERT_EQUAL_INT(-1, inv_tou_active(c, 1, 600));
+    TEST_ASSERT_EQUAL_INT(2,  inv_tou_active(c, 2, 600));
+    // Programación apagada (bit 0)
+    TEST_ASSERT_EQUAL_INT(-1, inv_tou_active(inv_from_dump(248, 254), 2, 600));
+}
+
+void test_inv_tou_active_slot() {
+    const InvConfig c = inv_from_dump();
+    TEST_ASSERT_EQUAL_INT(0, inv_tou_active(c, 5, 0));
+    TEST_ASSERT_EQUAL_INT(0, inv_tou_active(c, 5, 239));
+    TEST_ASSERT_EQUAL_INT(1, inv_tou_active(c, 5, 240));
+    TEST_ASSERT_EQUAL_INT(3, inv_tou_active(c, 5, 14 * 60 + 11));
+    TEST_ASSERT_EQUAL_INT(5, inv_tou_active(c, 5, 1439));
+    char b[16];
+    inv_tou_range(c, 3, b, sizeof b); TEST_ASSERT_EQUAL_STRING("12:00-16:00", b);
+    inv_tou_range(c, 5, b, sizeof b); TEST_ASSERT_EQUAL_STRING("22:00-24:00", b);
+    // El primer tramo no empieza a medianoche: el último la cruza
+    const InvConfig w = inv_from_dump(250, 130);
+    TEST_ASSERT_EQUAL_INT(5, inv_tou_active(w, 5, 60));
+    TEST_ASSERT_EQUAL_INT(0, inv_tou_active(w, 5, 90));
+    TEST_ASSERT_EQUAL_INT(210, inv_tou_len_min(w, 5));
+    // Tramo sin usar (misma hora que el siguiente): se salta
+    const InvConfig z = inv_from_dump(252, 1200);
+    TEST_ASSERT_EQUAL_INT(1, inv_tou_active(z, 5, 600));
+    TEST_ASSERT_EQUAL_INT(3, inv_tou_active(z, 5, 720));
+    // Los seis a la misma hora: un único tramo de todo el día
+    InvConfig s = c;
+    for (int i = 0; i < 6; i++) s.slot[i].start_min = 0;
+    TEST_ASSERT_EQUAL_INT(0, inv_tou_active(s, 5, 600));
+}
+
+void test_inv_batt_limits() {
+    const InvConfig c = inv_from_dump();
+    BattLimits l = inv_batt_limits(c, 3, 60);             // 25 % sin carga de red
+    TEST_ASSERT_EQUAL_UINT8(25, l.floor);
+    TEST_ASSERT_EQUAL_UINT8(100, l.target);
+    l = inv_batt_limits(c, 1, 60);                        // carga de red hasta el 90 %
+    TEST_ASSERT_EQUAL_UINT8(90, l.target);
+    TEST_ASSERT_EQUAL_UINT8(20, l.floor);                 // ya por debajo del objetivo: hasta el apagado
+    l = inv_batt_limits(c, 1, 92);                        // objetivo superado: con sol sigue al 100 %
+    TEST_ASSERT_EQUAL_UINT8(100, l.target);
+    TEST_ASSERT_EQUAL_UINT8(90, l.floor);
+    l = inv_batt_limits(inv_from_dump(232, 0), 1, 60);    // carga de red apagada en general
+    TEST_ASSERT_EQUAL_UINT8(100, l.target);
+    l = inv_batt_limits(c, -1, 60);                       // hoy no hay programación
+    TEST_ASSERT_EQUAL_UINT8(20, l.floor);
+    InvConfig none = InvConfig();                         // sin leer: como antes
+    l = inv_batt_limits(none, -1, 60);
+    TEST_ASSERT_EQUAL_UINT8(TUNE_BATT_MIN_SOC, l.floor);
+    TEST_ASSERT_EQUAL_UINT8(100, l.target);
+}
+
+void test_battery_eta_with_limits() {
+    BatteryEstimator est;
+    BatteryEta e = est.update(60, 1000, 10000, 25, 100);  // 35 % de 10 kWh a 1 kW
+    TEST_ASSERT_EQUAL_UINT16(210, e.minutes);
+    TEST_ASSERT_EQUAL_UINT8(25, e.soc);
+    TEST_ASSERT_FALSE(e.partial());
+    est.reset();
+    e = est.update(60, -2000, 10000, 20, 90);             // 30 % a 2 kW
+    TEST_ASSERT_EQUAL_UINT16(90, e.minutes);
+    TEST_ASSERT_TRUE(e.partial());
+    const BatteryEta u = battery_eta_unpack(battery_eta_pack(e));
+    TEST_ASSERT_TRUE(u.mode == BatteryEta::Mode::FULL);
+    TEST_ASSERT_EQUAL_UINT8(90, u.soc);
+    TEST_ASSERT_EQUAL_UINT16(90, u.minutes);
+    est.reset();
+    TEST_ASSERT_TRUE(est.update(90, -2000, 10000, 20, 90).mode == BatteryEta::Mode::NONE);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
+    RUN_TEST(test_inv_config_parse_real_dump);
+    RUN_TEST(test_inv_config_rejects_impossible_values);
+    RUN_TEST(test_inv_tou_days);
+    RUN_TEST(test_inv_tou_active_slot);
+    RUN_TEST(test_inv_batt_limits);
+    RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);
     RUN_TEST(test_parse_ok_big_endian);

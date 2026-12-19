@@ -143,6 +143,7 @@ void solarmanTask(void* /*pv*/) {
         }
         const bool want_daily = (millis() - last_daily_ms >= daily_period);
         bool daily_ok = false;
+        if (g_inv_cfg_req) { g_inv_cfg_req = false; client.requestConfig(); }
 
         if (client.fetchAll(local_e, local_d, want_daily, daily_ok)) {
             alerts.onLoggerOk();
@@ -158,11 +159,21 @@ void solarmanTask(void* /*pv*/) {
             const BatCapacity cap = bat_cap_effective(capcfg.bat_cap_w, capcfg.bat_cap_auto,
                                                       g_batt_cap_ah, capcfg.bat_vnom_dv);
             g_batt_cap_wh = cap.wh;
+            // Límites de la estimación: SOC de apagado y objetivo del tramo horario vigente (inv_config.h)
+            int tou_slot = -1;
+            const time_t t_eta = time(nullptr);
+            if (t_eta > (time_t)NTP_VALID_EPOCH) {
+                struct tm lt; localtime_r(&t_eta, &lt);
+                tou_slot = inv_tou_active(client.config(), lt.tm_wday, lt.tm_hour * 60 + lt.tm_min);
+            }
+            const BattLimits lim = inv_batt_limits(client.config(), tou_slot, (int)local_e.batt_soc);
             g_batt_eta = battery_eta_pack(batt_est.update((int)local_e.batt_soc, (int)local_e.batt_power,
-                                                          cap.wh));
+                                                          cap.wh, lim.floor, lim.target));
             if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
                 g_energy = local_e;
                 g_energy_seq++;
+                g_inv_cfg    = client.config();
+                g_inv_cfg_ms = client.configMs();
                 xSemaphoreGive(g_mutex);
             } else {
                 APP_LOGW("Live", "mutex ocupado: lectura no publicada");

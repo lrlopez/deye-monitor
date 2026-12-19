@@ -119,6 +119,8 @@
 // ── Paleta ───────────────────────────────────────────────────────────────
 #define C_BG        lv_color_hex(0x0D1117)
 #define C_CARD      lv_color_hex(0x161B22)
+#define C_TILE      lv_color_hex(0x182433)   // tarjetas del menú de Configuración
+#define C_TILE_PRESS lv_color_hex(0x223348)
 #define C_WHITE     lv_color_hex(0xEAEAEA)
 // Grises de texto secundario (DEYE-55). Antes 0x4E5A6E y 0x6E7A8E: contraste de
 // 2,5:1 y 4,0:1 sobre C_CARD, por debajo del 4,5:1 de WCAG AA para texto normal.

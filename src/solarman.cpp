@@ -38,6 +38,8 @@ bool SolarmanClient::exchange(WiFiClient& client, uint16_t startReg, uint16_t co
 
     static_assert(28 + REG_DAILY_COUNT * 2 + 4 <= 256,
                   "resp[] demasiado pequeño para REG_DAILY_COUNT");
+    static_assert(28 + INV_CFG_COUNT * 2 + 4 <= 256,
+                  "resp[] demasiado pequeño para INV_CFG_COUNT");
     uint8_t resp[256];
     int received = 0;
     int target   = expectedLen;     // se reduce si la propia trama anuncia ser más corta
@@ -155,12 +157,47 @@ bool SolarmanClient::fetchDailyStats(DailyStats& out) {
     return true;
 }
 
-// Capacidad configurada en el inversor (registro 204, Ah). La primera vez y luego cada ~10 lecturas diarias
-// (≈10 min). Si falla 3 veces seguidas (modelo sin ese registro) se deja de preguntar hasta el reinicio.
+// ¿Toca leer la configuración del inversor en esta conexión?
+bool SolarmanClient::configDue() {
+    const bool     never   = (_cfg_try_ms == 0);
+    const uint32_t elapsed = millis() - _cfg_try_ms;
+    if (_cfg_req) {
+        _cfg_req = false;
+        if (never || elapsed >= TUNE_INV_CFG_MIN_GAP_MS) return true;
+    }
+    const uint32_t period = _cfg_fail >= 3 ? TUNE_INV_CFG_FAIL_MS
+                          : !_cfg.valid    ? TUNE_INV_CFG_FIRST_MS : TUNE_INV_CFG_PERIOD_MS;
+    return never || elapsed >= period;
+}
+
+// Registros 204..279 en una sola petición, que incluye la capacidad de la batería
+void SolarmanClient::readConfig(WiFiClient& client) {
+    _cfg_try_ms = millis() | 1;                       // |1: nunca 0, que significa «sin intentos»
+    uint16_t regs[INV_CFG_COUNT];
+    if (!exchange(client, INV_CFG_BASE, INV_CFG_COUNT, regs)) {
+        if (_cfg_fail < 255) _cfg_fail++;
+        readBattCap(client);                          // un modelo sin el bloque completo puede tener el 204
+        return;
+    }
+    if (bat_cap_ah_valid(regs[0])) { _cap_ah = regs[0]; _cap_fail = 0; }
+    InvConfig c;
+    if (!inv_config_parse(regs, c)) {
+        if (_cfg_fail < 255) _cfg_fail++;
+        APP_LOGW("Solarman", "Configuración del inversor no reconocida (¿otro modelo?)");
+        return;
+    }
+    if (!_cfg.valid)
+        APP_LOGI("Solarman", "Configuración del inversor leída: %u Ah, modo %u, programación %s",
+                 (unsigned)c.cap_ah, (unsigned)c.mode, c.tou_enabled ? "activada" : "desactivada");
+    _cfg       = c;
+    _cfg_fail  = 0;
+    _cfg_ok_ms = millis() | 1;
+}
+
+// Solo la capacidad (registro 204, Ah), si no se pudo leer el bloque completo. Si falla 3 veces seguidas
+// (modelo sin ese registro) se deja de preguntar hasta el reinicio.
 void SolarmanClient::readBattCap(WiFiClient& client) {
     if (_cap_fail >= 3) return;
-    if (_cap_ah != 0 && ++_cap_tick < 10) return;
-    _cap_tick = 0;
     uint16_t v = 0;
     if (exchange(client, REG_BATT_CAP_AH, 1, &v) && bat_cap_ah_valid(v)) {
         if (v != _cap_ah) APP_LOGI("Solarman", "Capacidad de batería del inversor: %u Ah", (unsigned)v);
@@ -192,7 +229,7 @@ bool SolarmanClient::fetchAll(EnergyData& e, DailyStats& d, bool want_daily, boo
     if (want_daily) {
         uint16_t dregs[REG_DAILY_COUNT];
         daily_ok = exchange(client, REG_DAILY_BASE, REG_DAILY_COUNT, dregs);
-        if (daily_ok) readBattCap(client);       // mismo socket; su fallo no afecta a los datos diarios
+        if (daily_ok && configDue()) readConfig(client);   // mismo socket; su fallo no afecta a los datos diarios
         client.stop();
         if (!daily_ok) {
             // Puede que el logger cierre el socket tras responder: un reintento
@@ -205,6 +242,7 @@ bool SolarmanClient::fetchAll(EnergyData& e, DailyStats& d, bool want_daily, boo
         }
         if (daily_ok) decodeDaily(dregs, d);
     } else {
+        if (configDue()) readConfig(client);
         client.stop();
     }
     return true;

@@ -151,10 +151,26 @@ Reg 186: pv1_power    (W)
 Reg 187: pv2_power    (W)   ← era 188, corregido
 Reg 190: batt_power   (signed: positivo=descargando, negativo=cargando)
 Reg 204: capacidad de batería configurada en el inversor, en Ah (verificado 2026-11-15: 628, lo fija el instalador;
-         se lee aparte con `readBattCap()`, ver `bat_capacity.h`: Wh = Ah × tensión nominal, 51,2 V por defecto)
+         ver `bat_capacity.h`: Wh = Ah × tensión nominal, 51,2 V por defecto)
 Otros leídos el 2026-11-15 sin confirmar: 201/202 = 5760 y 203 = 5520 (57,6 V y 55,2 V, tensiones de carga),
-         205 = 4500 (45,0 V), 210/211 = 120 (A, límites de carga/descarga), 206/207 = 10/90
+         205 = 4500 (45,0 V), 206/207 = 10/90
 ```
+
+**Configuración del inversor (base 204, count 76, `inv_config.h`, SOLO LECTURA; verificada el 2026-12-19 contra los ajustes del inversor):**
+```
+Reg 210/211: A máx. de carga / descarga      Reg 217/218/219: % apagado / reinicio / batería baja
+Reg 230: A de carga desde la red             Reg 232: carga desde la red (bit 0)
+Reg 244: modo (0 selling first, 1 zero export to load, 2 zero export to CT)
+Reg 248: time of use: bit 0 = activado, bits 1..7 = lunes..domingo (255→245 al desmarcar lunes y miércoles)
+Reg 250-255: inicio de cada tramo (HHMM)     Reg 256-261: potencia (W)
+Reg 268-273: SOC objetivo (%)                Reg 274-279: bit 0 = cargar desde la red (bit 2, sin identificar)
+Reg 22-24: reloj del inversor (bytes año-mes, día-hora, min-seg); no se usa
+```
+Es el mapa Deye **monofásico**; el trifásico (TOU en 148-177) no vale aquí. Un único programa de 6 tramos para todos
+los días marcados. `SolarmanClient::readConfig()` lo lee en una petición dentro de la conexión abierta, cada
+`TUNE_INV_CFG_PERIOD_MS` y al abrir Configuración → Batería (`g_inv_cfg_req`); se publica en `g_inv_cfg` bajo `g_mutex`.
+`readBattCap()` (solo el 204) queda de respaldo si el bloque falla. `inv_batt_limits()` da los límites de la
+estimación de batería: descarga hasta el SOC del tramo (o el de apagado), carga de red hasta el SOC del tramo.
 
 **⚠️ Signo de batería:** positivo = descargando, negativo = cargando. El código original lo tenía al revés. Corregido en dashboard, web server y stats.
 
@@ -292,7 +308,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 
 ### Config screen (tile 4)
 - Scroll vertical habilitado (contenido total ~600px)
-- Menú de 8 subpáginas (enum `SEC_*`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, Gráfica, Telegram, Pantalla, Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
+- Menú de 9 tarjetas en 3 columnas, estilo EduBell (enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, **Batería** (`inverter_view.cpp`: configuración leída del inversor y tramo vigente, solo consulta), Gráfica, Telegram, Pantalla, Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
 - **Fix secciones:** `lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE)` para propagar gestos al padre
 - **Teclado en `lv_layer_top()`** (NO en `lv_scr_act()` — causa crash al eliminar splash)
 - Escáner WiFi: `WiFi.scanNetworks(async=true)` + `lv_timer` de 300ms para poll

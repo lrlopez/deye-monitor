@@ -155,7 +155,8 @@ String TelegramBot::cmdBateria() const {
     const BatteryEta eta = battery_eta_unpack(g_batt_eta);
     if (eta.mode != BatteryEta::Mode::NONE) {
         char t[12]; battery_eta_format(eta.minutes, t, sizeof t);
-        autonomia = String(eta.mode == BatteryEta::Mode::EMPTY ? "quedan ~" : "llena en ~") + t;
+        if (eta.partial()) autonomia = String("al ") + String((int)eta.soc) + "% en ~" + t;
+        else autonomia = String(eta.mode == BatteryEta::Mode::EMPTY ? "quedan ~" : "llena en ~") + t;
     }
 
     char volt[24] = "";

@@ -6,6 +6,18 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.7.0] - 2026-12-19
+
+### Añadido
+
+- **Configuración → Batería** (solo consulta): la configuración del inversor leída por Modbus (registros 204–279, verificados en un SUN-6K-SG05 real): capacidad, intensidades máximas, carga de red, niveles de apagado/baja/reinicio, modo de trabajo y programación horaria (*time of use*), con una línea temporal de 24 h, los días en que se aplica y el **tramo y el objetivo de carga vigentes**. Se lee en una sola petición de 76 registros dentro de la conexión ya abierta: al arrancar, cada 10 min y al abrir la sección (como mucho cada 30 s); tras 3 fallos, una vez por hora (`TUNE_INV_CFG_*`). Nunca se escribe en el inversor. Lógica en `inv_config.h` (con tests), vista en `inverter_view.cpp`.
+- `/api/data` incluye `batt_eta_soc`: el nivel de batería al que se refiere la estimación.
+
+### Cambiado
+
+- **La estimación de la batería usa los límites reales del inversor**: al descargar, hasta el objetivo del tramo vigente (o el nivel de apagado si ya está por debajo o no hay programación), en lugar de un 10 % fijo; al cargar desde la red, hasta el objetivo del tramo («Al 90% en 1h30»). En la pantalla, la web y Telegram.
+- **Menú de Configuración con tarjetas** en tres columnas (icono de color, título y resumen), con el estilo de EduBell. Los resúmenes se refrescan solos.
+
 ## [v4.6.0] - 2026-11-15
 
 ### Añadido

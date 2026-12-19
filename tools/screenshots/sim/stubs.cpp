@@ -1,5 +1,5 @@
 #include "storage.h"
-void StorageManager::loadConfig(AppConfig& o) { memset(&o, 0, sizeof o); o.inv_max_w = 6000; o.grid_max_w = 6000; o.bat_cap_w = 16000; strcpy(o.logger_ip, "192.168.1.50"); o.logger_serial = 2712345678UL; strcpy(o.wifi_ssid, "MiRed"); strcpy(o.mdns_hostname, "inversor"); }
+void StorageManager::loadConfig(AppConfig& o) { memset(&o, 0, sizeof o); o.inv_max_w = 6000; o.grid_max_w = 6000; o.bat_cap_w = 16000; o.bat_cap_auto = true; o.bat_vnom_dv = 512; strcpy(o.logger_ip, "192.168.1.50"); o.logger_serial = 2712345678UL; strcpy(o.wifi_ssid, "MiRed"); strcpy(o.mdns_hostname, "inversor"); }
 extern "C" { void lv_os_init(void) {} int lv_lock(void) { return 0; } void lv_unlock(void) {} }
 uint8_t g_dash_view = 0;
 uint8_t StorageManager::loadDashView() { return g_dash_view; }
@@ -55,6 +55,23 @@ uint8_t StorageManager::loadTimezone() { return 0; } void StorageManager::saveTi
 volatile uint32_t g_batt_eta = (1u << 16) | 320;   // EMPTY, 5h20
 volatile uint16_t g_batt_cap_ah = 628;             // capacidad leída del inversor (reg. 204)
 volatile uint32_t g_batt_cap_wh = 32153;
+// Configuración del inversor (inv_config.h): batería, modo y programación de ejemplo
+#include "app_state.h"
+static InvConfig mock_inv_cfg() {
+    InvConfig c = InvConfig();
+    c.valid = true; c.cap_ah = 628; c.max_charge_a = 100; c.max_discharge_a = 120; c.grid_charge_a = 40;
+    c.soc_shutdown = 20; c.soc_low = 25; c.soc_restart = 50; c.grid_charge = true; c.mode = 2;
+    c.tou_enabled = true; c.days = 0x1F;   // de lunes a viernes
+    static const uint16_t st[INV_TOU_SLOTS] = { 0, 240, 480, 720, 960, 1320 };
+    static const uint8_t soc[INV_TOU_SLOTS] = { 100, 90, 25, 25, 24, 100 };
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        c.slot[i].start_min = st[i]; c.slot[i].soc = soc[i]; c.slot[i].power_w = 6000;
+        c.slot[i].grid_charge = soc[i] >= 90;
+    }
+    return c;
+}
+InvConfig g_inv_cfg = mock_inv_cfg(); uint32_t g_inv_cfg_ms = (uint32_t)-185000; /* hace 3 min */ volatile bool g_inv_cfg_req = false;
+SemaphoreHandle_t g_mutex = (SemaphoreHandle_t)1;
 int g_scan_mode = 0;
 int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode > max ? max : g_scan_mode; for (int i = 0; i < n; i++) snprintf(ips[i], 16, "192.168.1.%d", 50 + i * 17); return n; }
 bool logger_verify(const char*, uint32_t, uint8_t) { return true; }
