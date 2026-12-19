@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.9.0] - 2026-12-20
+
 ### Añadido
 
 - **Tiempo en el panel y en el reloj en reposo** (opcional, apagado por defecto): icono en color y temperatura en la barra superior del panel y, en grande, en el reloj en reposo. Al tocar el icono, la **previsión de hoy y mañana** con máxima y mínima, probabilidad de lluvia y **producción solar estimada** a partir de la radiación prevista y la potencia de las placas (kWp). Datos de [Open-Meteo](https://open-meteo.com/) por HTTP cada 30 min (tarea propia, `weather.cpp`; se oculta si pasan 3 h sin datos). Ajustes en Configuración → Pantalla y en una tarjeta «Tiempo» de `/admin` con búsqueda de la ciudad; NVS `wx_on`, `wx_lat`, `wx_lon`, `wx_kwp`, incluidos en la copia de la configuración. Lógica pura con tests (`weather_logic.h`, `weather_parse.h`); fuentes de iconos generadas con `tools/fonts/gen_weather_fonts.sh` (Font Awesome 5, SIL OFL).
