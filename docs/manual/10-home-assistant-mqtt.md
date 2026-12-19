@@ -21,6 +21,7 @@ en la tarjeta **MQTT / Home Assistant**:
 | **Puerto** | Normalmente 1883. |
 | **Usuario** y **Contraseña** | Los de tu broker; déjalos vacíos si no usa autenticación. La contraseña guardada no se muestra: déjala vacía para conservarla, o marca **Borrar la contraseña guardada**. |
 | **Prefijo** | Prefijo de los *topics* propios (por defecto `deye`). Sin barras al principio ni al final, ni espacios. |
+| **Permitir que Home Assistant cambie el perfil del inversor** | Añade el selector [Perfil del inversor](#perfil-del-inversor). Desactivado por defecto. |
 
 Al guardar, el equipo se conecta al broker **sin reiniciar**; la propia tarjeta indica si está
 **conectado** o **desconectado**. Si pierde la conexión, la reintenta cada 15 segundos.
@@ -51,3 +52,18 @@ Energía** de Home Assistant (producción solar, consumo de la red, retorno a la
 
 Si cambias el nombre mDNS del equipo, Home Assistant lo verá como un dispositivo nuevo (el nombre se
 usa como identificador único).
+
+## Perfil del inversor {#perfil-del-inversor}
+
+Si marcas **Permitir que Home Assistant cambie el perfil del inversor** en `/admin`, el dispositivo
+gana un selector **Perfil del inversor** con los [perfiles](06-control.md#perfiles) guardados en la
+pantalla y la opción **Personalizado** (el inversor no coincide con ninguno). Elegir un perfil lo aplica
+con las mismas comprobaciones que la pantalla, y el selector muestra lo que el equipo relee del
+inversor: si el cambio no se aplica, vuelve al valor real. Elegir **Personalizado** no hace nada.
+
+Sirve para automatizaciones, por ejemplo pasar al perfil de invierno el 1 de noviembre. Necesita además
+**Permitir cambios en el inversor** marcado en la pantalla; sin eso, las órdenes se rechazan.
+
+Los *topics* son `<prefijo>/inv_profile` (estado, el nombre del perfil) y `<prefijo>/inv_profile/set`
+(órdenes: el nombre o el número del perfil). Al desmarcar la casilla, el selector desaparece de Home
+Assistant.

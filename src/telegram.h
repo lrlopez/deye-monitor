@@ -71,6 +71,9 @@ private:
     String cmdBateria()  const;
     String cmdSistema()  const;
     String cmdAyuda()    const;
+    String cmdPerfiles() const;                       // fase 5: perfiles del inversor
+    String cmdPerfil(const String& arg);              // vista previa + código de confirmación
+    String cmdConfirmar(const String& arg);
 
     // Formateo de alertas proactivas
     String fmtAlert(const AlertMsg& msg) const;

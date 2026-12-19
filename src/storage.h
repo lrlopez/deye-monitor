@@ -66,6 +66,7 @@ struct MqttConfig {
     char     user[32];
     char     pass[64];
     char     prefix[32];  // prefijo de los topics propios; por defecto "deye"
+    bool     allow_profile;  // HA puede elegir el perfil del inversor (selector); apagado por defecto
 };
 
 class StorageManager {
@@ -137,6 +138,7 @@ public:
     void    deleteProfile(int i);
     int8_t  loadActiveProfile();               // último perfil aplicado y verificado; -1 si ninguno
     void    saveActiveProfile(int8_t i);
+    uint32_t profilesVersion() const { return _prof_ver; }   // sube con cada cambio de perfiles o del activo
 
     // ── Pistas de uso ya mostradas (DEYE-56): una máscara de bits ──────────
     // Cada pista se enseña una sola vez; el bit lo marca quien la muestra.
@@ -151,6 +153,8 @@ public:
 
 private:
     StorageManager() = default;
+private:
+    volatile uint32_t _prof_ver = 1;
 };
 
 // Acceso global

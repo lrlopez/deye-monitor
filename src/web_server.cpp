@@ -20,6 +20,7 @@
 #include "mqtt_client.h"
 #include "mqtt_ha.h"
 #include "time_utils.h"
+#include "inv_remote.h"
 
 extern uint32_t      g_uptime_start;   // main.cpp: millis() en el arranque
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
@@ -458,6 +459,7 @@ footer a{color:var(--accent);text-decoration:none}
   <a href="/chart">&#128200; Gr&aacute;fica</a> &nbsp;|&nbsp;
   <a href="/admin">&#9881; Admin</a> &nbsp;|&nbsp;
   <a href="/update">&#8593; Firmware</a> &nbsp;|&nbsp;
+  <a href="/control">&#127899; Control</a> &nbsp;|&nbsp;
   <a href="#" id="csv-toggle">&#128229; CSV</a> &nbsp;|&nbsp;
   <span id="app-ver" style="color:var(--muted)">v--</span>
   <div id="csv-panel" style="display:none;justify-content:center;align-items:center;
@@ -715,6 +717,194 @@ setInterval(clock,1000);
   setInterval(pollAlerts, 15000);
 })();
 </script></body></html>)=EOF=");
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Control remoto del inversor (fase 5): /control y /api/inv/* tras la contraseña de administración.
+// Solo aplica perfiles guardados en la pantalla, con las mismas comprobaciones (inv_remote.cpp).
+// ═════════════════════════════════════════════════════════════════════════
+static void send_inv_json(int code, JsonDocument& d) {
+    String out;
+    serializeJson(d, out);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(code, "application/json", out);
+}
+
+static const char* inv_err_code(InvRemoteErr e) {
+    switch (e) {
+        case IR_OK: return "ok";            case IR_NOCHANGE: return "nochange";
+        case IR_DISABLED: return "disabled"; case IR_NOPROF: return "noprof";
+        case IR_NODATA: return "nodata";    case IR_BUSY: return "busy";
+        case IR_WAIT: return "wait";        case IR_INVALID: return "invalid";
+    }
+    return "?";
+}
+
+static void inv_state_json(JsonObject o) {
+    InvRemoteState st;
+    inv_remote_state(st);
+    o["id"]      = st.id;
+    o["pending"] = st.pending;
+    o["profile"] = st.prof;
+    o["name"]    = st.name;
+    o["origin"]  = st.origin == IR_FROM_WEB ? "web" : st.origin == IR_FROM_TELEGRAM ? "telegram"
+                 : st.origin == IR_FROM_MQTT ? "mqtt" : "";
+    if (st.id && !st.pending) {
+        char t[160];
+        inv_remote_result_text(st.result, t, sizeof(t));
+        o["result"] = t;
+        o["ok"] = st.result.status == INV_WR_OK || st.result.status == INV_WR_NOCHANGE;
+    }
+}
+
+static void handle_inv_profiles() {
+    REQ_TAG();
+    if (!check_auth()) return;
+    static InvRemoteProfiles pr;   // ~1 KB: fuera de la pila de la tarea web
+    inv_remote_profiles(pr);
+    JsonDocument d;
+    d["writable"]  = Storage.loadInvWritable();
+    d["cfg_valid"] = pr.cfg_valid;
+    d["in_use"]    = pr.in_use;
+    d["active"]    = pr.active;
+    JsonArray a = d["profiles"].to<JsonArray>();
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        if (!pr.ok[i]) continue;
+        JsonObject o = a.add<JsonObject>();
+        o["n"]      = i + 1;
+        o["name"]   = pr.p[i].name;
+        o["groups"] = pr.p[i].groups;
+        char s[160];
+        inv_profile_summary(pr.p[i], s, sizeof(s));
+        o["summary"] = s;
+    }
+    inv_state_json(d["state"].to<JsonObject>());
+    send_inv_json(200, d);
+}
+
+static void handle_inv_preview() {
+    REQ_TAG();
+    if (!check_auth()) return;
+    const int i = server.arg("p").toInt() - 1;
+    static char txt[1024];
+    const InvRemoteErr e = inv_remote_preview(i, txt, sizeof(txt));
+    JsonDocument d;
+    d["code"]    = inv_err_code(e);
+    d["message"] = inv_remote_err_text(e);
+    d["changes"] = txt;
+    send_inv_json(200, d);
+}
+
+static void handle_inv_apply() {
+    REQ_TAG();
+    if (!check_auth()) return;
+    if (!check_same_origin()) return;
+    const int i = server.arg("p").toInt() - 1;
+    char detail[160];
+    const InvRemoteErr e = inv_remote_apply(i, IR_FROM_WEB, detail, sizeof(detail));
+    JsonDocument d;
+    d["code"]    = inv_err_code(e);
+    d["message"] = inv_remote_err_text(e);
+    d["detail"]  = detail;
+    inv_state_json(d["state"].to<JsonObject>());
+    send_inv_json(e == IR_OK || e == IR_NOCHANGE ? 200 : 409, d);
+}
+
+static void handle_inv_status() {
+    REQ_TAG();
+    if (!check_auth()) return;
+    JsonDocument d;
+    inv_state_json(d.to<JsonObject>());
+    send_inv_json(200, d);
+}
+
+static void handle_control_get() {
+    REQ_TAG();
+    if (!check_auth()) return;
+    static const char CONTROL_PAGE_HTML[] PROGMEM = R"=CTL=(<!DOCTYPE html><html lang="es"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deye – Control</title>
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+  body{background:#0d1117;color:#eaeaea;font-family:system-ui,sans-serif;margin:0;
+       display:flex;flex-direction:column;align-items:center;gap:14px;padding:20px 16px}
+  h1{color:#4a9eff;font-size:1.2rem;margin:4px 0}
+  .card{background:#161b22;border:1px solid #21262d;border-radius:10px;padding:16px 20px;
+        width:min(520px,calc(100vw - 32px));box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+  .card.use{border-color:#2ecc71}
+  .card h2{margin:0;font-size:1rem;display:flex;justify-content:space-between;gap:8px}
+  .tag{font-size:.75rem;color:#2ecc71;font-weight:600}
+  .sum{color:#8b949e;font-size:.85rem;line-height:1.35}
+  pre{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:10px;margin:0;
+      white-space:pre-wrap;font-size:.85rem;color:#c9d1d9}
+  button{background:#1f6feb;color:#fff;border:none;border-radius:6px;padding:9px 14px;font-size:.95rem;cursor:pointer}
+  button:hover{background:#388bfd}
+  button.go{background:#238636} button.go:hover{background:#2ea043}
+  button.no{background:#30363d}
+  button:disabled{opacity:.5;cursor:default}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  #msg{width:min(520px,calc(100vw - 32px));color:#c9d1d9;font-size:.9rem;line-height:1.4}
+  #msg.warn{color:#f5c518} #msg.ok{color:#2ecc71}
+  a{color:#4a9eff;font-size:.85rem}
+  #list{display:flex;flex-direction:column;gap:12px}
+</style></head><body>
+<h1>&#127899; Control del inversor</h1>
+<div id="msg">Cargando&hellip;</div>
+<div id="list"></div>
+<div class="sep"><a href="/">Inicio</a> &nbsp;|&nbsp; <a href="/admin">Administraci&oacute;n</a></div>
+<script>
+let D=null,open=0,wait=0;
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function msg(t,c){const m=$('msg');m.textContent=t;m.className=c||'';}
+async function load(){
+  try{const r=await fetch('/api/inv/profiles',{cache:'no-store'});D=await r.json();}catch(e){msg('No se pudo leer la lista de perfiles.','warn');return;}
+  draw();
+  const h=+location.hash.slice(1);if(h&&!open)prev(h);   // /control#2 abre la revisión del perfil 2
+}
+function draw(){
+  const s=D.state||{};
+  if(!D.writable) msg('Los cambios en el inversor no están permitidos. Actívalos en la pantalla: Configuración > Inversor.','warn');
+  else if(!D.cfg_valid) msg('Aún no se ha leído la configuración del inversor.','warn');
+  else if(s.pending) msg('Aplicando «'+s.name+'»: esperando al inversor…');
+  else if(s.id&&s.result) msg('Último cambio remoto, «'+s.name+'»: '+s.result,s.ok?'ok':'warn');
+  else msg(D.profiles.length?'Elige un perfil para ver qué cambiaría antes de aplicarlo.':'No hay perfiles. Créalos en la pantalla: Control > Perfiles.');
+  let h='';
+  for(const p of D.profiles){
+    const use=p.n-1===D.in_use;
+    h+='<div class="card'+(use?' use':'')+'" id="c'+p.n+'"><h2><span>'+esc(p.name)+'</span>'+(use?'<span class="tag">EN USO</span>':'')+'</h2>'+
+       '<div class="sum">'+esc(p.summary).replace(/\n/g,'<br>')+'</div>'+
+       '<div id="pv'+p.n+'"></div><div class="btns" id="b'+p.n+'"><button onclick="prev('+p.n+')" '+(D.writable&&!s.pending?'':'disabled')+'>Revisar cambios</button></div></div>';
+  }
+  $('list').innerHTML=h;
+}
+async function prev(n){
+  open=n;
+  const r=await fetch('/api/inv/preview?p='+n,{cache:'no-store'});const j=await r.json();
+  const el=$('pv'+n);
+  if(j.code==='ok'||j.code==='busy'){
+    $('b'+n).style.display='none';
+    el.innerHTML='<pre>'+esc(j.changes)+'</pre><div class="btns" style="margin-top:8px"><button class="go" onclick="apply('+n+')">Aplicar</button><button class="no" onclick="open=0;draw()">Cancelar</button></div>';
+  }else{
+    el.innerHTML='<pre>'+esc(j.message+(j.changes&&j.code==='invalid'?'\n'+j.changes:''))+'</pre>';
+  }
+}
+async function apply(n){
+  document.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const r=await fetch('/api/inv/apply?p='+n,{method:'POST'});const j=await r.json();
+  if(j.code==='ok'){msg('Pedido. Esperando al inversor…');poll();}
+  else{msg(j.message+(j.detail?' '+j.detail:''),j.code==='nochange'?'ok':'warn');setTimeout(load,1500);}
+}
+async function poll(){
+  const r=await fetch('/api/inv/status',{cache:'no-store'});const s=await r.json();
+  if(s.pending){setTimeout(poll,2000);return;}
+  await load();
+}
+load();setInterval(()=>{if(!D||!(D.state||{}).pending)return;load();},5000);
+</script></body></html>)=CTL=";
+    server.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE_HTML);
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -1956,6 +2146,9 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         _s += "'></div>";
         server.sendContent(_s);
         send_cb("mq_clearpass", "mqc", false, "Borrar la contrase&ntilde;a guardada");
+        send_cb("mq_prof", "mqp", mq.allow_profile,
+                "Permitir que Home Assistant cambie el perfil del inversor (selector; requiere tambi&eacute;n "
+                "&laquo;Permitir cambios en el inversor&raquo; en la pantalla)");
         _s = "<div class='row'><span class='lbl'>Estado</span><span>";
         _s += mqtt_connected() ? "conectado" : "desconectado";
         _s += "</span></div></div>";
@@ -2127,7 +2320,8 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         "<button type='submit' class='btn btn-rst'>&#9851; Reiniciar dispositivo</button>"
         "</div></form>");
 
-    server.sendContent("<a class='back' href='/'>&#8592; Volver al dashboard</a>"
+    server.sendContent("<a class='back' href='/control'>&#127899; Control del inversor (perfiles)</a> &nbsp; "
+        "<a class='back' href='/'>&#8592; Volver al dashboard</a>"
         "</body></html>");
 }
 
@@ -2188,6 +2382,7 @@ static void handle_admin_post() {
         if (server.arg("mq_pass").length() > 0)
             server.arg("mq_pass").toCharArray(mq.pass, sizeof(mq.pass) - 1);
         if (server.hasArg("mq_clearpass")) mq.pass[0] = '\0';
+        mq.allow_profile = server.hasArg("mq_prof");
         String pref = server.arg("mq_pref"); pref.trim();
         if (mqtt_valid_prefix(pref.c_str())) strlcpy(mq.prefix, pref.c_str(), sizeof(mq.prefix));
         Storage.saveMqttConfig(mq);
@@ -3228,6 +3423,11 @@ void webserver_begin() {
     server.on("/api/data/wipe",     HTTP_POST, handle_data_wipe);
     server.on("/api/restart",     HTTP_POST, handle_restart);
     server.on("/api/export",      HTTP_GET,  handle_export_csv);
+    server.on("/control",         HTTP_GET,  handle_control_get);
+    server.on("/api/inv/profiles", HTTP_GET,  handle_inv_profiles);
+    server.on("/api/inv/preview",  HTTP_GET,  handle_inv_preview);
+    server.on("/api/inv/apply",    HTTP_POST, handle_inv_apply);
+    server.on("/api/inv/status",   HTTP_GET,  handle_inv_status);
     server.onNotFound([]() {
         server.send(404, "text/plain", "Not found");
     });

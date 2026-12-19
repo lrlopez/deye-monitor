@@ -230,6 +230,7 @@ MqttConfig StorageManager::loadMqttConfig() {
     nvs_str(p, "mq_user", "").toCharArray(c.user,   sizeof(c.user)   - 1);
     nvs_str(p, "mq_pass", "").toCharArray(c.pass,   sizeof(c.pass)   - 1);
     nvs_str(p, "mq_pref", "deye").toCharArray(c.prefix, sizeof(c.prefix) - 1);
+    c.allow_profile = p.getBool("mq_prof", false);
     p.end();
     if (c.port == 0) c.port = 1883;
     if (!c.prefix[0]) strcpy(c.prefix, "deye");
@@ -245,6 +246,7 @@ void StorageManager::saveMqttConfig(const MqttConfig& c) {
     p.putString("mq_user", c.user);
     p.putString("mq_pass", c.pass);
     p.putString("mq_pref", c.prefix);
+    p.putBool("mq_prof", c.allow_profile);
     p.end();
 }
 
@@ -345,6 +347,7 @@ bool StorageManager::saveProfile(int i, const InvProfile& prof) {
     char key[4]; snprintf(key, sizeof(key), "p%d", i);
     const bool ok = p.putBytes(key, b, sizeof(b)) == sizeof(b);
     p.end();
+    _prof_ver++;
     return ok;
 }
 
@@ -356,6 +359,7 @@ void StorageManager::deleteProfile(int i) {
     if (p.isKey(key)) p.remove(key);
     if (p.getChar("active", -1) == i) p.remove("active");
     p.end();
+    _prof_ver++;
 }
 
 int8_t StorageManager::loadActiveProfile() {
@@ -373,6 +377,7 @@ void StorageManager::saveActiveProfile(int8_t i) {
     if (i < 0) { if (p.isKey("active")) p.remove("active"); }
     else       p.putChar("active", i);
     p.end();
+    _prof_ver++;
 }
 
 uint8_t StorageManager::loadHints() {

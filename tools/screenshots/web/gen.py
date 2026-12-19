@@ -49,6 +49,11 @@ b = func_body("handle_update_get")
 m = re.search(r'OTA_PAGE_HTML\[\] PROGMEM = R"\((.*?)\)";', b, re.S)
 open(OUT + "/update.html", "w", encoding="utf-8").write(m.group(1))
 
+# ── Control del inversor (perfiles) ──────────────────────────────────────
+b = func_body("handle_control_get")
+m = re.search(r'CONTROL_PAGE_HTML\[\] PROGMEM = R"=CTL=\((.*?)\)=CTL=";', b, re.S)
+open(OUT + "/control.html", "w", encoding="utf-8").write(m.group(1))
+
 # ── Chart.js ──────────────────────────────────────────────────────────────
 h = open(P + "/web_assets_chartjs.h", encoding="utf-8").read()
 for name, delim in (("chart.js", "CHARTJS444"), ("chart-annotation.js", "CHARTANNO301")):

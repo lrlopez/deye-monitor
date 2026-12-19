@@ -87,7 +87,7 @@ ajustes que su equivalente en [Configuración](07-configuracion.md):
 | **Inversor / Datalogger** | IP y número de serie del stick, las potencias, la capacidad de batería a mano y la opción de usar la que el inversor tiene configurada (con su tensión nominal; se muestra lo leído, p. ej. «628 Ah → 32153 Wh»). |
 | **Gráfica** | Autoescalado y máximo en kW. |
 | **Telegram** | Token, chat, umbrales de batería, tipos de aviso e informe diario. |
-| **MQTT / Home Assistant** | Broker, puerto, usuario, contraseña y prefijo (ver [MQTT](10-home-assistant-mqtt.md)). |
+| **MQTT / Home Assistant** | Broker, puerto, usuario, contraseña y prefijo, y si Home Assistant puede cambiar el perfil del inversor (ver [MQTT](10-home-assistant-mqtt.md)). |
 | **Pantalla** | Brillos, inactividad, horario nocturno y reloj en reposo. |
 | **Copia de seguridad** | Descargar y restaurar la configuración (ver [Datos y copias](11-datos-y-copias.md)). |
 | **Copia de seguridad de datos históricos** | Descargar y restaurar el historial. |
@@ -98,7 +98,7 @@ que se aplican al arrancar.
 
 ### Clave de administración {#clave-de-administracion}
 
-Las páginas que cambian algo (`/admin`, `/update`, importar, borrar, reiniciar) están
+Las páginas que cambian algo (`/admin`, `/update`, `/control`, importar, borrar, reiniciar) están
 protegidas:
 
 - **Sin clave definida, están bloqueadas**: el navegador recibe un error 403 que indica cómo
@@ -111,6 +111,19 @@ protegidas:
 
 La clave **solo se define desde la pantalla táctil** (**Configuración → Acceso web**) o desde el
 asistente de primer arranque, nunca desde la web.
+
+## Control del inversor {#control-del-inversor}
+
+La página `/control` (enlazada al pie del panel y desde `/admin`, y protegida por la clave de
+administración) aplica los [perfiles del inversor](06-control.md#perfiles) que hayas guardado en la
+pantalla. Marca en verde el que tiene ahora el inversor. **Revisar cambios** muestra qué ajustes
+cambiarían, con el valor actual y el nuevo, y **Aplicar** pide la escritura; la página espera a que el
+equipo relea el inversor y muestra el resultado.
+
+![Página de control del inversor](img/web-control.png)
+
+Hace falta tener marcada **Permitir cambios en el inversor** en la pantalla; sin ella, la página solo
+muestra los perfiles. Desde la web no se crean ni se editan perfiles: eso se hace en la pantalla.
 
 ## Actualización de firmware
 

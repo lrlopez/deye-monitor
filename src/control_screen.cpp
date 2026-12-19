@@ -1090,6 +1090,12 @@ static void ov_apply() {
         show(s_ov_warn, true);
         return;
     }
+    if (g_inv_write_req || g_inv_write_result.status == INV_WR_PENDING) {   // p. ej. un perfil pedido desde la web
+        xSemaphoreGive(g_mutex);
+        lv_label_set_text(s_ov_warn, LV_SYMBOL_WARNING " Hay otro cambio en curso: inténtalo en un momento.");
+        show(s_ov_warn, true);
+        return;
+    }
     s_sent_cfg    = target_cfg();
     s_sent_base   = s_base;
     s_sent_fields = changes();

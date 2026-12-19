@@ -16,6 +16,7 @@
 #include "config_screen.h"
 #include "energy_profile.h"
 #include "control_screen.h"
+#include "inv_remote.h"
 #include "splash_screen.h"
 #include "web_server.h"
 #include "telegram.h"
@@ -780,6 +781,7 @@ void loop() {
     chart_screen_tick();
     energy_profile_tick();
     control_screen_tick();
+    inv_remote_poll();            // perfiles aplicados desde la web, Telegram o Home Assistant
     config_screen_tick();
 
     delay(5);

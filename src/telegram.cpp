@@ -7,6 +7,7 @@
 #include "energy_metrics.h"
 #include "period_totals.h"
 #include "battery_estimate.h"
+#include "inv_remote.h"
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
 #include <ArduinoJson.h>
@@ -416,6 +417,9 @@ String TelegramBot::cmdAyuda() const {
         "/umbral _N_ — Cambiar umbral alerta bat. (%%)\n"
         "/silenciar — Silenciar alertas 1 hora\n"
         "/activar — Reactivar alertas\n"
+        "/perfiles — Perfiles del inversor y el que está en uso\n"
+        "/perfil _nombre|n_ — Ver qué cambiaría y pedir el código para aplicarlo\n"
+        "/confirmar _código_ — Aplicar el perfil pedido (2 minutos)\n"
         "/ayuda — Este mensaje";
 }
 
@@ -459,6 +463,79 @@ String TelegramBot::fmtAlert(const AlertMsg& msg) const {
     default:
         return "📡 Evento";
     }
+}
+
+// ── Perfiles del inversor (fase 5) ────────────────────────────────────────
+// Escapa lo que el Markdown de Telegram interpretaría (los nombres los escribe la persona usuaria)
+static String md_esc(const char* t) {
+    String o;
+    for (const char* p = t; *p; ++p) {
+        if (*p == '_' || *p == '*' || *p == '`' || *p == '[') o += '\\';
+        o += *p;
+    }
+    return o;
+}
+
+static int      s_tg_prof = -1;      // perfil pedido con /perfil, a la espera de /confirmar
+static uint16_t s_tg_code = 0;
+static uint32_t s_tg_code_ms = 0;
+static const uint32_t TG_CODE_MS = 120000;
+
+String TelegramBot::cmdPerfiles() const {
+    static InvRemoteProfiles pr;   // ~1 KB, fuera de la pila
+    inv_remote_profiles(pr);
+    String r = "🎛️ *Perfiles del inversor*\n";
+    int n = 0;
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        if (!pr.ok[i]) continue;
+        n++;
+        r += "\n" + String(i + 1) + ". " + md_esc(pr.p[i].name);
+        if (i == pr.in_use) r += " — *en uso*";
+    }
+    if (!n) return "🎛️ No hay perfiles. Créalos en la pantalla: Control > Perfiles.";
+    if (!pr.cfg_valid) r += "\n\n_Aún no se ha leído la configuración del inversor._";
+    else if (pr.in_use < 0) r += "\n\nEl inversor no coincide con ningún perfil.";
+    if (!Storage.loadInvWritable())
+        r += "\n\n⚠️ Los cambios en el inversor no están permitidos (pantalla: Configuración > Inversor).";
+    else
+        r += "\n\nPara aplicar uno: /perfil _nombre o número_";
+    return r;
+}
+
+String TelegramBot::cmdPerfil(const String& arg) {
+    if (!arg.length()) return cmdPerfiles();
+    static InvRemoteProfiles pr;
+    inv_remote_profiles(pr);
+    const int i = inv_profile_find(pr.p, pr.ok, arg.c_str());
+    if (i < 0) return "❓ No hay ningún perfil «" + md_esc(arg.c_str()) + "». Usa /perfiles para verlos.";
+    static char txt[1024];
+    const InvRemoteErr e = inv_remote_preview(i, txt, sizeof(txt));
+    const String title = "🎛️ *Perfil " + md_esc(pr.p[i].name) + "*\n";
+    if (e == IR_INVALID) return title + "❌ " + inv_remote_err_text(e) + "\n" + md_esc(txt);
+    if (e != IR_OK && e != IR_BUSY) return title + (e == IR_NOCHANGE ? "✅ " : "❌ ") + inv_remote_err_text(e);
+    s_tg_prof = i;
+    s_tg_code = (uint16_t)(1000 + esp_random() % 9000);
+    s_tg_code_ms = millis() | 1;
+    char c[8]; snprintf(c, sizeof(c), "%u", (unsigned)s_tg_code);
+    return title + "Cambiaría:\n" + md_esc(txt) + "\n\nPara aplicarlo envía /confirmar " + c +
+           " (válido 2 minutos).";
+}
+
+String TelegramBot::cmdConfirmar(const String& arg) {
+    const bool live = s_tg_code_ms && millis() - s_tg_code_ms < TG_CODE_MS;
+    if (!live || s_tg_prof < 0) { s_tg_prof = -1; return "⌛ No hay ningún cambio pendiente. Pide uno con /perfil."; }
+    if (arg.toInt() != s_tg_code) {   // un solo intento: hay que volver a pedirlo
+        s_tg_prof = -1; s_tg_code_ms = 0;
+        return "❌ Código incorrecto. Vuelve a pedirlo con /perfil.";
+    }
+    const int i = s_tg_prof;
+    s_tg_prof = -1; s_tg_code_ms = 0;   // un solo uso, acierte o no la escritura
+    char detail[160];
+    const InvRemoteErr e = inv_remote_apply(i, IR_FROM_TELEGRAM, detail, sizeof(detail));
+    if (e == IR_OK) return "⏳ Aplicando el perfil. Te aviso cuando el inversor lo confirme.";
+    String r = String(e == IR_NOCHANGE ? "✅ " : "❌ ") + inv_remote_err_text(e);
+    if (detail[0]) r += "\n" + md_esc(detail);
+    return r;
 }
 
 // ── Procesado de comandos entrantes ───────────────────────────────────────
@@ -514,6 +591,14 @@ void TelegramBot::handleCommand(const String& text, const String& from_id) {
     } else if (cmd == "/activar") {
         unsilence();
         response = "🔔 Alertas reactivadas.";
+    } else if (cmd == "/perfiles") {
+        response = cmdPerfiles();
+    } else if (cmd.startsWith("/perfil")) {
+        String arg = cmd.substring(7); arg.trim();
+        response = cmdPerfil(arg);
+    } else if (cmd.startsWith("/confirmar")) {
+        String arg = cmd.substring(10); arg.trim();
+        response = cmdConfirmar(arg);
     } else if (cmd == "/ayuda" || cmd == "/help") {
         response = cmdAyuda();
     } else {
@@ -572,6 +657,8 @@ void TelegramBot::task(void* pv) {
         "{\"command\":\"umbral\",\"description\":\"Cambiar umbral alerta batería\"},"
         "{\"command\":\"silenciar\",\"description\":\"Silenciar alertas 1h\"},"
         "{\"command\":\"activar\",\"description\":\"Reactivar alertas\"},"
+        "{\"command\":\"perfiles\",\"description\":\"Perfiles del inversor\"},"
+        "{\"command\":\"perfil\",\"description\":\"Aplicar un perfil (nombre o número)\"},"
         "{\"command\":\"ayuda\",\"description\":\"Lista de comandos\"}]";
     {
         uint32_t h = 2166136261u;                       // FNV-1a

@@ -172,3 +172,76 @@ inline void inv_profile_summary(const InvProfile& p, char* out, size_t n) {
         }
     }
 }
+
+// ── Para el control remoto (web, Telegram, Home Assistant) ──────────────────────────────────────
+
+// Busca un perfil válido por número (1..8, el de la tarjeta) o por nombre, sin distinguir mayúsculas ASCII
+// ni espacios a los lados. -1 si no hay ninguno.
+inline int inv_profile_find(const InvProfile* p, const uint8_t* ok, const char* q) {
+    if (!q) return -1;
+    while (*q == ' ') q++;
+    int l = (int)strlen(q);
+    while (l > 0 && (q[l - 1] == ' ' || q[l - 1] == '\r' || q[l - 1] == '\n')) l--;
+    if (l == 0) return -1;
+    if (l == 1 && q[0] >= '1' && q[0] <= '0' + INV_PROF_MAX) {
+        const int i = q[0] - '1';
+        return ok[i] ? i : -1;
+    }
+    for (int i = 0; i < INV_PROF_MAX; i++) {
+        if (!ok[i] || (int)strlen(p[i].name) != l) continue;
+        bool same = true;
+        for (int k = 0; k < l && same; k++) {
+            char a = p[i].name[k], b = q[k];
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+            same = a == b;
+        }
+        if (same) return i;
+    }
+    return -1;
+}
+
+// Lista «ajuste: actual → nuevo» de los campos `fields` que difieren (una línea por cambio; los tramos,
+// uno por línea). Devuelve cuántas líneas escribió.
+inline int inv_config_changes_text(const InvConfig& a, const InvConfig& b, uint32_t fields, char* out, size_t n) {
+    static const char* const MODE[3] = { "Selling first", "Zero export to load", "Zero export to CT" };
+    static const char* const ARROW = " \xE2\x86\x92 ";
+    size_t l = 0;
+    int lines = 0;
+    out[0] = 0;
+    const uint32_t d = inv_config_diff(a, b) & fields;
+    #define INV_LINE(...) do { if (l < n) l += snprintf(out + l, n - l, "%s", lines ? "\n" : ""); \
+                               if (l < n) l += snprintf(out + l, n - l, __VA_ARGS__); lines++; } while (0)
+    if (d & INV_F_MODE) INV_LINE("Modo de trabajo: %s%s%s", a.mode <= 2 ? MODE[a.mode] : "?", ARROW, b.mode <= 2 ? MODE[b.mode] : "?");
+    if (d & INV_F_PATTERN) INV_LINE("Prioridad del sol: %s%s%s", a.energy_pattern ? "Cargas" : "Bater\xC3\xAD\x61", ARROW,
+                                    b.energy_pattern ? "Cargas" : "Bater\xC3\xAD\x61");
+    if (d & INV_F_SOLAR_SELL) INV_LINE("Vender excedente: %s%s%s", a.solar_sell ? "S\xC3\xAD" : "No", ARROW, b.solar_sell ? "S\xC3\xAD" : "No");
+    if (d & INV_F_SELL_W) INV_LINE("Venta m\xC3\xA1xima: %u W%s%u W", (unsigned)a.max_sell_w, ARROW, (unsigned)b.max_sell_w);
+    if (d & INV_F_CHG_A) INV_LINE("Carga m\xC3\xA1xima: %u A%s%u A", (unsigned)a.max_charge_a, ARROW, (unsigned)b.max_charge_a);
+    if (d & INV_F_DIS_A) INV_LINE("Descarga m\xC3\xA1xima: %u A%s%u A", (unsigned)a.max_discharge_a, ARROW, (unsigned)b.max_discharge_a);
+    if (d & INV_F_SOC_SHUT) INV_LINE("Apagado: %u %%%s%u %%", (unsigned)a.soc_shutdown, ARROW, (unsigned)b.soc_shutdown);
+    if (d & INV_F_SOC_LOW) INV_LINE("Bater\xC3\xAD\x61 baja: %u %%%s%u %%", (unsigned)a.soc_low, ARROW, (unsigned)b.soc_low);
+    if (d & INV_F_SOC_RESTART) INV_LINE("Reinicio: %u %%%s%u %%", (unsigned)a.soc_restart, ARROW, (unsigned)b.soc_restart);
+    if (d & INV_F_GRID_CHARGE) INV_LINE("Cargar desde la red: %s%s%s", a.grid_charge ? "S\xC3\xAD" : "No", ARROW, b.grid_charge ? "S\xC3\xAD" : "No");
+    if (d & INV_F_GRID_A) INV_LINE("Corriente desde la red: %u A%s%u A", (unsigned)a.grid_charge_a, ARROW, (unsigned)b.grid_charge_a);
+    if (d & INV_F_GRID_SOC) INV_LINE("Cargar con la red bajo: %u %%%s%u %%", (unsigned)a.grid_charge_soc, ARROW, (unsigned)b.grid_charge_soc);
+    if (d & INV_F_TOU) {
+        if (a.tou_enabled != b.tou_enabled)
+            INV_LINE("Programaci\xC3\xB3n horaria: %s%s%s", a.tou_enabled ? "S\xC3\xAD" : "No", ARROW, b.tou_enabled ? "S\xC3\xAD" : "No");
+        if (a.days != b.days) {
+            char x[24], y[24]; inv_days_text(a.days, x, sizeof x); inv_days_text(b.days, y, sizeof y);
+            INV_LINE("D\xC3\xAD\x61s: %s%s%s", x, ARROW, y);
+        }
+        for (int i = 0; i < INV_TOU_SLOTS; i++) {
+            const InvTouSlot &s = a.slot[i], &t = b.slot[i];
+            if (s.start_min == t.start_min && s.power_w == t.power_w && s.soc == t.soc && s.grid_charge == t.grid_charge) continue;
+            INV_LINE("Tramo %d: %02u:%02u, %u W, %u %%%s%s%02u:%02u, %u W, %u %%%s", i + 1,
+                     (unsigned)(s.start_min / 60), (unsigned)(s.start_min % 60), (unsigned)s.power_w, (unsigned)s.soc,
+                     s.grid_charge ? ", red" : "", ARROW,
+                     (unsigned)(t.start_min / 60), (unsigned)(t.start_min % 60), (unsigned)t.power_w, (unsigned)t.soc,
+                     t.grid_charge ? ", red" : "");
+        }
+    }
+    #undef INV_LINE
+    return lines;
+}

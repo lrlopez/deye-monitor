@@ -31,8 +31,8 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
-        if u.path in ("/", "/chart", "/update"):
-            f = {"/": "index.html", "/chart": "chart.html", "/update": "update.html"}[u.path]
+        if u.path in ("/", "/chart", "/update", "/control"):
+            f = {"/": "index.html", "/chart": "chart.html", "/update": "update.html", "/control": "control.html"}[u.path]
             self.send(200, open(ROOT + "/" + f, "rb").read(), "text/html; charset=utf-8")
         elif u.path.startswith("/assets/"):
             self.send(200, open(ROOT + u.path, "rb").read(), "application/javascript")
@@ -59,6 +59,15 @@ class H(BaseHTTPRequestHandler):
                 "notes_url": "", "asset": "deye_monitor_guition_jc4880p443c_v4.5.0.bin" if FW["latest"] else "",
                 "size": 2274368 if FW["latest"] else 0, "done": 0, "has_digest": True, "error": "",
                 "data_model": 2, "target": "", "releases": rel}))
+        elif u.path == "/api/inv/profiles":
+            self.send(200, json.dumps({"writable": True, "cfg_valid": True, "in_use": 0, "active": 0, "state": {"id": 0},
+                "profiles": [
+                    {"n": 1, "name": "Invierno", "groups": 7, "summary": "Zero export to CT\nBatería 120/120 A, 10-30 %, red\nHorario L-D, 2 con red"},
+                    {"n": 2, "name": "Verano", "groups": 3, "summary": "Zero export to CT, vende\nBatería 100/120 A, 15-30 %"},
+                    {"n": 3, "name": "Noche barata", "groups": 4, "summary": "Horario L-V, 1 con red"}]}))
+        elif u.path == "/api/inv/preview":
+            self.send(200, json.dumps({"code": "ok", "message": "", "changes":
+                "Vender excedente: No → Sí\nCarga máxima: 120 A → 100 A\nApagado: 10 % → 15 %\nCargar desde la red: Sí → No"}))
         else:
             self.send(404, "no")
     def do_POST(self):

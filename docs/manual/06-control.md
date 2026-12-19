@@ -194,3 +194,15 @@ como **Perfil dañado**: bórralo y vuelve a crearlo. Los perfiles van incluidos
 
 Tras aplicar, el pie ofrece **Deshacer**, que prepara los valores de antes y abre la misma revisión.
 Solo recuerda el último cambio y lo olvida al reiniciar el equipo.
+
+## Control remoto
+
+Los **perfiles** también se pueden aplicar sin estar delante de la pantalla, desde la
+[web](08-interfaz-web.md#control-del-inversor), desde [Telegram](09-telegram.md#perfiles-del-inversor) y,
+si lo permites, desde [Home Assistant](10-home-assistant-mqtt.md#perfil-del-inversor). Los cambios
+sueltos (un solo ajuste) siguen siendo solo de la pantalla.
+
+Valen las mismas reglas que aquí: hace falta **Permitir cambios en el inversor**, se ve la lista de
+cambios antes de aplicar, no se aplica si hay otro cambio en curso y el resultado solo cuenta tras releer
+el inversor. El **PIN** de la pantalla no se pide en remoto: cada vía tiene su propia barrera (la clave de
+administración en la web, el código de confirmación en Telegram y una casilla aparte para Home Assistant).

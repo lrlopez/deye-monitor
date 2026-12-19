@@ -94,3 +94,57 @@ inline bool mqtt_valid_prefix(const char* p) {
     for (; p[l]; l++) if (p[l] == '#' || p[l] == '+' || p[l] == ' ' || p[l] == '"') return false;
     return l <= 31 && p[l - 1] != '/';
 }
+
+// ── Selector del perfil del inversor (fase 5; solo si se permite en /admin) ──────────────────────
+// Un `select` de Home Assistant con los nombres de los perfiles y «Personalizado» (el inversor no
+// coincide con ninguno). Estado en <prefix>/inv_profile (retained), órdenes en <prefix>/inv_profile/set.
+static const char MQTT_PROFILE_CUSTOM[] = "Personalizado";
+
+// Copia `s` como cadena JSON (sin comillas) escapando " \ y los caracteres de control. <0 si no cabe.
+inline int mqtt_json_escape(char* out, size_t n, const char* s) {
+    size_t pos = 0;
+    for (; *s; ++s) {
+        const unsigned char c = (unsigned char)*s;
+        char tmp[8];
+        int k;
+        if (c == '"' || c == '\\') { tmp[0] = '\\'; tmp[1] = (char)c; k = 2; }
+        else if (c < 0x20)        k = snprintf(tmp, sizeof tmp, "\\u%04x", (unsigned)c);
+        else                      { tmp[0] = (char)c; k = 1; }
+        if (pos + (size_t)k >= n) return -1;
+        for (int j = 0; j < k; j++) out[pos++] = tmp[j];
+    }
+    if (pos >= n) return -1;
+    out[pos] = 0;
+    return (int)pos;
+}
+
+// homeassistant/select/<node>/inv_profile/config
+inline int mqtt_profile_select_topic(char* out, size_t n, const char* node) {
+    return snprintf(out, n, "homeassistant/select/%s/inv_profile/config", node);
+}
+
+// Descubrimiento del selector con las opciones `names[0..count)` + MQTT_PROFILE_CUSTOM.
+// Devuelve la longitud o <0 si no cabe.
+inline int mqtt_profile_select_payload(char* out, size_t n, const char* node, const char* prefix,
+                                       const char* const* names, int count, const char* sw_version) {
+    int pos = snprintf(out, n,
+        "{\"name\":\"Perfil del inversor\",\"uniq_id\":\"%s_inv_profile\",\"ic\":\"mdi:tune\","
+        "\"stat_t\":\"%s/inv_profile\",\"cmd_t\":\"%s/inv_profile/set\",\"avty_t\":\"%s/status\",\"ops\":[",
+        node, prefix, prefix, prefix);
+    if (pos < 0 || (size_t)pos >= n) return -1;
+    for (int i = 0; i < count; i++) {
+        if ((size_t)pos + 2 >= n) return -1;
+        out[pos++] = '"';
+        const int k = mqtt_json_escape(out + pos, n - pos, names[i]);
+        if (k < 0) return -1;
+        pos += k;
+        const int m = snprintf(out + pos, n - pos, "\",");
+        if (m < 0 || (size_t)(pos + m) >= n) return -1;
+        pos += m;
+    }
+    const int m = snprintf(out + pos, n - pos,
+        "\"%s\"],\"dev\":{\"ids\":[\"%s\"],\"name\":\"Deye Monitor\",\"mf\":\"Deye\","
+        "\"mdl\":\"SUN-6K-SG05\",\"sw\":\"%s\"}}", MQTT_PROFILE_CUSTOM, node, sw_version);
+    if (m < 0 || (size_t)(pos + m) >= n) return -1;
+    return pos + m;
+}

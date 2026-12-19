@@ -39,7 +39,23 @@ Escríbelos en la conversación con tu bot:
 | `/umbral N` | Cambia el umbral de alerta crítica de batería (entre 5 y 95 %). |
 | `/silenciar` | Silencia los avisos durante una hora. |
 | `/activar` | Reactiva los avisos. |
+| `/perfiles` | Los [perfiles del inversor](06-control.md#perfiles) guardados y cuál está en uso. |
+| `/perfil nombre` | Qué cambiaría al aplicar ese perfil (vale el nombre o su número en `/perfiles`) y un código para confirmarlo. |
+| `/confirmar código` | Aplica el perfil pedido con `/perfil`. |
 | `/ayuda` | Lista de comandos. |
+
+## Perfiles del inversor
+
+Para aplicar un perfil desde el móvil:
+
+1. Envía `/perfil Verano` (o `/perfil 2`). El bot responde con los cambios que haría y un código de 4
+   cifras.
+2. Si es lo que quieres, envía `/confirmar` y ese código en los **2 minutos** siguientes. El código vale
+   una sola vez: si te equivocas, pide otro con `/perfil`.
+3. El bot avisa cuando el equipo ha releído el inversor: **Aplicado y verificado** o el motivo del fallo.
+
+Necesita **Permitir cambios en el inversor** marcado en la pantalla. El bot solo atiende al chat
+configurado.
 
 ## Avisos automáticos
 

@@ -674,6 +674,32 @@ void test_mqtt_payloads() {
     TEST_ASSERT_FALSE(mqtt_valid_prefix("de ye"));
 }
 
+// Fase 5: selector de perfil de Home Assistant
+void test_mqtt_profile_select() {
+    char e[32];
+    TEST_ASSERT_EQUAL_INT(13, mqtt_json_escape(e, sizeof e, "a\"b\\c\n"));
+    TEST_ASSERT_EQUAL_STRING("a\\\"b\\\\c\\u000a", e);
+    char tiny[4];
+    TEST_ASSERT_TRUE(mqtt_json_escape(tiny, sizeof tiny, "abcd") < 0);
+
+    char topic[96];
+    mqtt_profile_select_topic(topic, sizeof topic, "inversor");
+    TEST_ASSERT_EQUAL_STRING("homeassistant/select/inversor/inv_profile/config", topic);
+
+    const char* names[] = { "Invierno", "Ver\"ano" };
+    char buf[768];
+    const int n = mqtt_profile_select_payload(buf, sizeof buf, "inversor", "deye", names, 2, "4.8.0");
+    TEST_ASSERT_TRUE(n > 0);
+    TEST_ASSERT_EQUAL_INT((int)strlen(buf), n);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"ops\":[\"Invierno\",\"Ver\\\"ano\",\"Personalizado\"]"));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"cmd_t\":\"deye/inv_profile/set\""));
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"stat_t\":\"deye/inv_profile\""));
+    TEST_ASSERT_EQUAL_INT(0, mqtt_profile_select_payload(buf, sizeof buf, "x", "d", names, 0, "1") > 0 ? 0 : 1);
+    TEST_ASSERT_NOT_NULL(strstr(buf, "\"ops\":[\"Personalizado\"]"));
+    char small[120];
+    TEST_ASSERT_TRUE(mqtt_profile_select_payload(small, sizeof small, "inversor", "deye", names, 2, "4.8.0") < 0);
+}
+
 // DEYE-71: sobretemperatura con histéresis e informe diario
 void test_temp_monitor() {
     TempMonitor m;
@@ -1674,6 +1700,37 @@ void test_pin_lock() {
     TEST_ASSERT_EQUAL_UINT8(0, l.locks);
 }
 
+void test_inv_profile_remote_helpers() {
+    const InvConfig c = inv_dump_cfg();
+    InvProfile p[INV_PROF_MAX];
+    uint8_t ok[INV_PROF_MAX] = {};
+    p[0] = inv_profile_from(c, "Invierno", INV_G_ALL, 0); ok[0] = 1;
+    p[3] = inv_profile_from(c, "Noche barata", INV_G_TOU, 0); ok[3] = 1;
+    TEST_ASSERT_EQUAL_INT(0, inv_profile_find(p, ok, "invierno"));
+    TEST_ASSERT_EQUAL_INT(3, inv_profile_find(p, ok, "  NOCHE barata \n"));
+    TEST_ASSERT_EQUAL_INT(3, inv_profile_find(p, ok, "4"));
+    TEST_ASSERT_EQUAL_INT(-1, inv_profile_find(p, ok, "2"));
+    TEST_ASSERT_EQUAL_INT(-1, inv_profile_find(p, ok, "Verano"));
+    TEST_ASSERT_EQUAL_INT(-1, inv_profile_find(p, ok, ""));
+
+    char b[512];
+    TEST_ASSERT_EQUAL_INT(0, inv_config_changes_text(c, c, INV_F_ALL, b, sizeof b));
+    TEST_ASSERT_EQUAL_STRING("", b);
+    InvConfig t = c;
+    t.max_charge_a = (uint16_t)(c.max_charge_a == 50 ? 60 : 50);
+    t.slot[2].soc = (uint8_t)(c.slot[2].soc == 50 ? 60 : 50);
+    t.mode = (uint8_t)(c.mode == 0 ? 1 : 0);
+    TEST_ASSERT_EQUAL_INT(3, inv_config_changes_text(c, t, INV_F_ALL, b, sizeof b));
+    TEST_ASSERT_NOT_NULL(strstr(b, "Carga m\xC3\xA1xima"));
+    TEST_ASSERT_NOT_NULL(strstr(b, "Tramo 3"));
+    // Solo los campos pedidos
+    TEST_ASSERT_EQUAL_INT(1, inv_config_changes_text(c, t, INV_F_TOU, b, sizeof b));
+    // Buffer pequeño: no se desborda
+    char s[16];
+    inv_config_changes_text(c, t, INV_F_ALL, s, sizeof s);
+    TEST_ASSERT_TRUE(strlen(s) < sizeof s);
+}
+
 void test_inv_tou_helpers() {
     char b[24];
     inv_days_text(0x1F, b, sizeof b); TEST_ASSERT_EQUAL_STRING("L M X J V", b);
@@ -1793,6 +1850,7 @@ int main(int, char**) {
     RUN_TEST(test_inv_tou_helpers);
     RUN_TEST(test_inv_profile_blob);
     RUN_TEST(test_pin_lock);
+    RUN_TEST(test_inv_profile_remote_helpers);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);
@@ -1810,6 +1868,7 @@ int main(int, char**) {
     RUN_TEST(test_energy_metrics);
     RUN_TEST(test_period_totals);
     RUN_TEST(test_mqtt_payloads);
+    RUN_TEST(test_mqtt_profile_select);
     RUN_TEST(test_temp_monitor);
     RUN_TEST(test_daily_report_due);
     RUN_TEST(test_battery_eta);

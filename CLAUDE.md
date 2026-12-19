@@ -279,6 +279,7 @@ Detalles:
 - Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
 - Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
 - Interruptor general «Permitir cambios en el inversor» (Configuración → Inversor, NVS `inv_wr`, apagado por defecto, solo desde la pantalla táctil): sin él, solo consulta.
+- **Control remoto (fase 5, `inv_remote.h/.cpp`)**: solo perfiles. Web `/control` + `/api/inv/{profiles,preview,apply,status}` (check_auth; apply con same-origin), Telegram `/perfiles`, `/perfil`, `/confirmar` (código de 4 cifras, 2 min, un intento) y select de HA por MQTT (`<prefix>/inv_profile[/set]`, solo con `MqttConfig.allow_profile`, NVS `mq_prof`). `inv_remote_apply()` repite las comprobaciones de la pantalla y pone `g_inv_write_*`; `inv_remote_poll()` (desde `loop()`) recarga perfiles cuando cambia `Storage.profilesVersion()`, calcula el perfil en uso y cierra la petición (marca `active`, avisa por Telegram). El PIN de la pantalla no se pide en remoto.
 - PIN opcional (NVS `inv_pin`, 4 cifras, Configuración → Inversor, solo táctil): `pin_gate()` lo pide antes de `ov_apply()` y de crear o tocar perfiles; lógica pura en `pin_lock.h` (desbloqueo `TUNE_INV_PIN_UNLOCK_MS`, bloqueo tras `TUNE_INV_PIN_MAX_FAILS`, doblando hasta ×16); se vuelve a bloquear al salir de la tile.
 
 Indicador de posición: puntos de paginación en el borde inferior.
@@ -370,6 +371,7 @@ Transición suave: ±8 duty cada 16ms → ~160ms de rango completo.
 - `GET /api/status` — Estado del almacenamiento
 - `GET /update` — Formulario OTA
 - `POST /update` — Recepción del .bin y flasheo
+- `GET /control` + `/api/inv/*` — Aplicar perfiles del inversor (tras la contraseña)
 
 ### Bug conocido y resuelto
 `handle_api_data()` usaba `s_daily` (puntero a `g_daily`) que puede estar desactualizado. Fix: leer primero desde `Cache.getDaily(today_ep)` y hacer fallback a `s_daily`.
@@ -421,6 +423,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `inv_wr` | Bool | Permitir cambios en el inversor (pantalla Control) |
 | `inv_pin` | String | PIN de 4 cifras de la pantalla Control (vacío o ausente: sin PIN) |
 | `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
+| `mq_prof` | Bool | Home Assistant puede cambiar el perfil del inversor (MQTT) |
 
 ---
 
