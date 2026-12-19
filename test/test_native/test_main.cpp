@@ -17,6 +17,7 @@
 #include "battery_estimate.h"
 #include "period_totals.h"
 #include "mqtt_ha.h"
+#include "weather_parse.h"
 #include "bat_capacity.h"
 #include "inv_config.h"
 #include "inv_profile.h"
@@ -698,6 +699,61 @@ void test_mqtt_profile_select() {
     TEST_ASSERT_NOT_NULL(strstr(buf, "\"ops\":[\"Personalizado\"]"));
     char small[120];
     TEST_ASSERT_TRUE(mqtt_profile_select_payload(small, sizeof small, "inversor", "deye", names, 2, "4.8.0") < 0);
+}
+
+// Tiempo (Open-Meteo)
+void test_weather_parse() {
+    const char* j = "{\"current\":{\"time\":\"2026-12-19T12:00\",\"temperature_2m\":14.4,\"weather_code\":2,\"is_day\":1},"
+                    "\"daily\":{\"weather_code\":[3,61],\"temperature_2m_max\":[18.2,16.0],\"temperature_2m_min\":[8.6,7.9],"
+                    "\"precipitation_probability_max\":[5,60],\"shortwave_radiation_sum\":[9.72,null]}}";
+    WxData w;
+    TEST_ASSERT_TRUE(wx_parse(j, strlen(j), w));
+    TEST_ASSERT_TRUE(w.valid);
+    TEST_ASSERT_EQUAL_INT(14, wx_round_temp(w.temp));
+    TEST_ASSERT_EQUAL_INT(2, w.code);
+    TEST_ASSERT_TRUE(w.is_day);
+    TEST_ASSERT_TRUE(w.day[0].valid && w.day[1].valid);
+    TEST_ASSERT_EQUAL_INT(3, w.day[0].code);
+    TEST_ASSERT_EQUAL_INT(18, wx_round_temp(w.day[0].tmax));
+    TEST_ASSERT_EQUAL_INT(60, w.day[1].rain_pct);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 9.72f, w.day[0].rad_mj);
+    TEST_ASSERT_TRUE(w.day[1].rad_mj < 0);                     // null: sin dato
+    // Sin «current» no vale; sin «daily», sí (solo el actual)
+    TEST_ASSERT_FALSE(wx_parse("{\"daily\":{}}", 12, w));
+    TEST_ASSERT_FALSE(w.valid);
+    const char* j2 = "{\"current\":{\"temperature_2m\":-0.4,\"weather_code\":0,\"is_day\":0}}";
+    TEST_ASSERT_TRUE(wx_parse(j2, strlen(j2), w));
+    TEST_ASSERT_FALSE(w.is_day);
+    TEST_ASSERT_FALSE(w.day[0].valid);
+    TEST_ASSERT_EQUAL_INT(0, wx_round_temp(w.temp));          // sin «-0»
+    TEST_ASSERT_FALSE(wx_parse("no es json", 10, w));
+}
+
+void test_weather_helpers() {
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_SUN, wx_icon(0, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_MOON, wx_icon(1, false));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_CLOUD_SUN, wx_icon(2, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_FOG, wx_icon(45, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_RAIN, wx_icon(61, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_SHOWERS, wx_icon(82, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_SNOW, wx_icon(73, true));
+    TEST_ASSERT_EQUAL_STRING(WX_ICON_STORM, wx_icon(95, false));
+    TEST_ASSERT_EQUAL_STRING("Nublado", wx_text(3));
+    TEST_ASSERT_TRUE(wx_valid_coords(42.88f, -8.54f));
+    TEST_ASSERT_FALSE(wx_valid_coords(0, 0));
+    TEST_ASSERT_FALSE(wx_valid_coords(91, 0));
+    float v = 0;
+    TEST_ASSERT_TRUE(wx_parse_coord("-8.5448", -180, 180, &v));
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, -8.5448f, v);
+    TEST_ASSERT_FALSE(wx_parse_coord("42,88", -90, 90, &v));   // coma: no
+    TEST_ASSERT_FALSE(wx_parse_coord("", -90, 90, &v));
+    TEST_ASSERT_FALSE(wx_parse_coord("100", -90, 90, &v));
+    char p[320];
+    TEST_ASSERT_TRUE(wx_build_path(p, sizeof p, 42.8782f, -8.5448f) < (int)sizeof p);
+    TEST_ASSERT_NOT_NULL(strstr(p, "latitude=42.8782&longitude=-8.5448"));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 21.6f, wx_pv_estimate_kwh(9.72f, 10.0f));   // 2,7 kWh/m² × 10 kWp × 0,8
+    TEST_ASSERT_TRUE(wx_pv_estimate_kwh(9.72f, 0) < 0);
+    TEST_ASSERT_TRUE(wx_pv_estimate_kwh(-1, 5) < 0);
 }
 
 // DEYE-71: sobretemperatura con histéresis e informe diario
@@ -1869,6 +1925,8 @@ int main(int, char**) {
     RUN_TEST(test_period_totals);
     RUN_TEST(test_mqtt_payloads);
     RUN_TEST(test_mqtt_profile_select);
+    RUN_TEST(test_weather_parse);
+    RUN_TEST(test_weather_helpers);
     RUN_TEST(test_temp_monitor);
     RUN_TEST(test_daily_report_due);
     RUN_TEST(test_battery_eta);

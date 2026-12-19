@@ -2,6 +2,8 @@
 #include "config.h"
 #include "ui_constants.h"
 #include "storage.h"
+#include "weather.h"
+#include "weather_ui.h"
 #include <Arduino.h>
 #include <time.h>
 
@@ -11,6 +13,7 @@ static lv_obj_t* s_lbl_date  = nullptr;
 static lv_obj_t* s_lbl_pv    = nullptr;
 static lv_obj_t* s_lbl_load  = nullptr;
 static lv_obj_t* s_lbl_batt  = nullptr;
+static lv_obj_t* s_wx        = nullptr;     // tiempo (opcional), grande entre la fecha y los datos
 static bool      s_visible   = false;
 static bool      s_enabled   = true;
 static EnergyData s_e{};
@@ -22,6 +25,7 @@ static uint32_t  s_last_ms   = 0;
 static void place_date()
 {
     lv_obj_align_to(s_lbl_date, s_lbl_time, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(8));
+    if (s_wx) lv_obj_align_to(s_wx, s_lbl_date, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(6));
 }
 
 static lv_obj_t* make_metric(lv_obj_t* parent, lv_color_t col)
@@ -57,6 +61,7 @@ static void create_overlay()
     lv_obj_set_style_text_font(s_lbl_date, &FONT_MEDIUM, 0);
     lv_obj_set_style_text_color(s_lbl_date, C_MUTED2, 0);
     lv_label_set_text(s_lbl_date, "");
+    s_wx = wx_badge_create(s_ov, &FONT_WX_CLOCK, C_WHITE);
     place_date();
 
     // Tres datos en fila, repartidos: solar · casa · batería
@@ -85,9 +90,14 @@ static void refresh()
         lv_label_set_text(s_lbl_time, buf);
         snprintf(buf, sizeof(buf), "%s %d %s", DIAS[ti.tm_wday % 7], ti.tm_mday, MESES[ti.tm_mon % 12]);
         lv_label_set_text(s_lbl_date, buf);
-        lv_obj_update_layout(s_lbl_date);   // ancho ya con el texto nuevo
-        place_date();
     }
+    {
+        WxData w;
+        const bool have = weather_get(w);
+        wx_badge_set(s_wx, have ? &w : nullptr, false);
+    }
+    lv_obj_update_layout(s_ov);   // anchos ya con los textos nuevos
+    place_date();
     if (s_e.valid) {
         lv_label_set_text_fmt(s_lbl_pv,   LV_SYMBOL_SUN " %d W", (int)s_e.pv_power);
         lv_label_set_text_fmt(s_lbl_load, LV_SYMBOL_HOME " %d W", (int)s_e.load_power);

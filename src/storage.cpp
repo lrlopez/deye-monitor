@@ -266,6 +266,31 @@ void StorageManager::saveTimezone(uint8_t idx) {
     p.end();
 }
 
+WeatherConfig StorageManager::loadWeatherConfig() {
+    WeatherConfig c;
+    Preferences p;
+    p.begin(NS_CFG, true);
+    c.enabled = p.getBool("wx_on", false);
+    c.lat     = p.getFloat("wx_lat", 0);
+    c.lon     = p.getFloat("wx_lon", 0);
+    c.kwp     = p.getFloat("wx_kwp", 0);
+    p.end();
+    return c;
+}
+
+void StorageManager::saveWeatherConfig(const WeatherConfig& c) {
+    const WeatherConfig o = loadWeatherConfig();
+    if (o.enabled == c.enabled && o.lat == c.lat && o.lon == c.lon && o.kwp == c.kwp) return;
+    Preferences p;
+    p.begin(NS_CFG, false);
+    p.putBool("wx_on", c.enabled);
+    p.putFloat("wx_lat", c.lat);
+    p.putFloat("wx_lon", c.lon);
+    p.putFloat("wx_kwp", c.kwp);
+    p.end();
+    _wx_ver++;
+}
+
 bool StorageManager::loadClockMode() {
     Preferences p;
     p.begin(NS_CFG, true);

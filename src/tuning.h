@@ -98,6 +98,16 @@
 #ifndef TUNE_INV_PIN_MAX_FAILS
   #define TUNE_INV_PIN_MAX_FAILS    5        // fallos seguidos antes de bloquear el teclado del PIN
 #endif
+// ── Tiempo (Open-Meteo) ───────────────────────────────────────────────────
+#ifndef TUNE_WX_PERIOD_MS
+  #define TUNE_WX_PERIOD_MS     1800000UL  // consulta normal: cada 30 min
+#endif
+#ifndef TUNE_WX_RETRY_MS
+  #define TUNE_WX_RETRY_MS       300000UL  // tras un fallo: a los 5 min
+#endif
+#ifndef TUNE_WX_STALE_MS
+  #define TUNE_WX_STALE_MS      10800000UL // sin actualizar en 3 h: se deja de mostrar
+#endif
 #ifndef TUNE_INV_PIN_LOCK_MS
   #define TUNE_INV_PIN_LOCK_MS      60000UL  // primer bloqueo; se dobla en cada bloqueo siguiente (hasta ×16)
 #endif

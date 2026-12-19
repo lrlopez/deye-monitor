@@ -59,6 +59,13 @@ struct TelegramConfig {
 };
 
 // ── MQTT / Home Assistant (DEYE-30) ───────────────────────────────────────
+// Tiempo en la pantalla de inicio y en el reloj (Open-Meteo)
+struct WeatherConfig {
+    bool  enabled = false;
+    float lat = 0, lon = 0;   // 0,0 = sin ubicación
+    float kwp = 0;            // potencia pico de los paneles, para la producción prevista; 0 = no mostrarla
+};
+
 struct MqttConfig {
     bool     enabled;
     char     host[64];
@@ -120,6 +127,9 @@ public:
     void    saveTimezone(uint8_t idx);
 
     // ── Modo reloj en reposo (DEYE-54): activado por defecto ───────────────
+    WeatherConfig loadWeatherConfig();
+    void    saveWeatherConfig(const WeatherConfig& c);
+    uint32_t weatherConfigVersion() const { return _wx_ver; }   // sube con cada cambio
     bool    loadClockMode();
     void    saveClockMode(bool enabled);
 
@@ -155,6 +165,7 @@ private:
     StorageManager() = default;
 private:
     volatile uint32_t _prof_ver = 1;
+    volatile uint32_t _wx_ver = 1;
 };
 
 // Acceso global

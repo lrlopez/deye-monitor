@@ -123,6 +123,23 @@
 #ifndef FONT_LARGE
   #define FONT_LARGE  lv_font_montserrat_28
 #endif
+// Fuentes del tiempo (iconos + «°», src/fonts/lv_font_wx_<N>.c; el resto cae en la Montserrat del
+// mismo tamaño). Normal y grande siguen a FONT_NORMAL/FONT_LARGE; la del reloj, lo más grande que hay.
+#define WX_FONT_CAT2(n) lv_font_wx_##n
+#define WX_FONT_CAT(n)  WX_FONT_CAT2(n)
+#ifndef FONT_WX
+  #define FONT_WX        WX_FONT_CAT(FONT_NORMAL_SIZE)
+#endif
+#ifndef FONT_WX_LARGE
+  #define FONT_WX_LARGE  WX_FONT_CAT(FONT_LARGE_SIZE)
+#endif
+#ifndef FONT_WX_CLOCK
+  #if defined(BOARD_GUITION_JC1060P470) || defined(BOARD_GUITION_JC4880P443C)
+    #define FONT_WX_CLOCK  lv_font_wx_72   // lleva sus propias cifras (no hay Montserrat 72)
+  #else
+    #define FONT_WX_CLOCK  lv_font_wx_42
+  #endif
+#endif
 // Fuente del modo reloj: solo dígitos y «:» (src/fonts/lv_font_clock_*.c), a tamaño nativo
 #ifndef FONT_CLOCK
   #if defined(BOARD_GUITION_JC1060P470)

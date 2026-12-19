@@ -140,8 +140,14 @@ Para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegra
 | **Reducir con inactividad** y **Espera** | Tras ese tiempo sin tocar (de 10 a 180 segundos), la pantalla baja al brillo de reposo. |
 | **Horario nocturno** | Franja horaria (con los dos extremos ajustables) en la que se usa el brillo reducido. |
 | **Reloj en reposo** | Al entrar en reposo, muestra un reloj grande en lugar del panel (ver [Panel principal](02-panel-principal.md#reloj-en-reposo)). |
+| **Mostrar el tiempo** | Icono y temperatura en la barra del panel y en el reloj en reposo, con la previsión al tocarlos (ver [Tiempo](02-panel-principal.md#tiempo)). |
+| **Latitud** y **Longitud** | Dónde consultar el tiempo, en grados con punto decimal (p. ej. 40.4168 y -3.7038). En la web de administración se pueden buscar por el nombre de la ciudad. |
+| **Placas kWp** | Potencia pico de tus placas, para estimar la producción del día. Con 0 no se estima. |
 
-El brillo sube a *Brillo operación* en cuanto tocas la pantalla, aunque sea de noche.
+![Ajustes del tiempo](img/config-tiempo.png)
+
+El brillo sube a *Brillo operación* en cuanto tocas la pantalla, aunque sea de noche. Si marcas
+*Mostrar el tiempo* sin latitud ni longitud, se guarda igualmente pero el aviso te recuerda que faltan.
 
 ## Acceso web
 

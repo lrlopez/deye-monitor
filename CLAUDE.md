@@ -332,6 +332,12 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - `lv_timer_handler()` + `delay(5)` en cada `splash_update()` para render inmediato
 - **Pasos:** LittleFS → DataStore → PSRAM Cache → NTP → WiFi (no bloqueante) → Webserver → Telegram
 
+### Tiempo (opcional) — `weather.cpp`, `weather_ui.cpp`
+- Tarea `weather` (núcleo 0, 8 KB): Open-Meteo por **HTTP** (`api.open-meteo.com:80`, sin TLS a propósito: RAM de la Sunton) cada `TUNE_WX_PERIOD_MS`; caduca a `TUNE_WX_STALE_MS`. Recarga al cambiar `Storage.weatherConfigVersion()`.
+- Lógica pura y probada: `weather_logic.h` (iconos WMO, colores, textos, estimación kWh = MJ/3,6 × kWp × 0,8) y `weather_parse.h` (ArduinoJson; aparte para que la UI y el simulador no dependan de ella).
+- UI: insignia en la barra del panel (al tocarla, `weather_popup_open()` en `lv_layer_top()`; la hora de la muestra pasa a «Act. HH:MM» tras el reloj y se oculta si no cabe) y en el reloj en reposo. Fuentes `lv_font_wx_<N>` (iconos Font Awesome 5 + «°», el resto por `fallback` a Montserrat N; la de 72 lleva sus cifras) generadas con `tools/fonts/gen_weather_fonts.sh`.
+- Ajustes: Configuración → Pantalla y `/admin` (búsqueda de ciudad en el navegador contra el geocodificador de Open-Meteo); van en la copia de configuración.
+
 ### Calendar popup
 - Creado sobre `lv_layer_top()` con overlay semitransparente
 - 42 celdas pre-creadas y reutilizadas al navegar meses
@@ -426,6 +432,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `inv_pin` | String | PIN de 4 cifras de la pantalla Control (vacío o ausente: sin PIN) |
 | `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
 | `mq_prof` | Bool | Home Assistant puede cambiar el perfil del inversor (MQTT) |
+| `wx_on`, `wx_lat`, `wx_lon`, `wx_kwp` | Bool/Float | Tiempo: activado, coordenadas y kWp de las placas |
 
 ---
 

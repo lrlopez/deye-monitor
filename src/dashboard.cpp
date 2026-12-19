@@ -4,6 +4,8 @@
 #include "config.h"
 #include "storage.h"
 #include "battery_estimate.h"
+#include "weather.h"
+#include "weather_ui.h"
 
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 
@@ -51,6 +53,8 @@ static bool      s_stale    = false;
 
 // ── Punteros a widgets actualizables ─────────────────────────────────────
 static lv_obj_t *lbl_clock, *lbl_selfcon, *lbl_sample_time, *lbl_wifi;
+static lv_obj_t* s_wx_badge = nullptr;   // tiempo en la barra superior (opcional)
+static bool      s_wx_shown = false;
 
 static lv_obj_t *arc_solar,     *lbl_solar_val;
 static lv_obj_t *lbl_pv1,       *lbl_pv2;
@@ -489,6 +493,13 @@ void dashboard_init(lv_obj_t* parent)
     lv_obj_set_style_text_color(lbl_sample_time, C_MUTED, 0);
     lv_label_set_text(lbl_sample_time, "Datos de --:--:--");
 
+    // Tiempo (opcional): icono + temperatura; al tocarlo, la previsión de hoy y mañana.
+    // No burbujea, así que no cambia la vista del panel.
+    s_wx_badge = wx_badge_create(topbar, &FONT_WX, C_WHITE);
+    lv_obj_add_flag(s_wx_badge, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(s_wx_badge, SS(8));
+    lv_obj_add_event_cb(s_wx_badge, [](lv_event_t*) { weather_popup_open(); }, LV_EVENT_CLICKED, nullptr);
+
     // Icono de "cambiar vista" en el extremo derecho (la barra entera es táctil)
     lv_obj_t* lbl_view = lv_label_create(topbar);
     lv_obj_align(lbl_view, LV_ALIGN_RIGHT_MID, 0, 0);
@@ -632,8 +643,11 @@ void dashboard_update(const EnergyData& d)
         struct tm ti;
         if (getLocalTime(&ti, 0)) {
             char buf[20];
-            snprintf(buf, sizeof(buf), "Act. %02d:%02d:%02d",
-                     ti.tm_hour, ti.tm_min, ti.tm_sec);
+            if (s_wx_shown)   // con el tiempo en la barra no caben los segundos
+                snprintf(buf, sizeof(buf), "Act. %02d:%02d", ti.tm_hour, ti.tm_min);
+            else
+                snprintf(buf, sizeof(buf), "Act. %02d:%02d:%02d",
+                         ti.tm_hour, ti.tm_min, ti.tm_sec);
             lv_label_set_text(lbl_sample_time, buf);
         }
     }
@@ -783,6 +797,37 @@ void dashboard_tick()
         const uint32_t ref = s_last_update_ms ? s_last_update_ms : s_init_ms;
         const uint32_t age = millis() - ref;
         const bool wifi_down = (WiFi.status() != WL_CONNECTED);
+
+        // ── Tiempo: visible si hay datos y no tapa el aviso de datos perdidos ──
+        {
+            WxData w;
+            const bool have = (age < STALE_LOST_MS) && weather_get(w);
+            const bool shown = wx_badge_set(s_wx_badge, have ? &w : nullptr, false);
+            if (shown) {
+                // «Act. HH:MM:SS» → «Act. HH:MM» al aparecer el tiempo (la próxima muestra ya llega así)
+                const char* st = lv_label_get_text(lbl_sample_time);
+                if (!strncmp(st, "Act. ", 5) && strlen(st) == 13) {
+                    char t5[12]; memcpy(t5, st, 10); t5[10] = 0;
+                    lv_label_set_text(lbl_sample_time, t5);
+                }
+                lv_obj_remove_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_update_layout(s_wx_badge);   // anchos reales antes de colocar y comparar
+                // Sin sitio en el centro para los dos: la hora de la muestra va tras el reloj y el
+                // tiempo delante del autoconsumo (cada segundo: los anchos cambian con el texto)
+                lv_obj_align_to(lbl_sample_time, lbl_clock, LV_ALIGN_OUT_RIGHT_MID, SX(14), 0);
+                lv_obj_align_to(s_wx_badge, lbl_selfcon, LV_ALIGN_OUT_LEFT_MID, -SX(12), 0);
+                // Si aun así no caben (fecha larga, autoconsumo 100 %), la hora de la muestra cede
+                lv_area_t a, b;
+                lv_obj_update_layout(s_wx_badge);   // posiciones nuevas
+                lv_obj_get_coords(lbl_sample_time, &a);
+                lv_obj_get_coords(s_wx_badge, &b);
+                if (a.x2 + SX(6) > b.x1) lv_obj_add_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+            } else if (s_wx_shown) {
+                lv_obj_remove_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_align(lbl_sample_time, LV_ALIGN_CENTER, 0, 0);
+            }
+            s_wx_shown = shown;
+        }
 
         if (age >= STALE_LOST_MS) {
             // Aviso persistente: mientras dure se muestra la causa más probable

@@ -3,6 +3,7 @@
 #include "home_button.h"
 #include "ui_toast.h"
 #include "clock_mode.h"
+#include "weather_ui.h"
 #include "ota_overlay.h"
 #include "stats_screen.h"
 #include "chart_screen.h"
@@ -113,6 +114,22 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         dashboard_update(sample(3200, -1100, -900, 78, 1200));
         run(300);
         ota_overlay_show(); run(300);
+    }
+    else if (!strncmp(name, "wx_", 3)) {                // tiempo: wx_dash / wx_popup / wx_clock / wx_cfg
+        extern bool g_wx_on; g_wx_on = true;
+        if (!strcmp(name, "wx_cfg")) {
+            config_screen_init(scr); click_label(scr, "Pantalla"); run(300);
+            lv_obj_scroll_to_y(scr, 10000, LV_ANIM_OFF); run(300);
+        } else {
+            dashboard_init(scr);
+            dashboard_update(sample(3200, -1100, -900, 78, 1200));
+            run(1200); dashboard_tick(); run(100);
+            if (!strcmp(name, "wx_popup")) { weather_popup_open(); run(300); }
+            if (!strcmp(name, "wx_clock")) {
+                clock_mode_set_energy(sample(3200, -1100, -900, 78, 1200));
+                clock_mode_tick(true); run(300);
+            }
+        }
     }
     else if (!strcmp(name, "clock")) {
         dashboard_init(scr);

@@ -137,3 +137,23 @@ int fw_update_releases(FwReleaseInfo* out, int max) {
     }
     return n;
 }
+
+// ── Tiempo (weather.h): datos de ejemplo, solo en las escenas wx_* ────────
+#include "weather.h"
+bool g_wx_on = false;
+static WeatherConfig g_wx_cfg = { false, 40.4168f, -3.7038f, 6.0f };
+WeatherConfig StorageManager::loadWeatherConfig() { WeatherConfig c = g_wx_cfg; c.enabled = g_wx_on; return c; }
+void StorageManager::saveWeatherConfig(const WeatherConfig& c) { g_wx_cfg = c; }
+bool weather_get(WxData& w, uint32_t* age_s) {
+    if (!g_wx_on) return false;
+    w = WxData();
+    w.valid = true; w.temp = 18.6f; w.code = 2; w.is_day = true;
+    w.day[0].valid = true; w.day[0].code = 2;  w.day[0].tmax = 21.4f; w.day[0].tmin = 9.2f;
+    w.day[0].rain_pct = 10; w.day[0].rad_mj = 14.5f;
+    w.day[1].valid = true; w.day[1].code = 61; w.day[1].tmax = 16.0f; w.day[1].tmin = 11.3f;
+    w.day[1].rain_pct = 80; w.day[1].rad_mj = 6.1f;
+    if (age_s) *age_s = 720;
+    return true;
+}
+uint32_t weather_seq() { return g_wx_on ? 2 : 1; }
+void weather_refresh() {}

@@ -17,6 +17,7 @@
 #include "energy_profile.h"
 #include "control_screen.h"
 #include "inv_remote.h"
+#include "weather.h"
 #include "splash_screen.h"
 #include "web_server.h"
 #include "telegram.h"
@@ -672,6 +673,7 @@ void setup() {
     WebAlerts_init();
     xTaskCreatePinnedToCore(solarmanTask, "solarman",
                              8192, nullptr, 1, nullptr, 0);
+    weather_start();   // tiempo de Open-Meteo (no consulta nada hasta que se active)
     mqtt_start();   // DEYE-30: vigila la configuración MQTT (no hace nada hasta que se active en /admin)
 
     print_mem_stats("tareas lanzadas");

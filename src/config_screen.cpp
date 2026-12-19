@@ -16,6 +16,8 @@
 #include "app_state.h"
 #include "inverter_view.h"
 #include "control_screen.h"
+#include "weather.h"
+#include "weather_logic.h"
 
 // Posición absoluta del campo SSID en pantalla (para anclar el dropdown)
 // sec_wifi está en y=28, campo SSID en y=18 dentro de la sección
@@ -175,6 +177,14 @@ static lv_obj_t*  s_btn_restart = nullptr;
 static lv_obj_t*  s_cfg_parent  = nullptr;
 static lv_obj_t*  s_cb_clock    = nullptr;    // "Reloj en reposo" (DEYE-54)
 static lv_obj_t*  s_dd_tz       = nullptr;    // zona horaria (DEYE-74)
+static lv_obj_t*  s_cb_wx       = nullptr;    // "Mostrar el tiempo"
+static lv_obj_t*  s_ta_wx_lat   = nullptr;
+static lv_obj_t*  s_ta_wx_lon   = nullptr;
+static lv_obj_t*  s_ta_wx_kwp   = nullptr;
+// Campos del tiempo: vacíos (sin configurar) o un número en su rango
+static bool valid_wx_lat(const char* s) { float v; return !*s || wx_parse_coord(s, -90.f, 90.f, &v); }
+static bool valid_wx_lon(const char* s) { float v; return !*s || wx_parse_coord(s, -180.f, 180.f, &v); }
+static bool valid_wx_kwp(const char* s) { float v; return !*s || wx_parse_coord(s, 0.f, 100.f, &v); }
 static void       show_section(int idx);      // definida más abajo (la usa save_btn_cb)
 static int        section_of(lv_obj_t* obj);
 
@@ -675,6 +685,17 @@ static void save_btn_cb(lv_event_t* /*e*/) {
     Storage.saveTelegramConfig(tgcfg);
     Backlight.setConfig(blcfg);  // guarda en NVS y aplica en caliente
     if (s_cb_clock) clock_mode_set_enabled(lv_obj_has_state(s_cb_clock, LV_STATE_CHECKED));
+    bool wx_no_coords = false;   // marcado sin coordenadas válidas: se guarda, pero se avisa
+    if (s_cb_wx && s_ta_wx_lat && s_ta_wx_lon && s_ta_wx_kwp) {
+        WeatherConfig wc = Storage.loadWeatherConfig();
+        float v;
+        wc.enabled = lv_obj_has_state(s_cb_wx, LV_STATE_CHECKED);
+        wc.lat = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &v)   ? v : 0.f;
+        wc.lon = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lon), -180.f, 180.f, &v) ? v : 0.f;
+        wc.kwp = wx_parse_coord(lv_textarea_get_text(s_ta_wx_kwp), 0.f, 100.f, &v)    ? v : 0.f;
+        wx_no_coords = wc.enabled && !wx_valid_coords(wc.lat, wc.lon);
+        Storage.saveWeatherConfig(wc);   // no escribe si no cambia; el hilo del tiempo ve la versión nueva
+    }
     if (s_cb_inv_write) control_screen_set_writable(lv_obj_has_state(s_cb_inv_write, LV_STATE_CHECKED));
     bool pin_missing = false;   // marcado sin PIN guardado ni escrito: no se activa
     if (s_cb_inv_pin && s_ta_inv_pin) {
@@ -707,9 +728,10 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         delay(1200);
         ESP.restart();
     } else {
-        lv_label_set_text(lbl_status, pin_missing ? LV_SYMBOL_WARNING " Guardado, pero sin PIN: escribe 4 cifras"
-                                                  : LV_SYMBOL_OK " Guardado");
-        lv_obj_set_style_text_color(lbl_status, pin_missing ? C_WARN : C_OK, 0);
+        lv_label_set_text(lbl_status, pin_missing  ? LV_SYMBOL_WARNING " Guardado, pero sin PIN: escribe 4 cifras"
+                                    : wx_no_coords ? LV_SYMBOL_WARNING " Guardado, pero el tiempo necesita latitud y longitud"
+                                                   : LV_SYMBOL_OK " Guardado");
+        lv_obj_set_style_text_color(lbl_status, (pin_missing || wx_no_coords) ? C_WARN : C_OK, 0);
     }
 }
 
@@ -1427,7 +1449,7 @@ void config_screen_init(lv_obj_t* parent) {
 
     // Altura: igual que antes + 1 fila extra (SS16 + 10) para brillo operación
     const int SEC_BL_Y    = SEC_TG_Y + SEC_TG_H + SY(4);
-    const int SEC_BL_H    = SY(252);   // +24: fila "Reloj en reposo" (DEYE-54)
+    const int SEC_BL_H    = SY(252) + SY(30) + 3 * SY(44) + SY(44);   // + tiempo: casilla, 3 campos y nota (2 líneas)
     const int SEC_ADMIN_Y = SEC_BL_Y + SEC_BL_H + SY(4);
     const int SEC_ADMIN_H = CFG_FIELD_H + CFG_SEC_PAD*2 + SY(50);
     const int SEC_DATA_Y  = SEC_ADMIN_Y + SEC_ADMIN_H + SY(4);
@@ -1527,6 +1549,49 @@ void config_screen_init(lv_obj_t* parent) {
         lv_obj_set_style_text_font(s_cb_clock, &FONT_SMALL, 0);
         lv_obj_set_style_text_color(s_cb_clock, C_WHITE, 0);
         if (clock_mode_enabled()) lv_obj_add_state(s_cb_clock, LV_STATE_CHECKED);
+
+        // Tiempo (Open-Meteo): en la barra del inicio y en el reloj en reposo
+        const WeatherConfig wc = Storage.loadWeatherConfig();
+        const int R7 = R6 + SY(30);
+        s_cb_wx = lv_checkbox_create(sec_bl);
+        lv_obj_set_pos(s_cb_wx, 0, R7);
+        lv_checkbox_set_text(s_cb_wx, "Mostrar el tiempo (inicio y reloj)");
+        lv_obj_set_style_text_font(s_cb_wx, &FONT_SMALL, 0);
+        lv_obj_set_style_text_color(s_cb_wx, C_WHITE, 0);
+        if (wc.enabled) lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);
+
+        const int FW = SX(110);
+        struct { lv_obj_t** ta; const char* lbl; const char* ph; float val; bool set;
+                 bool (*ok)(const char*); const char* hint; const char* chars; } rows[3] = {
+            { &s_ta_wx_lat, "Latitud",  "40.4168", wc.lat, wx_valid_coords(wc.lat, wc.lon), valid_wx_lat,
+              "Latitud: entre -90 y 90, con punto (ej. 40.4168)", "-0123456789." },
+            { &s_ta_wx_lon, "Longitud", "-3.7038", wc.lon, wx_valid_coords(wc.lat, wc.lon), valid_wx_lon,
+              "Longitud: entre -180 y 180, con punto (ej. -3.7038)", "-0123456789." },
+            { &s_ta_wx_kwp, "Placas kWp", "0", wc.kwp, wc.kwp > 0, valid_wx_kwp,
+              "kWp: potencia pico de las placas, entre 0 y 100 (ej. 6.5)", "0123456789." },
+        };
+        for (int i = 0; i < 3; i++) {
+            const int y = R7 + SY(28) + i * SY(44);
+            make_row_label(sec_bl, y, rows[i].lbl);
+            lv_obj_t* ta = make_field(sec_bl, CFG_LBL_W, y, FW, false, rows[i].ph);
+            if (rows[i].set) {
+                char b[16]; snprintf(b, sizeof(b), i < 2 ? "%.4f" : "%.1f", (double)rows[i].val);
+                lv_textarea_set_text(ta, b);
+            }
+            lv_textarea_set_max_length(ta, 9);
+            lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
+            lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
+            add_rule(ta, rows[i].ok, rows[i].hint, rows[i].chars);
+            *rows[i].ta = ta;
+        }
+        lv_obj_t* note = lv_label_create(sec_bl);
+        lv_obj_set_pos(note, 0, R7 + SY(28) + 3 * SY(44));
+        lv_obj_set_width(note, CFG_SECTION_W - CFG_SEC_PAD * 2);
+        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_font(note, &FONT_SMALL, 0);
+        lv_obj_set_style_text_color(note, C_MUTED, 0);
+        lv_label_set_text(note, "Con kWp se estima la producci\xC3\xB3n solar del d\xC3\xAD\x61. "
+                                "En la web (Configuraci\xC3\xB3n) puedes buscar la ciudad.");
     }
 
     // ── Sección Acceso Web ────────────────────────────────────────────────────

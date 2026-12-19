@@ -15,6 +15,7 @@
 #include "fw_update.h"
 #include "fw_env_marker.h"
 #include "clock_mode.h"
+#include "weather_logic.h"
 #include "battery_estimate.h"
 #include "bat_capacity.h"
 #include "mqtt_client.h"
@@ -2193,6 +2194,50 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     send_cb("clock_mode", "clk", clock_mode_enabled(), "Reloj en reposo");
     server.sendContent("</div>");
 
+    // ── Tiempo (Open-Meteo) ───────────────────────────────────────────────
+    // La búsqueda de la ciudad la hace el navegador contra el geocodificador de Open-Meteo;
+    // el equipo solo guarda las coordenadas.
+    {
+        const WeatherConfig wc = Storage.loadWeatherConfig();
+        server.sendContent("<div class='card'><h2>&#9925; Tiempo</h2>"
+            "<p class='info' style='margin-bottom:10px'>Icono y temperatura en la barra del inicio y en el reloj en reposo; "
+            "al tocarlos, la previsi&oacute;n de hoy y ma&ntilde;ana. Datos de "
+            "<a href='https://open-meteo.com/' target='_blank' rel='noopener'>Open-Meteo</a>.</p>");
+        send_cb("wx_on", "wxon", wc.enabled, "Mostrar el tiempo");
+        char b[16];
+        const bool have = wx_valid_coords(wc.lat, wc.lon);
+        server.sendContent("<div class='row'><span class='lbl'>Buscar ciudad</span>"
+            "<input type='text' id='wx_q' placeholder='Madrid' style='flex:1'>"
+            "<button type='button' class='btn btn-save' style='flex:0' onclick='wxFind()'>Buscar</button></div>"
+            "<div id='wx_res' style='display:flex;flex-wrap:wrap'></div>"
+            "<div class='row'><span class='lbl'>Latitud</span>"
+            "<input type='text' name='wx_lat' id='wx_lat' maxlength='9' placeholder='40.4168' value='");
+        if (have) { snprintf(b, sizeof(b), "%.4f", (double)wc.lat); server.sendContent(b); }
+        server.sendContent("'></div><div class='row'><span class='lbl'>Longitud</span>"
+            "<input type='text' name='wx_lon' id='wx_lon' maxlength='9' placeholder='-3.7038' value='");
+        if (have) { snprintf(b, sizeof(b), "%.4f", (double)wc.lon); server.sendContent(b); }
+        server.sendContent("'></div><div class='row'><span class='lbl'>Placas (kWp)</span>"
+            "<input type='text' name='wx_kwp' maxlength='5' placeholder='0' value='");
+        if (wc.kwp > 0) { snprintf(b, sizeof(b), "%.1f", (double)wc.kwp); server.sendContent(b); }
+        server.sendContent("'></div>"
+            "<p class='info'>Con la potencia pico de las placas se estima la producci&oacute;n "
+            "del d&iacute;a a partir de la radiaci&oacute;n prevista (0: no estimar).</p></div>"
+            "<script>"
+            "function wxFind(){var q=document.getElementById('wx_q').value.trim();"
+            "var r=document.getElementById('wx_res');if(!q)return;r.textContent='Buscando...';"
+            "fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=es&name='+encodeURIComponent(q))"
+            ".then(function(x){return x.json();}).then(function(j){r.textContent='';"
+            "if(!j.results||!j.results.length){r.textContent='Sin resultados';return;}"
+            "j.results.forEach(function(c){var a=document.createElement('button');a.type='button';"
+            "a.className='btn btn-rst';a.style.margin='0 6px 6px 0';a.style.flex='0 0 auto';"
+            "a.textContent=c.name+(c.admin1?', '+c.admin1:'')+(c.country?' ('+c.country+')':'');"
+            "a.onclick=function(){document.getElementById('wx_lat').value=c.latitude.toFixed(4);"
+            "document.getElementById('wx_lon').value=c.longitude.toFixed(4);r.textContent='';};"
+            "r.appendChild(a);});})"
+            ".catch(function(){r.textContent='No se pudo buscar (sin Internet en el navegador)';});}"
+            "</script>");
+    }
+
     // ── Botón guardar ─────────────────────────────────────────────────────
     server.sendContent("<div class='actions'>"
         "<button type='submit' class='btn btn-save'>&#128190; Guardar cambios</button>"
@@ -2406,6 +2451,15 @@ static void handle_admin_post() {
     Storage.saveTelegramConfig(tgcfg);
     Storage.saveBacklightConfig(blcfg);
     clock_mode_set_enabled(server.hasArg("clock_mode"));
+    {
+        WeatherConfig wc = Storage.loadWeatherConfig();
+        float v;
+        wc.enabled = server.hasArg("wx_on");
+        wc.lat = wx_parse_coord(server.arg("wx_lat").c_str(), -90.f, 90.f, &v)   ? v : 0.f;
+        wc.lon = wx_parse_coord(server.arg("wx_lon").c_str(), -180.f, 180.f, &v) ? v : 0.f;
+        wc.kwp = wx_parse_coord(server.arg("wx_kwp").c_str(), 0.f, 100.f, &v)    ? v : 0.f;
+        Storage.saveWeatherConfig(wc);
+    }
 
     server.sendHeader("Location", "/admin?saved=1");
     server.send(303, "text/plain", "Guardado");
@@ -2458,6 +2512,13 @@ static void handle_config_export() {
     doc["bl_night_start_h"]    = blcfg.night_start_h;
     doc["bl_night_end_h"]      = blcfg.night_end_h;
     doc["ui_clock_mode"]       = clock_mode_enabled();
+    {
+        const WeatherConfig wc = Storage.loadWeatherConfig();
+        doc["wx_on"]  = wc.enabled;
+        doc["wx_lat"] = wc.lat;
+        doc["wx_lon"] = wc.lon;
+        doc["wx_kwp"] = wc.kwp;
+    }
 
     // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
     {
@@ -2578,6 +2639,19 @@ static void handle_config_import() {
     Storage.saveTelegramConfig(tgcfg);
     Storage.saveBacklightConfig(blcfg);
     if (doc["ui_clock_mode"].is<bool>()) clock_mode_set_enabled(doc["ui_clock_mode"]);
+    {
+        WeatherConfig wc = Storage.loadWeatherConfig();
+        if (doc["wx_on"].is<bool>()) wc.enabled = doc["wx_on"];
+        if (doc["wx_lat"].is<float>() && doc["wx_lon"].is<float>()) {
+            const float la = doc["wx_lat"], lo = doc["wx_lon"];
+            if (la >= -90.f && la <= 90.f && lo >= -180.f && lo <= 180.f) { wc.lat = la; wc.lon = lo; }
+        }
+        if (doc["wx_kwp"].is<float>()) {
+            const float k = doc["wx_kwp"];
+            if (k >= 0.f && k <= 100.f) wc.kwp = k;
+        }
+        Storage.saveWeatherConfig(wc);
+    }
 
     // Perfiles: si la copia los trae, sustituyen a los de este equipo (los dañados o de otra versión se omiten).
     if (doc["inv_profiles"].is<JsonArrayConst>()) {
