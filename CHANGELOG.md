@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Añadido
+
+- **El tiempo también en la web**: icono y temperatura en la barra superior del panel web y, al pulsarlos, la previsión de hoy y mañana (máx./mín., lluvia y producción solar estimada). `/api/data` incluye un objeto `weather` (o `null` si está desactivado o sin datos).
+
 ## [v4.9.0] - 2026-12-20
 
 ### Añadido

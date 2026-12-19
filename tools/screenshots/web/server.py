@@ -40,7 +40,10 @@ class H(BaseHTTPRequestHandler):
             self.send(200, json.dumps({"live": {"pv_w": 3180, "pv1_w": 1920, "pv2_w": 1260, "grid_w": -1100, "batt_w": -870,
                 "batt_soc": 78, "load_w": 1210, "batt_eta_mode": 2, "batt_eta_min": 130, "batt_v": 52.4, "temp_c": 41.5},
                 "daily": {"pv_kwh": 9.8, "export_kwh": 3.0, "import_kwh": 2.1, "load_kwh": 8.4, "batt_charge_kwh": 1.9,
-                "batt_discharge_kwh": 2.2, "valid": True}}))
+                "batt_discharge_kwh": 2.2, "valid": True},
+                "weather": {"temp": 18.6, "code": 2, "is_day": True, "text": "Nubes y claros", "age_s": 720, "days": [
+                    {"code": 2, "text": "Nubes y claros", "tmax": 21.4, "tmin": 9.2, "rain_pct": 10, "rad_kwh_m2": 4.03, "pv_kwh": 19.3},
+                    {"code": 61, "text": "Lluvia débil", "tmax": 16.0, "tmin": 11.3, "rain_pct": 80, "rad_kwh_m2": 1.69, "pv_kwh": 8.1}]}}))
         elif u.path == "/api/status":
             self.send(200, json.dumps({"version": "4.4.2", "uptime_s": 273000, "heap_free_kb": 142, "heap_min_kb": 96, "heap_block_kb": 72,
                 "psram_free_kb": 6240, "fs_total_kb": 8192, "fs_used_kb": 3921, "wifi_rssi": -57, "ip": "192.168.1.77", "data_model": 2, "fw_env": "guition_jc4880p443c"}))

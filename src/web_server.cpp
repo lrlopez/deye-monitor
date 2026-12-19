@@ -16,6 +16,7 @@
 #include "fw_env_marker.h"
 #include "clock_mode.h"
 #include "weather_logic.h"
+#include "weather.h"
 #include "battery_estimate.h"
 #include "bat_capacity.h"
 #include "mqtt_client.h"
@@ -248,12 +249,16 @@ footer a{color:var(--accent);text-decoration:none}
     server.sendContent(R"=EOF=(
 <div id="topbar">
   <span id="tb-clock">--:--:--</span>
+  <a href="#" id="tb-wx" title="Previsi&oacute;n de hoy y ma&ntilde;ana" style="display:none;
+     color:var(--wh);text-decoration:none;font-size:.85rem"></a>
   <span>&#9889;&thinsp;<span id="tb-ac" style="color:var(--muted)">--%</span>
     <span style="font-size:.62rem;color:var(--muted)">autocon.</span></span>
   <a href="#" id="tb-notif" title="Notificaciones del navegador" style="display:none;
      color:var(--muted);text-decoration:none;font-size:.85rem">&#128276;</a>
   <span><span class="dot" id="tb-dot"></span><span id="tb-txt" style="color:var(--muted)">--</span></span>
-</div>)=EOF=");
+</div>
+<div id="wx-pop" style="display:none;background:var(--card);border-bottom:1px solid var(--bd);
+     padding:8px 12px;font-size:.8rem"></div>)=EOF=");
 
     // ── TARJETAS 2×2 ─────────────────────────────────────────────────────
     // Geometría: r=52, cx=cy=60, viewBox 120×120
@@ -539,6 +544,43 @@ function setDonut(ids,vals,total){
 
 function fmt(v){return v.toFixed(2)+' kWh';}
 
+// Tiempo: icono según el código WMO (como en la pantalla del equipo)
+function wxIcon(c,day){
+  if(c<=1)return day?'\u2600\ufe0f':'\ud83c\udf19';
+  if(c==2)return day?'\u26c5':'\u2601\ufe0f';
+  if(c==3)return '\u2601\ufe0f';
+  if(c==45||c==48)return '\ud83c\udf2b\ufe0f';
+  if(c>=95)return '\u26c8\ufe0f';
+  if((c>=71&&c<=77)||c==85||c==86)return '\u2744\ufe0f';
+  if(c>=80)return '\ud83c\udf26\ufe0f';
+  return '\ud83c\udf27\ufe0f';
+}
+function wxDay(t,x){
+  if(!x)return '<div style="flex:1"><b>'+t+'</b><br>Sin datos</div>';
+  let s='<div style="flex:1;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 8px">'+
+    '<div style="color:var(--muted);font-size:.7rem">'+t+'</div>'+
+    '<div style="font-size:1rem">'+wxIcon(x.code,true)+' '+Math.round(x.tmax)+'\xb0 / '+Math.round(x.tmin)+'\xb0</div>'+
+    '<div>'+x.text+'</div>';
+  if(x.rain_pct>=0)s+='<div style="color:'+(x.rain_pct>=50?'var(--accent)':'var(--muted)')+'">Lluvia: '+x.rain_pct+' %</div>';
+  if(x.pv_kwh>=0)s+='<div style="color:var(--warn)">&#9889; Solar: ~'+x.pv_kwh.toFixed(1)+' kWh</div>';
+  else if(x.rad_kwh_m2>=0)s+='<div style="color:var(--warn)">Sol: '+x.rad_kwh_m2.toFixed(1)+' kWh/m\xb2</div>';
+  return s+'</div>';
+}
+function showWx(w){
+  const a=ip('tb-wx'), p=ip('wx-pop');
+  if(!w){a.style.display='none';p.style.display='none';return;}
+  a.style.display='';
+  a.textContent=wxIcon(w.code,w.is_day)+' '+Math.round(w.temp)+'\xb0';
+  const age=w.age_s<120?'ahora':'hace '+Math.floor(w.age_s/60)+' min';
+  p.innerHTML='<div style="margin-bottom:6px">'+wxIcon(w.code,w.is_day)+' <b>'+Math.round(w.temp)+'\xb0</b> '+w.text+
+    ' <span style="color:var(--muted);font-size:.7rem">\xb7 actualizado '+age+' \xb7 Open-Meteo</span></div>'+
+    '<div style="display:flex;gap:8px">'+wxDay('HOY',w.days[0])+wxDay('MA\xd1ANA',w.days[1])+'</div>';
+}
+document.addEventListener('DOMContentLoaded',function(){
+  ip('tb-wx').addEventListener('click',function(e){e.preventDefault();
+    const p=ip('wx-pop');p.style.display=p.style.display==='none'?'':'none';});
+});
+
 async function refresh(){
   try{
     const res=await fetch('/api/data');
@@ -593,6 +635,9 @@ async function refresh(){
       ip('tb-ac').textContent='--%';
       ip('tb-ac').style.color='var(--muted)';
     }
+
+    // ── Tiempo (opcional) ─────────────────────────────────────────────────
+    showWx(d.weather);
 
     // ── Donuts diarios ────────────────────────────────────────────────────
     if(day&&day.valid){
@@ -3020,20 +3065,44 @@ static void handle_api_data() {
         if (inv_temp_available(*s_daily)) snprintf(temp_json, sizeof(temp_json), "%.1f", (double)s_daily->inv_temp_c);
         xSemaphoreGive(s_mutex);
     }
-    char json[640];
+    // Tiempo (si está activado y hay datos): null en otro caso
+    static char wx_json[512];   // estático: fuera de la pila de la tarea web (una sola tarea lo usa)
+    strcpy(wx_json, "null");
+    {
+        WxData w; uint32_t age = 0;
+        if (weather_get(w, &age)) {
+            const float kwp = Storage.loadWeatherConfig().kwp;
+            int n = snprintf(wx_json, sizeof(wx_json),
+                R"({"temp":%.1f,"code":%u,"is_day":%s,"text":"%s","age_s":%lu,"days":[)",
+                (double)w.temp, (unsigned)w.code, w.is_day ? "true" : "false", wx_text(w.code),
+                (unsigned long)age);
+            for (int i = 0; i < 2 && n > 0 && n < (int)sizeof(wx_json); i++) {
+                const WxDay& dd = w.day[i];
+                if (!dd.valid) { n += snprintf(wx_json + n, sizeof(wx_json) - n, "%snull", i ? "," : ""); continue; }
+                n += snprintf(wx_json + n, sizeof(wx_json) - n,
+                    R"(%s{"code":%u,"text":"%s","tmax":%.1f,"tmin":%.1f,"rain_pct":%d,"rad_kwh_m2":%.2f,"pv_kwh":%.1f})",
+                    i ? "," : "", (unsigned)dd.code, wx_text(dd.code), (double)dd.tmax, (double)dd.tmin,
+                    dd.rain_pct, (double)(dd.rad_mj >= 0 ? dd.rad_mj / 3.6f : -1.f),
+                    (double)wx_pv_estimate_kwh(dd.rad_mj, kwp));
+            }
+            if (n > 0 && n < (int)sizeof(wx_json) - 3) strcat(wx_json, "]}");
+            else strcpy(wx_json, "null");
+        }
+    }
+    static char json[1200];     // ídem
     snprintf(json, sizeof(json),
         R"({"live":{"pv_w":%d,"pv1_w":%d,"pv2_w":%d,)"
         R"("grid_w":%d,"batt_w":%d,"batt_soc":%d,"load_w":%d,)"
         R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s},)"
         R"("daily":{"pv_kwh":%.2f,"export_kwh":%.2f,"import_kwh":%.2f,)"
         R"("load_kwh":%.2f,"batt_charge_kwh":%.2f,"batt_discharge_kwh":%.2f,)"
-        R"("valid":%s}})",
+        R"("valid":%s},"weather":%s})",
         (int)e.pv_power, (int)e.pv1_power, (int)e.pv2_power,
         (int)e.grid_power, (int)e.batt_power, (int)e.batt_soc, (int)e.load_power,
         (int)eta.mode, (unsigned)eta.minutes, (unsigned)eta.soc, (double)e.batt_voltage_v, temp_json,
         d.pv_kwh, d.export_kwh, d.import_kwh,
         d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh,
-        d.valid ? "true" : "false");
+        d.valid ? "true" : "false", wx_json);
 
     DBGSERIAL.printf("[API] daily valid=%d pv=%.2f load=%.2f cache_day=%lu\n",
           d.valid, d.pv_kwh, d.load_kwh,
