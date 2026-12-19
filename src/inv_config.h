@@ -16,6 +16,8 @@
 //   274-279 opciones del tramo: bit 0 = cargar desde la red (bit 2 activo y sin identificar: no es «Gen»)
 //   243 patrón de energía · 245 W máx. de venta · 247 vender excedente solar (bit 0); verificados el
 //   2026-12-19 con fotos del panel (Work Mode: Load First, Max Sell Power 3500, Solar Sell marcado)
+//   229 % de inicio de la carga desde la red (Battery Setting 2: Grid Charge, Start 30 %). Ojo: la columna
+//   del generador (226/227) tenía los mismos valores (30 %, 40 A); el orden sigue el mapa de ha-solarman.
 
 constexpr uint16_t INV_CFG_BASE  = 204;
 constexpr uint16_t INV_CFG_COUNT = 76;     // 204..279
@@ -32,6 +34,7 @@ struct InvConfig {
     bool       valid;        // false: sin leer o con valores no verosímiles
     uint16_t   cap_ah;
     uint16_t   max_charge_a, max_discharge_a, grid_charge_a;
+    uint8_t    grid_charge_soc;  // % por debajo del cual empieza a cargar desde la red
     uint8_t    soc_shutdown, soc_low, soc_restart;
     bool       grid_charge;  // interruptor general de carga desde la red
     uint8_t    mode;         // 0 vender primero · 1 sin excedentes (carga) · 2 sin excedentes (CT)
@@ -64,6 +67,7 @@ inline bool inv_config_parse(const uint16_t* r, InvConfig& out) {
     out.soc_restart     = (uint8_t)INV_R(218);
     out.soc_low         = (uint8_t)INV_R(219);
     out.grid_charge     = INV_R(232) & 1;
+    out.grid_charge_soc = (uint8_t)(INV_R(229) > 255 ? 255 : INV_R(229));   // fuera de rango: lo frena validate
     if (INV_R(244) > 2 || !bat_cap_ah_valid(out.cap_ah)) return false;
     out.mode            = (uint8_t)INV_R(244);
     // Sin rechazo aquí: un valor raro no debe ocultar la configuración; inv_config_validate() lo frena al escribir
@@ -149,7 +153,7 @@ inline void inv_tou_range(const InvConfig& c, int i, char* out, size_t n) {
 //   inv_config_plan()      registros cambiados → bloques contiguos para FC 16, interruptores al final
 //   inv_config_mismatch()  relectura: ¿quedó cada registro escribible como se pidió?
 // Solo se escribe lo de la lista blanca (inv_reg_rule): verificado en un SUN-6K-SG05 el 2026-12-19.
-// 229 (SOC de inicio de la carga desde la red) queda fuera hasta comprobarlo contra el inversor.
+// Todo lo demás del bloque (tensiones, capacidad, generador, 206 exportación cero) es solo lectura.
 
 struct InvRegRule {
     uint16_t reg;
@@ -166,6 +170,7 @@ inline const InvRegRule* inv_reg_rule(uint16_t reg) {
         { 217, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % apagado
         { 218, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % reinicio
         { 219, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % batería baja
+        { 229, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % de inicio de la carga desde la red
         { 230, 0xFFFF, 0, TUNE_INV_MAX_BATT_A, false },      // A de carga desde la red
         { 232, 0x0001, 0, 1, true },                         // carga desde la red (bit 0)
         { 243, 0xFFFF, 0, 1, true },                         // patrón de energía
@@ -213,7 +218,7 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
     struct { uint16_t reg; uint16_t v; } vals[] = {
         { 210, c.max_charge_a }, { 211, c.max_discharge_a }, { 230, c.grid_charge_a },
         { 217, c.soc_shutdown }, { 218, c.soc_restart }, { 219, c.soc_low }, { 244, c.mode },
-        { 243, c.energy_pattern }, { 245, c.max_sell_w },
+        { 243, c.energy_pattern }, { 245, c.max_sell_w }, { 229, c.grid_charge_soc },
     };
     for (unsigned i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) {
         const InvRegRule* rule = inv_reg_rule(vals[i].reg);
@@ -254,6 +259,7 @@ inline bool inv_config_encode(const InvConfig& c, const uint16_t* base, uint16_t
     INV_W(217, c.soc_shutdown);
     INV_W(218, c.soc_restart);
     INV_W(219, c.soc_low);
+    INV_W(229, c.grid_charge_soc);
     INV_W(230, c.grid_charge_a);
     INV_W(232, (INV_B(232) & ~0x0001u) | (c.grid_charge ? 1u : 0u));
     INV_W(243, c.energy_pattern);

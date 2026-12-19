@@ -1438,6 +1438,18 @@ void test_inv_work_mode_fields() {
     TEST_ASSERT_EQUAL_UINT8(1, c.energy_pattern);
     TEST_ASSERT_EQUAL_UINT16(3500, c.max_sell_w);
     TEST_ASSERT_TRUE(c.solar_sell);
+    TEST_ASSERT_EQUAL_UINT8(30, c.grid_charge_soc);   // Battery Setting 2: Grid Charge, Start 30 %
+    c.grid_charge_soc = 35;                      // 229 + 230 en un mismo bloque de contenido
+    c.grid_charge_a = 30;
+    {
+        uint16_t o[INV_CFG_COUNT];
+        TEST_ASSERT_TRUE(inv_config_encode(c, INV_DUMP, o));
+        InvWriteBlock bb[INV_MAX_WRITE_BLOCKS];
+        TEST_ASSERT_EQUAL_INT(1, inv_config_plan(INV_DUMP, o, bb, INV_MAX_WRITE_BLOCKS));
+        TEST_ASSERT_EQUAL_UINT16(229, bb[0].start);
+        TEST_ASSERT_EQUAL_UINT16(2, bb[0].count);
+    }
+    c = inv_dump_cfg();
     c.energy_pattern = 0;                        // 243 (interruptor)
     c.max_sell_w = 2000;                         // 245 (contenido)
     c.solar_sell = false;                        // 247 (interruptor)
@@ -1508,7 +1520,7 @@ void test_inv_plan_rejects_unsafe_targets() {
     InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(205)] = 4400;     // tensión: fuera de la lista blanca
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
-    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(229)] = 40;       // sin verificar todavía
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(226)] = 40;       // % del generador: solo lectura
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(274)] = 1;        // borraría el bit 2, que no se toca
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
