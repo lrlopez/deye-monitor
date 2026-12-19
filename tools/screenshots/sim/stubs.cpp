@@ -79,6 +79,9 @@ InvWriteResult g_inv_write_result; uint32_t g_inv_write_seq = 0; volatile bool g
 bool g_inv_wr = true;
 AppConfig g_cfg = [] { AppConfig c{}; c.logger_serial = 1123366755u; return c; }();
 bool StorageManager::loadInvWritable() { return g_inv_wr; } void StorageManager::saveInvWritable(bool v) { g_inv_wr = v; }
+char g_inv_pin[5] = "";
+String StorageManager::loadInvPin() { return String(g_inv_pin); }
+void StorageManager::saveInvPin(const char* p) { snprintf(g_inv_pin, sizeof g_inv_pin, "%s", p ? p : ""); }
 // Perfiles en memoria; las escenas los siembran con sim_seed_profiles()
 static InvProfile g_prof[INV_PROF_MAX]; static uint8_t g_prof_st[INV_PROF_MAX]; static int8_t g_prof_act = -1;
 int StorageManager::loadProfiles(InvProfile* out, uint8_t* st) {

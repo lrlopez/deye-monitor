@@ -92,6 +92,15 @@
 #ifndef TUNE_INV_WRITE_MIN_GAP_MS
   #define TUNE_INV_WRITE_MIN_GAP_MS 10000UL // ms mínimos entre dos aplicaciones desde la pantalla Control
 #endif
+#ifndef TUNE_INV_PIN_UNLOCK_MS
+  #define TUNE_INV_PIN_UNLOCK_MS    300000UL // ms que dura el PIN de Control tras acertarlo (o hasta salir de la pantalla)
+#endif
+#ifndef TUNE_INV_PIN_MAX_FAILS
+  #define TUNE_INV_PIN_MAX_FAILS    5        // fallos seguidos antes de bloquear el teclado del PIN
+#endif
+#ifndef TUNE_INV_PIN_LOCK_MS
+  #define TUNE_INV_PIN_LOCK_MS      60000UL  // primer bloqueo; se dobla en cada bloqueo siguiente (hasta ×16)
+#endif
 #ifndef TUNE_INV_WRITE_WAIT_MS
   #define TUNE_INV_WRITE_WAIT_MS    45000UL // ms esperando el resultado antes de dejar cerrar el aviso
 #endif

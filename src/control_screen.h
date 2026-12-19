@@ -12,4 +12,6 @@ void control_screen_tick();                  // desde loop(): barata si no hay n
 void control_screen_set_active(bool active); // la tile está a la vista
 void control_screen_set_writable(bool on);   // cambia «Permitir cambios en el inversor»
 bool control_screen_writable();
-void control_screen_profiles_changed();   // otra tarea (importación web) cambió los perfiles en NVS
+void control_screen_profiles_changed();
+void control_screen_set_pin(const char* pin);  // PIN de 4 cifras para aplicar y cambiar perfiles; "" lo quita
+bool control_screen_has_pin();   // otra tarea (importación web) cambió los perfiles en NVS

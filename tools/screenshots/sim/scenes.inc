@@ -168,6 +168,13 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             if (dd) { lv_dropdown_open(dd); run(300); }
         }
     }
+    else if (!strcmp(name, "cfg_inv_pin")) {            // Inversor, parte inferior: permitir cambios y PIN
+        config_screen_init(scr);
+        click_label(scr, "Inversor"); run(300);
+        lv_obj_t* l = find_label(scr, "PIN Control");
+        if (l) { lv_obj_scroll_to_view_recursive(l, LV_ANIM_OFF); }
+        run(300);
+    }
     else if (!strncmp(name, "cfgs", 4)) {               // cfgs0..cfgs8 = secciones de Configuración (orden de SEC_*)
         static const char* ti[] = { "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla",
                                     "Acceso web", "Actualizaciones", "Datos" };
@@ -204,6 +211,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         // ctl_review / ctl_wait / ctl_ok / ctl_partial
         extern bool g_inv_wr; g_inv_wr = strcmp(name, "ctl_ro") != 0;
         extern void sim_seed_profiles(); if (strcmp(name, "ctl_prof_empty")) sim_seed_profiles();
+        extern char g_inv_pin[5]; snprintf(g_inv_pin, sizeof g_inv_pin, "%s", strcmp(name, "ctl_pin") ? "" : "1234");
         control_screen_init(scr); control_screen_set_active(true);
         g_now_ms += 100; control_screen_tick(); run(200);
         if (!strcmp(name, "ctl_mode") || !strcmp(name, "ctl_ro")) { click_label(scr, "Modo"); run(100); }
@@ -272,11 +280,22 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
         if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);
         else if (strcmp(name, "ctl_batt") && batt) { step("Carga m\xC3\xA1xima", LV_SYMBOL_PLUS, 4); step("Apagado", LV_SYMBOL_PLUS, 2); }
-        if (!strcmp(name, "ctl_review") || !strcmp(name, "ctl_wait") || !strcmp(name, "ctl_ok") || !strcmp(name, "ctl_partial")) {
+        if (!strcmp(name, "ctl_review") || !strcmp(name, "ctl_wait") || !strcmp(name, "ctl_ok") || !strcmp(name, "ctl_partial") ||
+            !strcmp(name, "ctl_pin")) {
             click_label(scr, "Revisar"); run(200);
             if (strcmp(name, "ctl_review")) {
                 click_label(lv_layer_top(), "Aplicar"); run(300);
-                if (strcmp(name, "ctl_wait")) {
+                if (!strcmp(name, "ctl_pin")) {   // teclado del PIN con un intento fallido y dos cifras
+                    std::function<lv_obj_t*(lv_obj_t*)> kp = [&](lv_obj_t* o) -> lv_obj_t* {
+                        if (lv_obj_check_type(o, &lv_buttonmatrix_class) && !lv_obj_has_flag(lv_obj_get_parent(lv_obj_get_parent(o)), LV_OBJ_FLAG_HIDDEN)) return o;
+                        for (uint32_t k = 0; k < lv_obj_get_child_count(o); k++) if (lv_obj_t* r = kp(lv_obj_get_child(o, k))) return r;
+                        return nullptr;
+                    };
+                    lv_obj_t* m = kp(lv_layer_top());
+                    auto key = [&](uint32_t id) { lv_buttonmatrix_set_selected_button(m, id); lv_obj_send_event(m, LV_EVENT_VALUE_CHANGED, nullptr); };
+                    if (m) { key(8); key(8); key(8); key(8); key(0); key(1); }   // 9999 (falla) y luego 1 2
+                    run(300);
+                } else if (strcmp(name, "ctl_wait")) {
                     g_inv_write_result = InvWriteResult();
                     g_inv_write_result.status = !strcmp(name, "ctl_ok") ? INV_WR_OK : INV_WR_PARTIAL;
                     g_inv_write_result.bad = 1; g_inv_write_result.first_bad = 210; g_inv_write_result.blocks = 2;

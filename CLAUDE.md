@@ -279,6 +279,7 @@ Detalles:
 - Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
 - Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
 - Interruptor general «Permitir cambios en el inversor» (Configuración → Inversor, NVS `inv_wr`, apagado por defecto, solo desde la pantalla táctil): sin él, solo consulta.
+- PIN opcional (NVS `inv_pin`, 4 cifras, Configuración → Inversor, solo táctil): `pin_gate()` lo pide antes de `ov_apply()` y de crear o tocar perfiles; lógica pura en `pin_lock.h` (desbloqueo `TUNE_INV_PIN_UNLOCK_MS`, bloqueo tras `TUNE_INV_PIN_MAX_FAILS`, doblando hasta ×16); se vuelve a bloquear al salir de la tile.
 
 Indicador de posición: puntos de paginación en el borde inferior.
 
@@ -418,6 +419,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `tg_batt`, `tg_solar`, `tg_grid`, `tg_logger` | UChar/Bool | Config alertas |
 | `session` | Bytes | Último epoch grabado (recovery) |
 | `inv_wr` | Bool | Permitir cambios en el inversor (pantalla Control) |
+| `inv_pin` | String | PIN de 4 cifras de la pantalla Control (vacío o ausente: sin PIN) |
 | `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
 
 ---

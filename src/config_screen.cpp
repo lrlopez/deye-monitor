@@ -64,6 +64,9 @@ static lv_obj_t* s_ta_grid_max_w = nullptr;
 static lv_obj_t* s_ta_bat_cap_w  = nullptr;
 static lv_obj_t* s_cb_bat_auto   = nullptr;   // «usar la capacidad configurada en el inversor» (reg. 204)
 static lv_obj_t* s_cb_inv_write  = nullptr;   // «Permitir cambios en el inversor» (pantalla Control)
+static lv_obj_t* s_cb_inv_pin    = nullptr;   // «Pedir PIN en Control»
+static lv_obj_t* s_ta_inv_pin    = nullptr;   // PIN nuevo (vacío: se conserva el guardado)
+static bool valid_pin_field(const char* s) { return !s[0] || (strlen(s) == 4 && strspn(s, "0123456789") == 4); }
 static lv_obj_t* s_ta_bat_vnom   = nullptr;   // tensión nominal en V (para pasar Ah a Wh)
 
 // Texto del checkbox con lo leído del inversor: «Usar la del inversor: 628 Ah» / «(sin leer)»
@@ -100,7 +103,7 @@ static uint32_t s_last_net_refresh = 0;
 // teclado taparía un aviso inferior). Guardar se niega mientras haya algún campo
 // inválido. Las reglas son funciones puras de input_validators.h (con tests nativos).
 struct FieldRule { lv_obj_t* ta; bool (*ok)(const char*); const char* hint; bool last_ok; };
-static FieldRule  s_rules[12];
+static FieldRule  s_rules[14];
 static int        s_nrules = 0;
 
 static void rule_apply_style(const FieldRule& r) {
@@ -125,7 +128,7 @@ static void rule_event_cb(lv_event_t* e) {
 // se pueden teclear); nullptr = cualquiera.
 static void add_rule(lv_obj_t* ta, bool (*ok)(const char*), const char* hint,
                      const char* accepted = nullptr) {
-    if (s_nrules >= 12) return;
+    if (s_nrules >= (int)(sizeof(s_rules) / sizeof(s_rules[0]))) return;
     if (accepted) lv_textarea_set_accepted_chars(ta, accepted);
     s_rules[s_nrules] = { ta, ok, hint, ok(lv_textarea_get_text(ta)) };
     lv_obj_add_event_cb(ta, rule_event_cb, LV_EVENT_VALUE_CHANGED, nullptr);
@@ -673,6 +676,17 @@ static void save_btn_cb(lv_event_t* /*e*/) {
     Backlight.setConfig(blcfg);  // guarda en NVS y aplica en caliente
     if (s_cb_clock) clock_mode_set_enabled(lv_obj_has_state(s_cb_clock, LV_STATE_CHECKED));
     if (s_cb_inv_write) control_screen_set_writable(lv_obj_has_state(s_cb_inv_write, LV_STATE_CHECKED));
+    bool pin_missing = false;   // marcado sin PIN guardado ni escrito: no se activa
+    if (s_cb_inv_pin && s_ta_inv_pin) {
+        const char* np = lv_textarea_get_text(s_ta_inv_pin);
+        if (!lv_obj_has_state(s_cb_inv_pin, LV_STATE_CHECKED)) control_screen_set_pin("");
+        else if (strlen(np) == 4)                              control_screen_set_pin(np);
+        else if (!control_screen_has_pin())                    pin_missing = true;
+        lv_textarea_set_text(s_ta_inv_pin, "");
+        if (pin_missing) lv_obj_remove_state(s_cb_inv_pin, LV_STATE_CHECKED);
+        lv_textarea_set_placeholder_text(s_ta_inv_pin, control_screen_has_pin() ? "Guardado (escribe otro)"
+                                                                                : "4 cifras");
+    }
 
     // Aplicar credenciales Telegram en caliente
     Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);
@@ -693,8 +707,9 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         delay(1200);
         ESP.restart();
     } else {
-        lv_label_set_text(lbl_status, LV_SYMBOL_OK " Guardado");
-        lv_obj_set_style_text_color(lbl_status, C_OK, 0);
+        lv_label_set_text(lbl_status, pin_missing ? LV_SYMBOL_WARNING " Guardado, pero sin PIN: escribe 4 cifras"
+                                                  : LV_SYMBOL_OK " Guardado");
+        lv_obj_set_style_text_color(lbl_status, pin_missing ? C_WARN : C_OK, 0);
     }
 }
 
@@ -1008,7 +1023,7 @@ void config_screen_init(lv_obj_t* parent) {
     const int SEC_WIFI_BASE_H = CFG_FIELD_H*2 + CFG_SEC_PAD*2 + SY(20);   // altura del antiguo bloque WiFi
     const int SEC_WIFI_H   = NET_OFF + SY(106) + CFG_FIELD_H + CFG_SEC_PAD;   // +106: hasta la fila «Zona horaria» (DEYE-74)
     const int SEC_INV_Y    = SEC_WIFI_Y  + SEC_WIFI_H  + SY(4);
-    const int SEC_INV_H    = SEC_WIFI_BASE_H + SY(44) * 6;   // + «Usar la del inversor», «Tensión nominal» y «Permitir cambios»
+    const int SEC_INV_H    = SEC_WIFI_BASE_H + SY(44) * 8;   // + «Usar la del inversor», «Tensión nominal», «Permitir cambios» y el PIN
     const int SEC_CHART_Y  = SEC_INV_Y  + SEC_INV_H   + SY(4);
     const int SEC_CHART_H  = CFG_FIELD_H + SS(16) + CFG_SEC_PAD*2 + SY(30);
     const int SEC_TG_Y     = SEC_CHART_Y + SEC_CHART_H + SY(4);
@@ -1145,6 +1160,21 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_text_font(s_cb_inv_write, &FONT_SMALL, 0);
     lv_obj_set_style_text_color(s_cb_inv_write, C_WHITE, 0);
     if (control_screen_writable()) lv_obj_add_state(s_cb_inv_write, LV_STATE_CHECKED);
+
+    // PIN opcional de la pantalla Control (se guarda con «Guardar»; el campo nunca muestra el guardado)
+    s_cb_inv_pin = lv_checkbox_create(sec_inv);
+    lv_obj_set_pos(s_cb_inv_pin, 0, SY(372));
+    lv_checkbox_set_text(s_cb_inv_pin, "Pedir PIN para aplicar cambios y perfiles");
+    lv_obj_set_style_text_font(s_cb_inv_pin, &FONT_SMALL, 0);
+    lv_obj_set_style_text_color(s_cb_inv_pin, C_WHITE, 0);
+    if (control_screen_has_pin()) lv_obj_add_state(s_cb_inv_pin, LV_STATE_CHECKED);
+    make_row_label(sec_inv, SY(410), "PIN Control");
+    s_ta_inv_pin = make_field(sec_inv, CFG_LBL_W, SY(410), FW, true,
+                              control_screen_has_pin() ? "Guardado (escribe otro)" : "4 cifras");
+    lv_textarea_set_max_length(s_ta_inv_pin, 4);
+    lv_obj_add_event_cb(s_ta_inv_pin, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
+    lv_obj_add_event_cb(s_ta_inv_pin, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
+    add_rule(s_ta_inv_pin, valid_pin_field, "PIN: 4 cifras", "0123456789");
 
     s_ta_inv_max_w  = ta_inv_max_w;
     s_ta_grid_max_w = ta_grid_max_w;

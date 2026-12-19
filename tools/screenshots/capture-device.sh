@@ -49,5 +49,6 @@ shot ctl_tou control-horario;           shot ctl_tou_slot control-tramo
 shot ctl_tou_edit control-horario-borrador; shot ctl_tou_review control-horario-revision
 shot ctl_prof control-perfiles;          shot ctl_prof_menu control-perfil-menu
 shot ctl_prof_new control-perfil-nuevo;  shot ctl_prof_review control-perfil-revision
+shot ctl_pin control-pin;                shot cfg_inv_pin config-inversor-pin
 for n in 0 1 2 3 4 5 7 9 10; do shot wiz$n asistente-$n; done
 echo "Hecho: $IMG"

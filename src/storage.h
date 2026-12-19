@@ -126,6 +126,8 @@ public:
     // Solo se cambia desde la pantalla táctil (no entra en la exportación de configuración de la web).
     bool    loadInvWritable();
     void    saveInvWritable(bool enabled);
+    String  loadInvPin();                      // PIN de 4 cifras de la pantalla Control; "" si no hay
+    void    saveInvPin(const char* pin);       // "" lo quita
 
     // Perfiles del inversor (espacio NVS «prof», claves p0..p7, blob de inv_profile.h).
     // state[i]: 0 hueco libre, 1 perfil válido, 2 dañado (CRC o versión). Devuelve cuántos no están libres.

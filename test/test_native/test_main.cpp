@@ -20,6 +20,7 @@
 #include "bat_capacity.h"
 #include "inv_config.h"
 #include "inv_profile.h"
+#include "pin_lock.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -1639,6 +1640,40 @@ void test_inv_profile_blob() {
     TEST_ASSERT_NULL(strstr(sum, "Zero export"));
 }
 
+void test_pin_lock() {
+    TEST_ASSERT_TRUE(pin_format_ok("0420"));
+    TEST_ASSERT_FALSE(pin_format_ok("042"));
+    TEST_ASSERT_FALSE(pin_format_ok("04201"));
+    TEST_ASSERT_FALSE(pin_format_ok("04a0"));
+    TEST_ASSERT_FALSE(pin_format_ok(nullptr));
+
+    PinLock l = PinLock();
+    TEST_ASSERT_TRUE(pin_unlocked(l, "", 0));                 // sin PIN: siempre abierto
+    TEST_ASSERT_FALSE(pin_unlocked(l, "1234", 0));
+
+    const uint32_t T0 = 0xFFFFF000u;                           // cerca del desbordamiento de millis()
+    TEST_ASSERT_EQUAL_INT(PIN_BAD, pin_try(l, "0000", "1234", T0, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_INT(PIN_OK,  pin_try(l, "1234", "1234", T0, 1000, 3, 500));
+    TEST_ASSERT_TRUE(pin_unlocked(l, "1234", T0 + 999));
+    TEST_ASSERT_FALSE(pin_unlocked(l, "1234", T0 + 1000));
+    pin_relock(l);
+    TEST_ASSERT_FALSE(pin_unlocked(l, "1234", T0 + 10));
+
+    // Tres fallos: bloqueado 500 ms; ni el PIN bueno entra hasta entonces
+    TEST_ASSERT_EQUAL_INT(PIN_BAD,    pin_try(l, "1111", "1234", T0, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_INT(PIN_BAD,    pin_try(l, "2222", "1234", T0, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_INT(PIN_LOCKED, pin_try(l, "3333", "1234", T0, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_INT(PIN_LOCKED, pin_try(l, "1234", "1234", T0 + 499, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_UINT32(1, pin_lock_left_ms(l, T0 + 499));
+    // Segundo bloqueo: el doble
+    const uint32_t T1 = T0 + 500;
+    pin_try(l, "1111", "1234", T1, 1000, 3, 500); pin_try(l, "1111", "1234", T1, 1000, 3, 500);
+    TEST_ASSERT_EQUAL_INT(PIN_LOCKED, pin_try(l, "1111", "1234", T1, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_UINT32(1000, pin_lock_left_ms(l, T1));
+    TEST_ASSERT_EQUAL_INT(PIN_OK, pin_try(l, "1234", "1234", T1 + 1000, 1000, 3, 500));
+    TEST_ASSERT_EQUAL_UINT8(0, l.locks);
+}
+
 void test_inv_tou_helpers() {
     char b[24];
     inv_days_text(0x1F, b, sizeof b); TEST_ASSERT_EQUAL_STRING("L M X J V", b);
@@ -1757,6 +1792,7 @@ int main(int, char**) {
     RUN_TEST(test_inv_reg_field);
     RUN_TEST(test_inv_tou_helpers);
     RUN_TEST(test_inv_profile_blob);
+    RUN_TEST(test_pin_lock);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);

@@ -296,6 +296,23 @@ void StorageManager::saveInvWritable(bool enabled) {
     p.end();
 }
 
+String StorageManager::loadInvPin() {
+    Preferences p;
+    p.begin(NS_CFG, true);
+    String v = nvs_str(p, "inv_pin", "");
+    p.end();
+    return v;
+}
+
+void StorageManager::saveInvPin(const char* pin) {
+    if (loadInvPin() == pin) return;
+    Preferences p;
+    p.begin(NS_CFG, false);
+    if (pin && *pin) p.putString("inv_pin", pin);
+    else if (p.isKey("inv_pin")) p.remove("inv_pin");
+    p.end();
+}
+
 // ── Perfiles del inversor ─────────────────────────────────────────────────
 // Se abre en escritura también para leer: en solo lectura, un espacio aún no creado registra un error.
 int StorageManager::loadProfiles(InvProfile* out, uint8_t* state) {

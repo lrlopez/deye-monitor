@@ -66,8 +66,11 @@ Reúne todo lo relativo a la conexión del equipo:
 | **Usar la del inversor** | Si está marcada (por defecto), el equipo **lee del inversor la capacidad en Ah que configuró el instalador** (registro 204) y la usa en lugar de la manual. El texto de la casilla muestra lo leído («628 Ah»); mientras no se haya leído, o si el valor no es verosímil, se usa la capacidad manual. Se lee al arrancar y después cada unos 10 minutos. |
 | **Tensión nom. V** | Tensión nominal de tu batería, para pasar los Ah del inversor a Wh (Wh = Ah × V). 51,2 V por defecto, que es lo habitual en las baterías de litio de 16 celdas; pon 48 si la tuya es de 48 V. Por ejemplo, 628 Ah a 51,2 V son unos 32.150 Wh. |
 | **Permitir cambios en el inversor** | Sin marcar (por defecto), la pantalla [Control](06-control.md) es de solo consulta. Márcala y pulsa **Guardar** para poder cambiar desde ella el modo de trabajo, la batería y el horario del inversor, y aplicar perfiles. Solo se cambia desde la pantalla táctil. |
+| **Pedir PIN** y **PIN Control** | Opcional. Si marcas la casilla y escribes 4 cifras, la pantalla Control pide ese PIN antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles. El campo nunca muestra el PIN guardado: para cambiarlo, escribe otro; para quitarlo, desmarca la casilla. Pulsa **Guardar**. |
 
 Las últimas filas están al final de la sección: desliza hacia arriba para verlas.
+
+![Configuración, Inversor: permitir cambios y PIN](img/config-inversor-pin.png)
 
 **Búsqueda automática de la IP.** Escribe primero el número de serie y pulsa el botón de
 localización: el equipo busca el stick en tu red, **verifica** que el dispositivo encontrado responde

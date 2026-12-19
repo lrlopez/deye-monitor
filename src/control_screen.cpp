@@ -4,6 +4,7 @@
 #include "app_state.h"
 #include "inv_config.h"
 #include "inv_profile.h"
+#include "pin_lock.h"
 #include "storage.h"
 #include "tuning.h"
 #include "ui_constants.h"
@@ -189,6 +190,12 @@ static void build_profiles();
 static void paint_profiles();
 static void build_prof_menu();
 static void build_name_dlg();
+static void build_pin_pad();
+static char      s_pin[5]   = "";          // PIN de 4 cifras; "" si no hay
+static PinLock   s_pin_lock = PinLock();
+static void pin_gate(void (*then)(int), int arg);
+static void prof_menu_open(int i);
+static void name_dlg_open(int i);
 
 // Lo que se aplicaría ahora: la lectura con los campos editados encima
 static InvConfig target_cfg() { return inv_config_merge(s_base, s_draft, s_touched); }
@@ -762,6 +769,8 @@ static void foot_b_cb(lv_event_t*) {
 void control_screen_init(lv_obj_t* tile) {
     s_tile = tile;
     s_writable = Storage.loadInvWritable();
+    snprintf(s_pin, sizeof(s_pin), "%s", Storage.loadInvPin().c_str());
+    if (!pin_format_ok(s_pin)) s_pin[0] = 0;
     lv_obj_set_style_bg_color(tile, C_BG, 0);
     lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
     lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
@@ -818,6 +827,7 @@ void control_screen_init(lv_obj_t* tile) {
     build_slot_overlay();
     build_prof_menu();
     build_name_dlg();
+    build_pin_pad();
     select_tab(TAB_PROF);
 }
 
@@ -1166,7 +1176,7 @@ static void ov_btn_cb(lv_event_t* e) {
     switch (s_ov_state) {
         case OV_REVIEW:
             if (k == 0) { if (s_ov_is_undo || s_prof_pending >= 0) s_touched = 0; s_prof_pending = -1; ov_close(); }
-            else        ov_apply();
+            else        pin_gate([](int) { ov_apply(); }, 0);
             break;
         case OV_APPLYING:   // solo aparece «Cerrar» si el logger tarda: se sigue esperando por detrás
             ov_close();
@@ -1259,9 +1269,6 @@ static int prof_count() {
     return n;
 }
 
-static void prof_menu_open(int i);
-static void name_dlg_open(int i);
-
 // Tocar un perfil: borrador = sus valores (solo sus grupos) y la misma revisión que un cambio a mano
 static void prof_review(int i) {
     if (!s_base.valid || s_ov_state != OV_NONE || s_waiting || changes()) return;
@@ -1304,7 +1311,7 @@ static void prof_review(int i) {
 static void card_cb(lv_event_t* e) {
     const int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (s_prof_state[i] == StorageManager::PROF_OK && s_writable) prof_review(i);
-    else prof_menu_open(i);
+    else pin_gate(prof_menu_open, i);
 }
 
 static void build_profiles() {
@@ -1340,7 +1347,7 @@ static void build_profiles() {
         c.edit = mk_btn(c.box, EW, EH, LV_SYMBOL_EDIT, C_GBTN);
         lv_obj_set_pos(c.edit, CW - EW - SX(6), SY(4));
         lv_obj_add_event_cb(c.edit, [](lv_event_t* e) {
-            prof_menu_open((int)(intptr_t)lv_event_get_user_data(e));
+            pin_gate(prof_menu_open, (int)(intptr_t)lv_event_get_user_data(e));
         }, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     }
     s_card_new = mk_box(s_pv, 0, 0, CW, CT_CARD_H, C_BG);
@@ -1352,7 +1359,7 @@ static void build_profiles() {
     lv_obj_align(l, LV_ALIGN_CENTER, 0, -FONT_SMALL_SIZE / 2 - SY(2));
     l = mk_label(s_card_new, &FONT_SMALL, C_MUTED, "con los ajustes actuales");
     lv_obj_align(l, LV_ALIGN_CENTER, 0, FONT_NORMAL_SIZE / 2 + SY(2));
-    lv_obj_add_event_cb(s_card_new, [](lv_event_t*) { name_dlg_open(-1); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(s_card_new, [](lv_event_t*) { pin_gate(name_dlg_open, -1); }, LV_EVENT_CLICKED, nullptr);
     prof_reload();
 }
 
@@ -1664,8 +1671,123 @@ static void build_name_dlg() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════
+// PIN opcional (Configuración → Inversor): se pide antes de aplicar y de cambiar perfiles
+// ═════════════════════════════════════════════════════════════════════════
+static lv_obj_t* s_pp       = nullptr;
+static lv_obj_t* s_pp_dots  = nullptr;
+static lv_obj_t* s_pp_msg   = nullptr;
+static lv_obj_t* s_pp_kp    = nullptr;
+static char      s_pp_buf[5] = "";
+static void    (*s_pp_then)(int) = nullptr;   // lo que se pidió, para hacerlo al acertar
+static int       s_pp_arg   = 0;
+
+static void pp_dots() {
+    char d[12] = "";
+    const int n = (int)strlen(s_pp_buf);
+    for (int k = 0; k < 4; k++) strcat(d, k < n ? "* " : "_ ");
+    lv_label_set_text(s_pp_dots, d);
+}
+
+static void pp_paint(const char* msg, lv_color_t col) {
+    pp_dots();
+    lv_label_set_text(s_pp_msg, msg);
+    lv_obj_set_style_text_color(s_pp_msg, col, 0);
+}
+
+static void pp_close() { show(s_pp, false); s_pp_buf[0] = 0; s_pp_then = nullptr; }
+
+static void pp_locked_msg() {
+    char m[64];
+    const uint32_t s = (pin_lock_left_ms(s_pin_lock, millis()) + 999) / 1000;
+    snprintf(m, sizeof(m), "Demasiados intentos. Espera %u s.", (unsigned)s);
+    pp_paint(m, C_ERR);
+}
+
+static void pp_key_cb(lv_event_t* e) {
+    lv_obj_t* kp = (lv_obj_t*)lv_event_get_target(e);
+    const char* t = lv_buttonmatrix_get_button_text(kp, lv_buttonmatrix_get_selected_button(kp));
+    if (!t) return;
+    if (!strcmp(t, "Cancelar")) { pp_close(); return; }
+    const size_t n = strlen(s_pp_buf);
+    if (!strcmp(t, LV_SYMBOL_BACKSPACE)) { if (n) s_pp_buf[n - 1] = 0; pp_dots(); return; }
+    if (pin_lock_left_ms(s_pin_lock, millis())) { pp_locked_msg(); return; }
+    if (n >= 4 || t[0] < '0' || t[0] > '9') return;
+    s_pp_buf[n] = t[0]; s_pp_buf[n + 1] = 0;
+    if (n + 1 < 4) { pp_dots(); return; }
+    const PinResult r = pin_try(s_pin_lock, s_pp_buf, s_pin, millis(), TUNE_INV_PIN_UNLOCK_MS,
+                                TUNE_INV_PIN_MAX_FAILS, TUNE_INV_PIN_LOCK_MS);
+    s_pp_buf[0] = 0;
+    if (r == PIN_OK) {
+        void (*then)(int) = s_pp_then; const int arg = s_pp_arg;
+        pp_close();
+        if (then) then(arg);
+    } else if (r == PIN_LOCKED) {
+        pp_locked_msg();
+    } else {
+        pp_paint("PIN incorrecto.", C_ERR);
+    }
+}
+
+// Hace `then(arg)` ya si no hay PIN o sigue desbloqueado; si no, lo pide antes
+static void pin_gate(void (*then)(int), int arg) {
+    if (pin_unlocked(s_pin_lock, s_pin, millis())) { then(arg); return; }
+    s_pp_then = then; s_pp_arg = arg; s_pp_buf[0] = 0;
+    if (pin_lock_left_ms(s_pin_lock, millis())) pp_locked_msg(); else pp_paint("Escribe el PIN para continuar.", C_MUTED);
+    show(s_pp, true);
+    lv_obj_move_foreground(s_pp);
+}
+
+static void build_pin_pad() {
+    s_pp = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_pp);
+    lv_obj_set_size(s_pp, SCREEN_WIDTH, SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(s_pp, C_OVERLAY, 0);
+    lv_obj_set_style_bg_opa(s_pp, LV_OPA_70, 0);
+    lv_obj_add_flag(s_pp, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(s_pp, LV_OBJ_FLAG_SCROLLABLE);
+
+    const int PW = SX(300);
+    lv_obj_t* p = lv_obj_create(s_pp);
+    lv_obj_set_size(p, PW, SCREEN_HEIGHT - SY(16));
+    lv_obj_center(p);
+    lv_obj_set_style_bg_color(p, C_CARD, 0);
+    lv_obj_set_style_border_color(p, C_BORDER, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_radius(p, UI_RADIUS, 0);
+    lv_obj_set_style_pad_all(p, SX(8), 0);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t* t = mk_label(p, &FONT_NORMAL, C_WHITE, LV_SYMBOL_EYE_CLOSE " PIN de Control");
+    lv_obj_align(t, LV_ALIGN_TOP_LEFT, 0, 0);
+    s_pp_dots = mk_label(p, &FONT_NORMAL, C_WHITE, "");
+    lv_obj_align(s_pp_dots, LV_ALIGN_TOP_RIGHT, 0, 0);
+    s_pp_msg = mk_label(p, &FONT_SMALL, C_MUTED, "");
+    lv_obj_align(s_pp_msg, LV_ALIGN_TOP_LEFT, 0, lv_font_get_line_height(&FONT_NORMAL) + SY(2));
+
+    static const char* const MAP[] = { "1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n",
+                                       LV_SYMBOL_BACKSPACE, "0", "Cancelar", "" };
+    s_pp_kp = lv_buttonmatrix_create(p);
+    lv_buttonmatrix_set_map(s_pp_kp, MAP);
+    const int top = lv_font_get_line_height(&FONT_NORMAL) + lv_font_get_line_height(&FONT_SMALL) + SY(8);
+    lv_obj_set_size(s_pp_kp, PW - SX(16), SCREEN_HEIGHT - SY(16) - SX(16) - top);
+    lv_obj_align(s_pp_kp, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_text_font(s_pp_kp, &FONT_NORMAL, 0);
+    lv_obj_set_style_bg_opa(s_pp_kp, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_pp_kp, 0, 0);
+    lv_obj_set_style_pad_all(s_pp_kp, 0, 0);
+    lv_obj_set_style_pad_gap(s_pp_kp, SS(6), 0);
+    lv_obj_set_style_bg_color(s_pp_kp, C_GBTN, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(s_pp_kp, C_WHITE, LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(s_pp_kp, 0, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(s_pp_kp, C_ACCENT, LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(s_pp_kp, pp_key_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+    show(s_pp, false);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
 void control_screen_set_active(bool active) {
     if (active && !s_active) g_inv_cfg_req = true;   // datos recientes al entrar
+    if (!active && s_active) pin_relock(s_pin_lock);   // al salir de la pantalla se vuelve a pedir
     s_active = active;
 }
 
@@ -1678,6 +1800,14 @@ void control_screen_set_writable(bool on) {
 }
 
 bool control_screen_writable() { return s_writable; }
+
+void control_screen_set_pin(const char* pin) {
+    snprintf(s_pin, sizeof(s_pin), "%s", pin_format_ok(pin) ? pin : "");
+    Storage.saveInvPin(s_pin);
+    pin_relock(s_pin_lock);
+}
+
+bool control_screen_has_pin() { return s_pin[0] != 0; }
 
 static volatile bool s_prof_dirty = false;
 void control_screen_profiles_changed() { s_prof_dirty = true; }

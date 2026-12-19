@@ -21,6 +21,17 @@ puede cambiar desde la pantalla táctil.
 
 ![Pantalla Control en solo consulta](img/control-solo-consulta.png)
 
+### PIN
+
+Si quieres que no cualquiera ante la pantalla pueda cambiar el inversor, pon un **PIN de 4 cifras** en
+[Configuración → Inversor](07-configuracion.md#inversor). Con PIN, la pantalla se sigue viendo, pero lo
+pide antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles.
+
+![Teclado del PIN](img/control-pin.png)
+
+Tras acertarlo no se vuelve a pedir durante 5 minutos, salvo que salgas de la pantalla Control. Tras 5
+intentos fallidos el teclado se bloquea 1 minuto, y el doble en cada bloqueo siguiente.
+
 ## Qué se puede cambiar
 
 Arriba, cuatro pestañas: **Perfiles** (la que se abre al entrar, ver [Perfiles](#perfiles)) y tres
