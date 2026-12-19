@@ -78,6 +78,18 @@
   #define TUNE_INV_CFG_MIN_GAP_MS  30000UL // ms mínimos entre lecturas al abrir la pantalla
 #endif
 
+// Escritura de la configuración del inversor (inv_config.h): techos que DeyeRT no deja superar, más
+// estrictos que los del propio inversor. Ajústalos a tu batería (BMS) y a la potencia de tu modelo.
+#ifndef TUNE_INV_MAX_BATT_A
+  #define TUNE_INV_MAX_BATT_A      120     // A: carga, descarga y carga desde la red
+#endif
+#ifndef TUNE_INV_MAX_W
+  #define TUNE_INV_MAX_W          6000     // W: potencia de un tramo horario (SUN-6K)
+#endif
+#ifndef TUNE_INV_MIN_SOC
+  #define TUNE_INV_MIN_SOC           5     // %: mínimo para los SOC de apagado, batería baja y reinicio
+#endif
+
 // ── Alimentación ─────────────────────────────────────────────────────────
 // Potencia máxima de transmisión WiFi (valor de wifi_power_t). Rebajarla reduce los picos de
 // corriente que, con una fuente USB justa, disparan el «Brownout detector». Sin definir = la del

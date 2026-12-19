@@ -116,6 +116,7 @@ void solarmanTask(void* /*pv*/) {
     Recorder    recorder;
     AlertEngine alerts;
     BatteryEstimator batt_est;   // autonomía estimada (DEYE-33)
+    InvWriteStatus   wr_published = INV_WR_IDLE;   // último estado de escritura publicado
 
     // Los diarios se leen cada POLL_DAILY_MS; el primero justo tras la primera
     // lectura instantánea
@@ -144,6 +145,15 @@ void solarmanTask(void* /*pv*/) {
         const bool want_daily = (millis() - last_daily_ms >= daily_period);
         bool daily_ok = false;
         if (g_inv_cfg_req) { g_inv_cfg_req = false; client.requestConfig(); }
+        if (g_inv_write_req && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            const InvConfig target = g_inv_write_target;
+            g_inv_write_req = false;
+            client.requestWrite(target);
+            g_inv_write_result = client.writeResult();    // PENDING
+            g_inv_write_seq++;
+            wr_published = INV_WR_PENDING;
+            xSemaphoreGive(g_mutex);
+        }
 
         if (client.fetchAll(local_e, local_d, want_daily, daily_ok)) {
             alerts.onLoggerOk();
@@ -174,6 +184,11 @@ void solarmanTask(void* /*pv*/) {
                 g_energy_seq++;
                 g_inv_cfg    = client.config();
                 g_inv_cfg_ms = client.configMs();
+                if (client.writeResult().status != wr_published) {
+                    g_inv_write_result = client.writeResult();
+                    g_inv_write_seq++;
+                    wr_published = g_inv_write_result.status;
+                }
                 xSemaphoreGive(g_mutex);
             } else {
                 APP_LOGW("Live", "mutex ocupado: lectura no publicada");

@@ -132,3 +132,204 @@ inline void inv_tou_range(const InvConfig& c, int i, char* out, size_t n) {
     if (b == 0) b = 1440;
     snprintf(out, n, "%02d:%02d-%02d:%02d", a / 60, a % 60, b / 60, b % 60);
 }
+
+// ══ Escritura (fase 1 del plan de control; aún sin pantalla que la use) ══════════════════════════════
+// Todo cambio sale de un InvConfig y del bloque 204..279 leído JUSTO ANTES en bruto:
+//   inv_config_validate()  ¿se puede escribir este InvConfig? (rangos + reglas cruzadas)
+//   inv_config_encode()    InvConfig → registros, sobre el bloque leído (conserva los bits desconocidos)
+//   inv_config_plan()      registros cambiados → bloques contiguos para FC 16, interruptores al final
+//   inv_config_mismatch()  relectura: ¿quedó cada registro escribible como se pidió?
+// Solo se escribe lo de la lista blanca (inv_reg_rule): verificado en un SUN-6K-SG05 el 2026-12-19.
+// 229, 243, 245 y 247 quedan fuera hasta comprobarlos contra el inversor.
+
+struct InvRegRule {
+    uint16_t reg;
+    uint16_t mask;      // bits que DeyeRT puede cambiar; el resto se conserva tal como se leyó
+    uint16_t min, max;  // rango del valor enmascarado
+    bool     sw;        // interruptor: se escribe después del contenido
+};
+
+// Lista blanca. Las horas (250-255) se comprueban aparte (HHMM). Los SOC de tramo, contra el de apagado.
+inline const InvRegRule* inv_reg_rule(uint16_t reg) {
+    static const InvRegRule R[] = {
+        { 210, 0xFFFF, 0, TUNE_INV_MAX_BATT_A, false },      // A máx. de carga
+        { 211, 0xFFFF, 0, TUNE_INV_MAX_BATT_A, false },      // A máx. de descarga
+        { 217, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % apagado
+        { 218, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % reinicio
+        { 219, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % batería baja
+        { 230, 0xFFFF, 0, TUNE_INV_MAX_BATT_A, false },      // A de carga desde la red
+        { 232, 0x0001, 0, 1, true },                         // carga desde la red (bit 0)
+        { 244, 0xFFFF, 0, 2, true },                         // modo de trabajo
+        { 248, 0x00FF, 0, 0xFF, true },                      // programación: activada + días
+        { 250, 0xFFFF, 0, 2359, false }, { 251, 0xFFFF, 0, 2359, false }, { 252, 0xFFFF, 0, 2359, false },
+        { 253, 0xFFFF, 0, 2359, false }, { 254, 0xFFFF, 0, 2359, false }, { 255, 0xFFFF, 0, 2359, false },
+        { 256, 0xFFFF, 0, TUNE_INV_MAX_W, false }, { 257, 0xFFFF, 0, TUNE_INV_MAX_W, false },
+        { 258, 0xFFFF, 0, TUNE_INV_MAX_W, false }, { 259, 0xFFFF, 0, TUNE_INV_MAX_W, false },
+        { 260, 0xFFFF, 0, TUNE_INV_MAX_W, false }, { 261, 0xFFFF, 0, TUNE_INV_MAX_W, false },
+        { 268, 0xFFFF, 0, 100, false }, { 269, 0xFFFF, 0, 100, false }, { 270, 0xFFFF, 0, 100, false },
+        { 271, 0xFFFF, 0, 100, false }, { 272, 0xFFFF, 0, 100, false }, { 273, 0xFFFF, 0, 100, false },
+        // Opciones del tramo: solo el bit 0 (cargar desde la red). El bit 2, activo y sin identificar, se conserva.
+        { 274, 0x0001, 0, 1, false }, { 275, 0x0001, 0, 1, false }, { 276, 0x0001, 0, 1, false },
+        { 277, 0x0001, 0, 1, false }, { 278, 0x0001, 0, 1, false }, { 279, 0x0001, 0, 1, false },
+    };
+    for (unsigned i = 0; i < sizeof(R) / sizeof(R[0]); i++)
+        if (R[i].reg == reg) return &R[i];
+    return nullptr;
+}
+
+enum InvCfgError : uint8_t {
+    INV_CFG_OK = 0,
+    INV_CFG_ERR_NOT_VALID,    // el InvConfig no viene de una lectura buena
+    INV_CFG_ERR_RANGE,        // un valor fuera de su rango (reg indica cuál)
+    INV_CFG_ERR_SOC_ORDER,    // no se cumple apagado < batería baja < reinicio
+    INV_CFG_ERR_GRID_A,       // carga desde la red por encima de la carga máxima
+    INV_CFG_ERR_SLOT_TIME,    // hora de tramo imposible
+    INV_CFG_ERR_SLOT_ORDER,   // las horas no siguen el orden del día (se permite una vuelta por medianoche)
+    INV_CFG_ERR_SLOT_SOC,     // SOC de tramo por debajo del de apagado
+};
+
+struct InvCfgCheck {
+    InvCfgError err;
+    uint16_t    reg;          // registro del problema; 0 si no aplica a uno solo
+};
+
+// ¿Se puede escribir? Comprueba el InvConfig completo, no solo lo que cambia: un perfil guardado con
+// otras reglas se vuelve a validar al aplicarlo.
+inline InvCfgCheck inv_config_validate(const InvConfig& c) {
+    InvCfgCheck r = { INV_CFG_OK, 0 };
+    if (!c.valid) { r.err = INV_CFG_ERR_NOT_VALID; return r; }
+    struct { uint16_t reg; uint16_t v; } vals[] = {
+        { 210, c.max_charge_a }, { 211, c.max_discharge_a }, { 230, c.grid_charge_a },
+        { 217, c.soc_shutdown }, { 218, c.soc_restart }, { 219, c.soc_low }, { 244, c.mode },
+    };
+    for (unsigned i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) {
+        const InvRegRule* rule = inv_reg_rule(vals[i].reg);
+        if (!rule || vals[i].v < rule->min || vals[i].v > rule->max) {
+            r.err = INV_CFG_ERR_RANGE; r.reg = vals[i].reg; return r;
+        }
+    }
+    if (!(c.soc_shutdown < c.soc_low && c.soc_low < c.soc_restart)) {
+        r.err = INV_CFG_ERR_SOC_ORDER; r.reg = 219; return r;
+    }
+    if (c.grid_charge_a > c.max_charge_a) { r.err = INV_CFG_ERR_GRID_A; r.reg = 230; return r; }
+    if (c.days > 0x7F) { r.err = INV_CFG_ERR_RANGE; r.reg = 248; return r; }
+    int descents = 0;
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        const InvTouSlot& s = c.slot[i];
+        if (s.start_min >= 1440) { r.err = INV_CFG_ERR_SLOT_TIME; r.reg = (uint16_t)(250 + i); return r; }
+        if (s.power_w > TUNE_INV_MAX_W) { r.err = INV_CFG_ERR_RANGE; r.reg = (uint16_t)(256 + i); return r; }
+        if (s.soc > 100) { r.err = INV_CFG_ERR_RANGE; r.reg = (uint16_t)(268 + i); return r; }
+        if (s.soc < c.soc_shutdown) { r.err = INV_CFG_ERR_SLOT_SOC; r.reg = (uint16_t)(268 + i); return r; }
+        if (c.slot[(i + 1) % INV_TOU_SLOTS].start_min < s.start_min) descents++;
+    }
+    // Los tramos recorren el día en orden: como mucho un salto atrás, el que cruza la medianoche
+    if (descents > 1) { r.err = INV_CFG_ERR_SLOT_ORDER; r.reg = 250; return r; }
+    return r;
+}
+
+// Cambia en `base` (el bloque 204..279 leído) solo los bits escribibles, con los valores de `c`, y deja
+// el resultado en `out`. Lo que DeyeRT no edita (capacidad, tensiones, bits desconocidos) sale igual que
+// entró. Una hora que ya equivale a la pedida (2400 frente a 00:00) no se reescribe.
+// Devuelve false si `c` no pasa inv_config_validate(): entonces `out` no se toca.
+inline bool inv_config_encode(const InvConfig& c, const uint16_t* base, uint16_t* out) {
+    if (inv_config_validate(c).err != INV_CFG_OK) return false;
+    for (int i = 0; i < INV_CFG_COUNT; i++) out[i] = base[i];
+    #define INV_W(n, v) out[(n) - INV_CFG_BASE] = (uint16_t)(v)
+    #define INV_B(n)    base[(n) - INV_CFG_BASE]
+    INV_W(210, c.max_charge_a);
+    INV_W(211, c.max_discharge_a);
+    INV_W(217, c.soc_shutdown);
+    INV_W(218, c.soc_restart);
+    INV_W(219, c.soc_low);
+    INV_W(230, c.grid_charge_a);
+    INV_W(232, (INV_B(232) & ~0x0001u) | (c.grid_charge ? 1u : 0u));
+    INV_W(244, c.mode);
+    INV_W(248, (INV_B(248) & ~0x00FFu) | ((unsigned)(c.days & 0x7F) << 1) | (c.tou_enabled ? 1u : 0u));
+    for (int i = 0; i < INV_TOU_SLOTS; i++) {
+        const InvTouSlot& s = c.slot[i];
+        if (inv_hhmm_to_min(INV_B(250 + i)) != (int)s.start_min)
+            INV_W(250 + i, (s.start_min / 60) * 100 + s.start_min % 60);
+        INV_W(256 + i, s.power_w);
+        INV_W(268 + i, s.soc);
+        INV_W(274 + i, (INV_B(274 + i) & ~0x0001u) | (s.grid_charge ? 1u : 0u));
+    }
+    #undef INV_W
+    #undef INV_B
+    return true;
+}
+
+// Bloque de registros contiguos para una escritura FC 16
+struct InvWriteBlock { uint16_t start, count; };
+constexpr int INV_MAX_WRITE_BLOCKS = 16;
+
+// Registros que cambian de `cur` a `target` → bloques contiguos, como mucho `max`. Primero el contenido
+// (corrientes, SOC, tramos) y después los interruptores (carga desde la red, modo, programación): si la
+// escritura se corta a medias, el inversor sigue con los interruptores de antes.
+// Devuelve el número de bloques (0 = nada que escribir) o -1 si cambia un registro fuera de la lista
+// blanca, si cambia un bit que no se puede tocar o si un valor queda fuera de su rango. Con -1 no se
+// escribe nada.
+inline int inv_config_plan(const uint16_t* cur, const uint16_t* target, InvWriteBlock* blocks, int max) {
+    for (int i = 0; i < INV_CFG_COUNT; i++) {
+        if (cur[i] == target[i]) continue;
+        const InvRegRule* rule = inv_reg_rule((uint16_t)(INV_CFG_BASE + i));
+        if (!rule) return -1;
+        if ((cur[i] & ~rule->mask) != (target[i] & ~rule->mask)) return -1;
+        const uint16_t v = target[i] & rule->mask;
+        if (v < rule->min || v > rule->max) return -1;
+        if (rule->reg >= 250 && rule->reg <= 255 && inv_hhmm_to_min(v) < 0) return -1;
+    }
+    int n = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        const bool want_sw = (pass == 1);
+        int run = -1;                       // índice donde empieza el bloque abierto
+        for (int i = 0; i <= INV_CFG_COUNT; i++) {
+            bool take = false;
+            if (i < INV_CFG_COUNT && cur[i] != target[i])
+                take = (inv_reg_rule((uint16_t)(INV_CFG_BASE + i))->sw == want_sw);
+            if (take && run < 0) run = i;
+            if (!take && run >= 0) {
+                if (n >= max) return -1;
+                blocks[n].start = (uint16_t)(INV_CFG_BASE + run);
+                blocks[n].count = (uint16_t)(i - run);
+                n++;
+                run = -1;
+            }
+        }
+    }
+    return n;
+}
+
+// Relectura: número de registros de la lista blanca que no tienen en `read` el valor de `target`;
+// en `first` (si no es nulo) el primero de ellos, o 0.
+inline int inv_config_mismatch(const uint16_t* target, const uint16_t* read, uint16_t* first) {
+    int bad = 0;
+    if (first) *first = 0;
+    for (int i = 0; i < INV_CFG_COUNT; i++) {
+        const uint16_t reg = (uint16_t)(INV_CFG_BASE + i);
+        if (!inv_reg_rule(reg) || target[i] == read[i]) continue;
+        if (first && bad == 0) *first = reg;
+        bad++;
+    }
+    return bad;
+}
+
+// Resultado de una escritura completa (lectura, escritura FC 16 y relectura) en SolarmanClient
+enum InvWriteStatus : uint8_t {
+    INV_WR_IDLE = 0,
+    INV_WR_PENDING,     // pedida, a la espera de la próxima conexión con el logger
+    INV_WR_OK,          // escrita y verificada por relectura
+    INV_WR_NOCHANGE,    // el inversor ya tenía esos valores: no se escribió nada
+    INV_WR_PARTIAL,     // escrita, pero la relectura no coincide en `bad` registros (tras un reintento)
+    INV_WR_REJECTED,    // no pasó la validación (check) o el plan: no se escribió nada
+    INV_WR_FAILED,      // sin respuesta, excepción Modbus o lectura imposible
+};
+
+struct InvWriteResult {
+    InvWriteStatus status;
+    InvCfgCheck    check;                    // motivo si REJECTED por validación
+    uint8_t        blocks;                   // bloques FC 16 enviados
+    uint8_t        bad;                      // registros que no coinciden tras la relectura
+    uint16_t       first_bad;                // el primero de ellos
+    bool           before_ok;                // `before` contiene la lectura previa a la escritura
+    uint16_t       before[INV_CFG_COUNT];    // para «Deshacer»: el bloque tal como estaba
+};

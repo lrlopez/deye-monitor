@@ -107,6 +107,83 @@ inline SolarmanParse solarman_parse_response(const uint8_t* resp, int received,
     return SolarmanParse::OK;
 }
 
+// ── Escritura: FC 16 (write multiple registers) ───────────────────────────
+// Deye se escribe con FC 16 incluso para un solo registro (FC 06 está sin verificar en el SG05).
+// Petición: cabecera V5 (11) + inner header (15) + Modbus [unit 10 start count bytes datos… CRC]
+// (9 + 2·n) + checksum + 0x15. Respuesta: cabecera (11) + inner header (14) + [unit 10 start count CRC]
+// (8) + checksum + 0x15 = 35 bytes.
+static constexpr int SOLARMAN_WRITE_MAX_REGS  = 32;
+static constexpr int SOLARMAN_WRITE_RESP_LEN  = 35;
+
+inline int solarman_write_frame_len(uint16_t count) {
+    return 11 + 15 + 9 + count * 2 + 2;
+}
+
+// `buf` debe tener al menos solarman_write_frame_len(count) bytes. Devuelve la longitud, o 0 si
+// `count` es 0 o pasa de SOLARMAN_WRITE_MAX_REGS.
+inline int solarman_build_write_frame(uint8_t* buf, uint8_t unitId, uint32_t serial, uint16_t seq,
+                                      uint16_t startReg, uint16_t count, const uint16_t* values) {
+    if (count == 0 || count > SOLARMAN_WRITE_MAX_REGS) return 0;
+    uint8_t mb[9 + SOLARMAN_WRITE_MAX_REGS * 2];
+    int m = 0;
+    mb[m++] = unitId;
+    mb[m++] = 0x10;
+    mb[m++] = (startReg >> 8) & 0xFF;
+    mb[m++] =  startReg       & 0xFF;
+    mb[m++] = (count    >> 8) & 0xFF;
+    mb[m++] =  count          & 0xFF;
+    mb[m++] = (uint8_t)(count * 2);
+    for (uint16_t r = 0; r < count; r++) {
+        mb[m++] = (values[r] >> 8) & 0xFF;
+        mb[m++] =  values[r]       & 0xFF;
+    }
+    const uint16_t crc = solarman_crc16(mb, (uint8_t)m);
+    mb[m++] = crc & 0xFF;
+    mb[m++] = (crc >> 8) & 0xFF;
+
+    const uint16_t payloadLen = (uint16_t)(15 + m);
+    int i = 0;
+    buf[i++] = 0xA5;
+    buf[i++] = payloadLen & 0xFF;
+    buf[i++] = (payloadLen >> 8) & 0xFF;
+    buf[i++] = 0x10;
+    buf[i++] = 0x45;
+    buf[i++] = seq & 0xFF;
+    buf[i++] = (seq >> 8) & 0xFF;
+    buf[i++] = serial        & 0xFF;
+    buf[i++] = (serial >>  8) & 0xFF;
+    buf[i++] = (serial >> 16) & 0xFF;
+    buf[i++] = (serial >> 24) & 0xFF;
+    buf[i++] = 0x02;
+    memset(&buf[i], 0x00, 14);
+    i += 14;
+    memcpy(&buf[i], mb, m);
+    i += m;
+    uint8_t cs = 0;
+    for (int j = 1; j < i; j++) cs += buf[j];
+    buf[i++] = cs;
+    buf[i++] = 0x15;
+    return i;
+}
+
+// Valida la respuesta a una escritura FC 16: eco de la dirección y del número de registros con CRC
+// correcto. Una excepción Modbus (FC 0x90) devuelve EXCEPTION. Que el logger conteste OK no prueba que el
+// inversor haya guardado el valor: hay que releer.
+inline SolarmanParse solarman_parse_write_response(const uint8_t* resp, int received,
+                                                   uint16_t startReg, uint16_t count) {
+    if (solarman_frame_is_exception(resp, received)) return SolarmanParse::EXCEPTION;
+    if (received < SOLARMAN_WRITE_RESP_LEN) return SolarmanParse::SHORT;
+    if (resp[0] != 0xA5 || resp[received - 1] != 0x15) return SolarmanParse::BAD_FRAME;
+    const int mb = SOLARMAN_DATA_OFFSET - 3;        // unit id
+    if (resp[mb + 1] != 0x10) return SolarmanParse::BAD_FC;
+    const uint16_t crc_recv = (uint16_t)resp[mb + 6] | ((uint16_t)resp[mb + 7] << 8);
+    if (crc_recv != solarman_crc16(&resp[mb], 6)) return SolarmanParse::BAD_CRC;
+    const uint16_t s = ((uint16_t)resp[mb + 2] << 8) | resp[mb + 3];
+    const uint16_t n = ((uint16_t)resp[mb + 4] << 8) | resp[mb + 5];
+    if (s != startReg || n != count) return SolarmanParse::BAD_FRAME;
+    return SolarmanParse::OK;
+}
+
 // ── Descubrimiento del logger (UDP 48899) ─────────────────────────────────
 // Los sticks Solarman responden a un broadcast con "IP,MAC,SERIAL" (texto
 // ASCII). Solo se usa la IP: el candidato siempre se VERIFICA después con una
