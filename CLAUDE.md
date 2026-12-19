@@ -169,6 +169,7 @@ Reg 22-24: reloj del inversor (bytes año-mes, día-hora, min-seg); no se usa
 Es el mapa Deye **monofásico**; el trifásico (TOU en 148-177) no vale aquí. Un único programa de 6 tramos para todos
 los días marcados. `SolarmanClient::readConfig()` lo lee en una petición dentro de la conexión abierta, cada
 `TUNE_INV_CFG_PERIOD_MS` y al abrir Configuración → Batería (`g_inv_cfg_req`); se publica en `g_inv_cfg` bajo `g_mutex`.
+**Escritura (fase 1, sin pantalla aún; plan en la memoria del proyecto):** solo los registros de `inv_reg_rule()` (los verificados: 210, 211, 217-219, 230, 232, 244, 248, 250-261, 268-279; **no** 229/243/245/247 hasta verificarlos) y solo los bits de su máscara (el bit 2 de 274-279 se conserva). Flujo: `inv_config_validate()` → `inv_config_encode()` sobre el bloque recién leído → `inv_config_plan()` (bloques contiguos, interruptores 232/244/248 al final) → FC 16 (`solarman_build_write_frame`) → relectura y `inv_config_mismatch()`, un reintento. Lo ejecuta `SolarmanClient::runWrite()` dentro de `fetchAll()`; se pide con `g_inv_write_req`/`g_inv_write_target` y el resultado sale en `g_inv_write_result`. La respuesta OK del logger no prueba nada: solo cuenta la relectura.
 `readBattCap()` (solo el 204) queda de respaldo si el bloque falla. `inv_batt_limits()` da los límites de la
 estimación de batería: descarga hasta el SOC del tramo (o el de apagado), carga de red hasta el SOC del tramo.
 

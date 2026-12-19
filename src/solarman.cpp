@@ -189,9 +189,119 @@ void SolarmanClient::readConfig(WiFiClient& client) {
     if (!_cfg.valid)
         APP_LOGI("Solarman", "Configuración del inversor leída: %u Ah, modo %u, programación %s",
                  (unsigned)c.cap_ah, (unsigned)c.mode, c.tou_enabled ? "activada" : "desactivada");
+    storeConfig(regs, c);
+}
+
+void SolarmanClient::storeConfig(const uint16_t* regs, const InvConfig& c) {
+    memcpy(_cfg_raw, regs, sizeof(_cfg_raw));
     _cfg       = c;
     _cfg_fail  = 0;
     _cfg_ok_ms = millis() | 1;
+}
+
+// ── Escritura de la configuración (FC 16) ─────────────────────────────────
+void SolarmanClient::requestWrite(const InvConfig& target) {
+    _wr_target  = target;
+    _wr_pending = true;
+    _wr         = InvWriteResult();
+    _wr.status  = INV_WR_PENDING;
+}
+
+// Un bloque FC 16 sobre el socket abierto. true si el logger confirma la escritura (eco correcto);
+// eso no prueba que el inversor la haya guardado: runWrite() relee después.
+bool SolarmanClient::writeBlock(WiFiClient& client, uint16_t startReg, uint16_t count,
+                                const uint16_t* values) {
+    uint8_t frame[11 + 15 + 9 + SOLARMAN_WRITE_MAX_REGS * 2 + 2];
+    const int frameLen = solarman_build_write_frame(frame, _unitId, _serial, _seq++, startReg, count, values);
+    if (frameLen <= 0) return false;
+    client.write(frame, frameLen);
+
+    uint8_t resp[64];
+    int received = 0;
+    int target   = SOLARMAN_WRITE_RESP_LEN;
+    const uint32_t t0 = millis();
+    while (received < target && (millis() - t0) < TUNE_LOGGER_TIMEOUT_MS) {
+        const int avail = client.available();
+        if (avail > 0) {
+            int want = target - received;
+            if (avail < want) want = avail;
+            const int n = client.read(resp + received, want);
+            if (n > 0) received += n;
+            if (solarman_frame_is_exception(resp, received)) break;
+            const int total = solarman_frame_total_len(resp, received);
+            if (total > 0 && total < target) target = total;
+        } else if (!client.connected()) {
+            break;
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(2));
+        }
+    }
+    const SolarmanParse p = solarman_parse_write_response(resp, received, startReg, count);
+    if (p == SolarmanParse::OK) return true;
+    if (p == SolarmanParse::EXCEPTION)
+        APP_LOGW("Solarman", "Escritura %u+%u: excepción Modbus 0x%02X", (unsigned)startReg, (unsigned)count,
+                 resp[SOLARMAN_DATA_OFFSET - 1]);
+    else
+        APP_LOGW("Solarman", "Escritura %u+%u: respuesta no válida (%d, %d bytes)", (unsigned)startReg,
+                 (unsigned)count, (int)p, received);
+    return false;
+}
+
+void SolarmanClient::runWrite(WiFiClient& client) {
+    _wr_pending = false;
+    InvWriteResult& r = _wr;
+    r = InvWriteResult();
+    r.status = INV_WR_FAILED;
+
+    // 1. Estado actual, recién leído: nunca se parte de la caché
+    uint16_t cur[INV_CFG_COUNT];
+    InvConfig now;
+    if (!exchange(client, INV_CFG_BASE, INV_CFG_COUNT, cur) || !inv_config_parse(cur, now)) {
+        APP_LOGW("Solarman", "Escritura cancelada: no se pudo leer la configuración actual");
+        return;
+    }
+    storeConfig(cur, now);
+    memcpy(r.before, cur, sizeof(r.before));
+    r.before_ok = true;
+
+    // 2. Validar, codificar sobre lo leído y planificar
+    r.check = inv_config_validate(_wr_target);
+    uint16_t target[INV_CFG_COUNT];
+    InvWriteBlock blocks[INV_MAX_WRITE_BLOCKS];
+    const int n = (r.check.err == INV_CFG_OK && inv_config_encode(_wr_target, cur, target))
+                ? inv_config_plan(cur, target, blocks, INV_MAX_WRITE_BLOCKS) : -1;
+    if (n < 0) {
+        r.status = INV_WR_REJECTED;
+        APP_LOGW("Solarman", "Escritura rechazada (error %u, registro %u)", (unsigned)r.check.err,
+                 (unsigned)r.check.reg);
+        return;
+    }
+    if (n == 0) { r.status = INV_WR_NOCHANGE; return; }
+
+    // 3. Escribir, releer y, si algo no coincide, un reintento
+    uint16_t rd[INV_CFG_COUNT];
+    for (int attempt = 0; attempt < 2; attempt++) {
+        for (int i = 0; i < n; i++) {
+            if (!writeBlock(client, blocks[i].start, blocks[i].count,
+                            &target[blocks[i].start - INV_CFG_BASE])) break;
+            r.blocks++;
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));                  // margen para que el inversor lo guarde
+        if (!exchange(client, INV_CFG_BASE, INV_CFG_COUNT, rd)) {
+            APP_LOGW("Solarman", "Escritura sin verificar: falló la relectura");
+            return;                                       // FAILED: el estado real es desconocido
+        }
+        InvConfig after;
+        if (inv_config_parse(rd, after)) storeConfig(rd, after);
+        r.bad = (uint8_t)inv_config_mismatch(target, rd, &r.first_bad);
+        if (r.bad == 0) break;
+        APP_LOGW("Solarman", "Relectura: %u registros no coinciden (el primero, %u)", (unsigned)r.bad,
+                 (unsigned)r.first_bad);
+    }
+    r.status = r.bad == 0 ? INV_WR_OK : INV_WR_PARTIAL;
+    _cfg_try_ms = millis() | 1;                           // la configuración ya está recién leída
+    APP_LOGI("Solarman", "Configuración escrita: %d bloques, %s", n,
+             r.status == INV_WR_OK ? "verificada" : "verificación incompleta");
 }
 
 // Solo la capacidad (registro 204, Ah), si no se pudo leer el bloque completo. Si falla 3 veces seguidas
@@ -225,6 +335,7 @@ bool SolarmanClient::fetchAll(EnergyData& e, DailyStats& d, bool want_daily, boo
     }
     APP_LOGD("Solarman", "lectura instantánea ok");
     decodeEnergy(regs, e);
+    if (_wr_pending) runWrite(client);   // escritura pedida: en esta misma conexión, antes que lo demás
 
     if (want_daily) {
         uint16_t dregs[REG_DAILY_COUNT];

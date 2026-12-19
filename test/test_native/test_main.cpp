@@ -1380,6 +1380,185 @@ void test_inv_batt_limits() {
     TEST_ASSERT_EQUAL_UINT8(100, l.target);
 }
 
+// ── Escritura de la configuración (inv_config.h + FC 16 en solarman_proto.h) ──
+static InvConfig inv_dump_cfg() { InvConfig c; inv_config_parse(INV_DUMP, c); return c; }
+#define INV_IX(n) ((n) - INV_CFG_BASE)
+
+void test_inv_encode_roundtrip_keeps_raw_block() {
+    // Sin cambios, el bloque codificado es idéntico al leído: bits desconocidos (bit 2 de 274-279),
+    // capacidad, tensiones y registros sin usar incluidos. Nada que escribir.
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(inv_dump_cfg(), INV_DUMP, out));
+    TEST_ASSERT_EQUAL_UINT16_ARRAY(INV_DUMP, out, INV_CFG_COUNT);
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    TEST_ASSERT_EQUAL_INT(0, inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS));
+    // El volcado real es válido aunque el tramo 5 (24 %) quede por debajo de batería baja (25 %)
+    TEST_ASSERT_EQUAL_INT(INV_CFG_OK, inv_config_validate(inv_dump_cfg()).err);
+}
+
+void test_inv_encode_one_slot_soc() {
+    InvConfig c = inv_dump_cfg();
+    c.slot[2].soc = 40;
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(c, INV_DUMP, out));
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    TEST_ASSERT_EQUAL_INT(1, inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS));
+    TEST_ASSERT_EQUAL_UINT16(270, b[0].start);
+    TEST_ASSERT_EQUAL_UINT16(1, b[0].count);
+    TEST_ASSERT_EQUAL_UINT16(40, out[INV_IX(270)]);
+}
+
+void test_inv_plan_content_before_switches() {
+    InvConfig c = inv_dump_cfg();
+    c.mode = 0;                                  // 244 (interruptor)
+    c.days = 0x1F;                               // 248: solo de lunes a viernes (interruptor)
+    c.slot[0].power_w = 3000;                    // 256
+    c.slot[1].power_w = 3000;                    // 257
+    c.slot[0].grid_charge = false;               // 274: bit 0 a 0, el bit 2 se conserva
+    c.max_charge_a = 60;                         // 210
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(c, INV_DUMP, out));
+    TEST_ASSERT_EQUAL_UINT16(4, out[INV_IX(274)]);
+    TEST_ASSERT_EQUAL_UINT16(0x3F, out[INV_IX(248)]);
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    const int n = inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS);
+    TEST_ASSERT_EQUAL_INT(5, n);
+    const uint16_t st[5] = { 210, 256, 274, 244, 248 };
+    const uint16_t ct[5] = { 1, 2, 1, 1, 1 };
+    for (int i = 0; i < 5; i++) {
+        TEST_ASSERT_EQUAL_UINT16(st[i], b[i].start);
+        TEST_ASSERT_EQUAL_UINT16(ct[i], b[i].count);
+    }
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, out, b, 4));   // no caben: no se escribe nada
+}
+
+void test_inv_encode_keeps_2400_midnight() {
+    uint16_t raw[INV_CFG_COUNT];
+    memcpy(raw, INV_DUMP, sizeof raw);
+    raw[INV_IX(250)] = 2400;                     // el inversor puede guardar la medianoche como 2400
+    InvConfig c; TEST_ASSERT_TRUE(inv_config_parse(raw, c));
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(c, raw, out));
+    TEST_ASSERT_EQUAL_UINT16(2400, out[INV_IX(250)]);
+    c.slot[1].start_min = 5 * 60 + 30;
+    TEST_ASSERT_TRUE(inv_config_encode(c, raw, out));
+    TEST_ASSERT_EQUAL_UINT16(530, out[INV_IX(251)]);
+}
+
+void test_inv_validate_rejects() {
+    InvConfig c;
+    c = inv_dump_cfg(); c.valid = false;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_NOT_VALID, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.max_charge_a = TUNE_INV_MAX_BATT_A + 1;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+    TEST_ASSERT_EQUAL_UINT16(210, inv_config_validate(c).reg);
+    c = inv_dump_cfg(); c.mode = 3;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.soc_shutdown = 2;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.soc_low = 60;          // batería baja por encima del reinicio (50)
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_SOC_ORDER, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.grid_charge_a = 50;    // más que la carga máxima (40)
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_GRID_A, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.slot[3].soc = 15;      // por debajo del apagado (20)
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_SLOT_SOC, inv_config_validate(c).err);
+    TEST_ASSERT_EQUAL_UINT16(271, inv_config_validate(c).reg);
+    c = inv_dump_cfg(); c.slot[2].start_min = 1440;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_SLOT_TIME, inv_config_validate(c).err);
+    c = inv_dump_cfg(); c.slot[4].power_w = TUNE_INV_MAX_W + 1;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+    // Orden de las horas: una sola vuelta por medianoche
+    c = inv_dump_cfg(); c.slot[2].start_min = 100;   // 00:00 04:00 01:40 12:00 16:00 22:00
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_SLOT_ORDER, inv_config_validate(c).err);
+    c = inv_dump_cfg();                              // empieza a las 02:00 y cruza la medianoche: válido
+    const uint16_t rot[6] = { 120, 240, 480, 720, 960, 60 };
+    for (int i = 0; i < 6; i++) c.slot[i].start_min = rot[i];
+    TEST_ASSERT_EQUAL_INT(INV_CFG_OK, inv_config_validate(c).err);
+    for (int i = 0; i < 6; i++) c.slot[i].start_min = 300;   // todos iguales: un tramo de todo el día
+    TEST_ASSERT_EQUAL_INT(INV_CFG_OK, inv_config_validate(c).err);
+    uint16_t out[INV_CFG_COUNT];
+    memset(out, 0xAB, sizeof out);
+    c = inv_dump_cfg(); c.soc_low = 60;
+    TEST_ASSERT_FALSE(inv_config_encode(c, INV_DUMP, out));
+    TEST_ASSERT_EQUAL_UINT16(0xABAB, out[0]);       // si no valida, no toca la salida
+}
+
+void test_inv_plan_rejects_unsafe_targets() {
+    uint16_t t[INV_CFG_COUNT];
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(205)] = 4400;     // tensión: fuera de la lista blanca
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(243)] = 0;        // sin verificar todavía
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(274)] = 1;        // borraría el bit 2, que no se toca
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(211)] = 200;      // por encima del techo
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(252)] = 875;      // 08:75 no es una hora
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(248)] = 0x1FF;    // bit 8 de la programación
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+}
+
+void test_inv_mismatch_after_readback() {
+    uint16_t t[INV_CFG_COUNT], rd[INV_CFG_COUNT];
+    memcpy(t, INV_DUMP, sizeof t);
+    memcpy(rd, INV_DUMP, sizeof rd);
+    uint16_t first = 99;
+    TEST_ASSERT_EQUAL_INT(0, inv_config_mismatch(t, rd, &first));
+    TEST_ASSERT_EQUAL_UINT16(0, first);
+    t[INV_IX(244)] = 0; t[INV_IX(269)] = 80;
+    rd[INV_IX(207)] = 91;                        // cambia algo que DeyeRT no escribe: no cuenta
+    TEST_ASSERT_EQUAL_INT(2, inv_config_mismatch(t, rd, &first));
+    TEST_ASSERT_EQUAL_UINT16(244, first);
+}
+
+void test_solarman_write_frame() {
+    const uint16_t v = 2;
+    uint8_t f[128];
+    const int n = solarman_build_write_frame(f, 1, 0x12345678, 7, 244, 1, &v);
+    TEST_ASSERT_EQUAL_INT(solarman_write_frame_len(1), n);
+    TEST_ASSERT_EQUAL_INT(39, n);
+    TEST_ASSERT_EQUAL_HEX8(0xA5, f[0]);
+    TEST_ASSERT_EQUAL_HEX8(26, f[1]);            // payload: 15 + 11
+    TEST_ASSERT_EQUAL_HEX8(0x78, f[7]);          // serie en little endian
+    const uint8_t mb[11] = { 0x01, 0x10, 0x00, 0xF4, 0x00, 0x01, 0x02, 0x00, 0x02, 0x32, 0xE5 };
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(mb, &f[26], 11);
+    uint8_t cs = 0;
+    for (int j = 1; j < n - 2; j++) cs += f[j];
+    TEST_ASSERT_EQUAL_HEX8(cs, f[n - 2]);
+    TEST_ASSERT_EQUAL_HEX8(0x15, f[n - 1]);
+    TEST_ASSERT_EQUAL_INT(0, solarman_build_write_frame(f, 1, 1, 0, 244, 0, &v));
+    uint16_t many[SOLARMAN_WRITE_MAX_REGS + 1] = {};
+    TEST_ASSERT_EQUAL_INT(0, solarman_build_write_frame(f, 1, 1, 0, 250, SOLARMAN_WRITE_MAX_REGS + 1, many));
+}
+
+static int write_resp(uint8_t* r, uint8_t fc, uint16_t start, uint16_t count) {
+    memset(r, 0, 64);
+    r[0] = 0xA5;
+    uint8_t* mb = r + SOLARMAN_DATA_OFFSET - 3;
+    mb[0] = 1; mb[1] = fc;
+    mb[2] = start >> 8; mb[3] = start & 0xFF; mb[4] = count >> 8; mb[5] = count & 0xFF;
+    const uint16_t crc = solarman_crc16(mb, 6);
+    mb[6] = crc & 0xFF; mb[7] = crc >> 8;
+    r[SOLARMAN_WRITE_RESP_LEN - 1] = 0x15;
+    return SOLARMAN_WRITE_RESP_LEN;
+}
+
+void test_solarman_write_response() {
+    uint8_t r[64];
+    int n = write_resp(r, 0x10, 250, 12);
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::OK, (int)solarman_parse_write_response(r, n, 250, 12));
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::BAD_FRAME, (int)solarman_parse_write_response(r, n, 250, 11));
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::SHORT, (int)solarman_parse_write_response(r, n - 1, 250, 12));
+    r[SOLARMAN_DATA_OFFSET + 3] ^= 0xFF;         // CRC
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::BAD_CRC, (int)solarman_parse_write_response(r, n, 250, 12));
+    n = write_resp(r, 0x03, 250, 12);
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::BAD_FC, (int)solarman_parse_write_response(r, n, 250, 12));
+    n = write_resp(r, 0x90, 250, 12);            // excepción Modbus de una escritura
+    TEST_ASSERT_EQUAL_INT((int)SolarmanParse::EXCEPTION, (int)solarman_parse_write_response(r, n, 250, 12));
+}
+
 void test_battery_eta_with_limits() {
     BatteryEstimator est;
     BatteryEta e = est.update(60, 1000, 10000, 25, 100);  // 35 % de 10 kWh a 1 kW
@@ -1405,6 +1584,15 @@ int main(int, char**) {
     RUN_TEST(test_inv_tou_days);
     RUN_TEST(test_inv_tou_active_slot);
     RUN_TEST(test_inv_batt_limits);
+    RUN_TEST(test_inv_encode_roundtrip_keeps_raw_block);
+    RUN_TEST(test_inv_encode_one_slot_soc);
+    RUN_TEST(test_inv_plan_content_before_switches);
+    RUN_TEST(test_inv_encode_keeps_2400_midnight);
+    RUN_TEST(test_inv_validate_rejects);
+    RUN_TEST(test_inv_plan_rejects_unsafe_targets);
+    RUN_TEST(test_inv_mismatch_after_readback);
+    RUN_TEST(test_solarman_write_frame);
+    RUN_TEST(test_solarman_write_response);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);

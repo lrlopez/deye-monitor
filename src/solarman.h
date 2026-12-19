@@ -59,14 +59,29 @@ public:
     // Adelanta la próxima lectura (se ignora si la última fue hace menos de TUNE_INV_CFG_MIN_GAP_MS)
     void requestConfig() { _cfg_req = true; }
 
+    // Escritura de la configuración (inv_config.h). La ejecuta fetchAll() en su conexión, tras los datos
+    // instantáneos: lee el bloque 204..279, valida, codifica sobre lo leído, escribe con FC 16 solo los
+    // registros que cambian (contenido antes que interruptores), relee y reintenta una vez si no coincide.
+    // El resultado queda en writeResult(); writeResult().status == INV_WR_PENDING mientras espera.
+    void requestWrite(const InvConfig& target);
+    const InvWriteResult& writeResult() const { return _wr; }
+
 private:
     InvConfig   _cfg       = InvConfig();
     uint32_t    _cfg_ok_ms  = 0;
     uint32_t    _cfg_try_ms = 0;   // último intento; 0 = ninguno
     uint8_t     _cfg_fail   = 0;   // intentos fallidos seguidos
     bool        _cfg_req    = false;
+    uint16_t    _cfg_raw[INV_CFG_COUNT] = {};   // último bloque 204..279 leído bien, en bruto
     bool        configDue();
     void        readConfig(WiFiClient& client);
+    void        storeConfig(const uint16_t* regs, const InvConfig& c);
+
+    InvConfig      _wr_target = InvConfig();
+    bool           _wr_pending = false;
+    InvWriteResult _wr = InvWriteResult();
+    void        runWrite(WiFiClient& client);
+    bool        writeBlock(WiFiClient& client, uint16_t startReg, uint16_t count, const uint16_t* values);
 
     uint16_t    _cap_ah   = 0;
     uint8_t     _cap_fail = 0;     // lecturas fallidas seguidas: tras 3 se deja de intentar (modelo sin ese registro)
