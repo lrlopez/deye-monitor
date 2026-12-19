@@ -163,13 +163,14 @@ Reg 230: A de carga desde la red             Reg 232: carga desde la red (bit 0)
 Reg 244: modo (0 selling first, 1 zero export to load, 2 zero export to CT)
 Reg 248: time of use: bit 0 = activado, bits 1..7 = lunes..domingo (255→245 al desmarcar lunes y miércoles)
 Reg 250-255: inicio de cada tramo (HHMM)     Reg 256-261: potencia (W)
-Reg 268-273: SOC objetivo (%)                Reg 274-279: bit 0 = cargar desde la red (bit 2, sin identificar)
+Reg 268-273: SOC objetivo (%)                Reg 274-279: bit 0 = cargar desde la red (bit 2, sin identificar; no es «Gen», desmarcado en el panel)
+Reg 243: patrón (0 batt first, 1 load first) · 245: W máx. de venta · 247: solar sell (bit 0) — verificados con fotos del panel
 Reg 22-24: reloj del inversor (bytes año-mes, día-hora, min-seg); no se usa
 ```
 Es el mapa Deye **monofásico**; el trifásico (TOU en 148-177) no vale aquí. Un único programa de 6 tramos para todos
 los días marcados. `SolarmanClient::readConfig()` lo lee en una petición dentro de la conexión abierta, cada
 `TUNE_INV_CFG_PERIOD_MS` y al abrir Configuración → Batería (`g_inv_cfg_req`); se publica en `g_inv_cfg` bajo `g_mutex`.
-**Escritura (fase 1, sin pantalla aún; plan en la memoria del proyecto):** solo los registros de `inv_reg_rule()` (los verificados: 210, 211, 217-219, 230, 232, 244, 248, 250-261, 268-279; **no** 229/243/245/247 hasta verificarlos) y solo los bits de su máscara (el bit 2 de 274-279 se conserva). Flujo: `inv_config_validate()` → `inv_config_encode()` sobre el bloque recién leído → `inv_config_plan()` (bloques contiguos, interruptores 232/244/248 al final) → FC 16 (`solarman_build_write_frame`) → relectura y `inv_config_mismatch()`, un reintento. Lo ejecuta `SolarmanClient::runWrite()` dentro de `fetchAll()`; se pide con `g_inv_write_req`/`g_inv_write_target` y el resultado sale en `g_inv_write_result`. La respuesta OK del logger no prueba nada: solo cuenta la relectura.
+**Escritura (fase 1, sin pantalla aún; plan en la memoria del proyecto):** solo los registros de `inv_reg_rule()` (los verificados: 210, 211, 217-219, 230, 232, 243-245, 247, 248, 250-261, 268-279; **no** el 229 hasta verificarlo) y solo los bits de su máscara (el bit 2 de 274-279 se conserva). Flujo: `inv_config_validate()` → `inv_config_encode()` sobre el bloque recién leído → `inv_config_plan()` (bloques contiguos, interruptores 232/244/248 al final) → FC 16 (`solarman_build_write_frame`) → relectura y `inv_config_mismatch()`, un reintento. Lo ejecuta `SolarmanClient::runWrite()` dentro de `fetchAll()`; se pide con `g_inv_write_req`/`g_inv_write_target` y el resultado sale en `g_inv_write_result`. La respuesta OK del logger no prueba nada: solo cuenta la relectura.
 `readBattCap()` (solo el 204) queda de respaldo si el bloque falla. `inv_batt_limits()` da los límites de la
 estimación de batería: descarga hasta el SOC del tramo (o el de apagado), carga de red hasta el SOC del tramo.
 
