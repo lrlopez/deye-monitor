@@ -22,14 +22,20 @@ cinco segundos.
 |---|---|
 | **Solar** | La potencia que producen tus paneles en vatios y el reparto entre las dos entradas (PV1 y PV2). |
 | **Red** | La potencia que intercambias con la red. **Positivo: importas** (compras energía); **negativo: exportas** (viertes el excedente). La leyenda lo dice con palabras: *Importando*, *Exportando* o *Reposo*. |
-| **Batería** | El nivel de carga (SOC, en %), la potencia con la que se carga o descarga y el estado (*Cargando*, *Descargando* o *Reposo*). Si la batería se mueve con rapidez, una flecha arriba o abajo indica si la potencia sube o baja. Debajo, una **estimación**: «Quedan 5h20» al descargar o «Llena en 2h10» al cargar. |
+| **Batería** | El nivel de carga (SOC, en %), la potencia con la que se carga o descarga y el estado (*Cargando*, *Descargando* o *Reposo*). Si la batería se mueve con rapidez, una flecha arriba o abajo indica si la potencia sube o baja. Debajo, una **estimación**: «Quedan 5h20» al descargar, «Llena en 2h10» al cargar o «Al 90% en 1h30» si se carga desde la red hasta un objetivo menor. |
 | **Carga** | Lo que consume tu casa en este momento. |
 
 !!! note "Cómo se calcula la estimación de la batería"
     Usa la capacidad que indicaste en **Configuración → Inversor** y la potencia **media de los
-    últimos minutos** (así un pico puntual, como arrancar un horno, no la hace oscilar). Al descargar
-    cuenta solo hasta el nivel mínimo de descarga del inversor (10 % por defecto); si la batería está
-    en reposo o la estimación pasa de 48 horas, no se muestra.
+    últimos minutos** (así un pico puntual, como arrancar un horno, no la hace oscilar). Los límites
+    salen de la [configuración del inversor](06-configuracion.md#bateria):
+
+    - Al **descargar** cuenta hasta el objetivo del tramo horario vigente, que es donde el inversor deja
+      de usar la batería. Si ya está por debajo, o no hay programación, cuenta hasta el nivel de apagado.
+    - Al **cargar** cuenta hasta el objetivo del tramo si este carga desde la red; si no, hasta el 100 %.
+
+    Mientras no se haya leído esa configuración se usa un mínimo del 10 %. Si la batería está en reposo
+    o la estimación pasa de 48 horas, no se muestra.
 
 ## Vista de flujo de energía
 

@@ -63,6 +63,20 @@
 #ifndef TUNE_LOGGER_TIMEOUT_MS
   #define TUNE_LOGGER_TIMEOUT_MS  3000     // ms: conexión TCP y espera de la respuesta
 #endif
+// Configuración del inversor (batería, modo y programación): cambia muy poco, así que se lee de tarde en
+// tarde y siempre en una conexión que ya está abierta para los datos instantáneos.
+#ifndef TUNE_INV_CFG_PERIOD_MS
+  #define TUNE_INV_CFG_PERIOD_MS  600000UL // ms entre lecturas
+#endif
+#ifndef TUNE_INV_CFG_FIRST_MS
+  #define TUNE_INV_CFG_FIRST_MS    60000UL // ms entre intentos mientras no se ha leído ninguna vez
+#endif
+#ifndef TUNE_INV_CFG_FAIL_MS
+  #define TUNE_INV_CFG_FAIL_MS   3600000UL // ms entre intentos tras 3 fallos seguidos (modelo no compatible)
+#endif
+#ifndef TUNE_INV_CFG_MIN_GAP_MS
+  #define TUNE_INV_CFG_MIN_GAP_MS  30000UL // ms mínimos entre lecturas al abrir la pantalla
+#endif
 
 // ── Alimentación ─────────────────────────────────────────────────────────
 // Potencia máxima de transmisión WiFi (valor de wifi_power_t). Rebajarla reduce los picos de

@@ -715,7 +715,10 @@ void dashboard_update(const EnergyData& d)
             const BatteryEta be = battery_eta_unpack(g_batt_eta);
             if (be.mode != BatteryEta::Mode::NONE) {
                 char t[12]; battery_eta_format(be.minutes, t, sizeof t);
-                lv_label_set_text_fmt(lbl_batt_eta, be.mode == BatteryEta::Mode::EMPTY ? "Quedan %s" : "Llena en %s", t);
+                if (be.partial())   // carga de red con un objetivo por debajo del 100 %
+                    lv_label_set_text_fmt(lbl_batt_eta, "Al %u%% en %s", (unsigned)be.soc, t);
+                else
+                    lv_label_set_text_fmt(lbl_batt_eta, be.mode == BatteryEta::Mode::EMPTY ? "Quedan %s" : "Llena en %s", t);
             } else {
                 lv_label_set_text(lbl_batt_eta, "");
             }

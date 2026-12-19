@@ -5,9 +5,10 @@ configurar todo sin ordenador.
 
 ## El menú
 
-La pantalla se presenta como un **menú de ocho entradas** (WiFi y red, Inversor, Gráfica, Telegram,
-Pantalla, Acceso web, Actualizaciones y Datos), cada una con un resumen de su estado actual
-(«MiRed - 192.168.1.77», «Autoescalado», «Sin clave: web bloqueada», «Versión 4.4.2»…). Toca una para abrir solo esa sección;
+La pantalla se presenta como un **menú de nueve tarjetas** (WiFi y red, Inversor, Batería, Gráfica,
+Telegram, Pantalla, Acceso web, Actualizaciones y Datos), cada una con su icono y un resumen de su
+estado actual («MiRed», «Objetivo 25%», «Autoescalado», «Sin clave», «Versión 4.6.0»…). Si una sección
+tiene un campo mal escrito, su tarjeta muestra «Revisar» en rojo. Toca una para abrir solo esa sección;
 el **título de la parte superior** («‹ Inversor») vuelve al menú.
 
 ![Menú de configuración](img/config-menu.png)
@@ -72,6 +73,34 @@ localización: el equipo busca el stick en tu red, **verifica** que el dispositi
 con ese número de serie y rellena la IP. Si hay varios candidatos, te deja elegir. Es útil si tu
 router cambia la IP del stick: además, el equipo **lo redescubre solo** cuando pierde la
 comunicación durante un rato, y actualiza la IP guardada.
+
+## Batería
+
+![Sección Batería: tramo vigente y programación](img/config-bateria.png)
+
+Muestra cómo está configurado **el propio inversor**: la batería, el modo de trabajo y la programación
+horaria (*time of use*). Es **solo de consulta**: estos ajustes se cambian en el inversor o en su app.
+
+- Arriba, el **tramo vigente**: hasta qué nivel de batería se carga o descarga ahora (el **objetivo**),
+  hasta qué hora y si se carga desde la red.
+- La **línea temporal** resume el día. Cada columna es un tramo y su altura, el objetivo. Las **verdes**
+  cargan desde la red; las **azules**, no. La línea blanca marca la hora actual.
+- **Días activos**: en azul, los días en que se aplica la programación; hoy va rodeado de blanco. El
+  inversor tiene un único programa de seis tramos para todos los días marcados.
+- La **tabla** detalla cada tramo, con el vigente resaltado.
+
+![Sección Batería: ajustes de la batería](img/config-bateria-detalle.png)
+
+Más abajo están la **capacidad**, las intensidades máximas de **carga** y **descarga**, la **carga de red**,
+los niveles de **apagado, batería baja y reinicio** y el **modo** (con el nombre que usa el inversor:
+*Selling first*, *Zero export to load* o *Zero export to CT*).
+
+El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; un cambio hecho en
+el inversor tarda unos segundos en verse. La última línea indica cuándo se leyó, en amarillo si hace
+demasiado. Si aparece «Sin datos del inversor» de forma permanente, puede que tu modelo guarde estos
+ajustes de otra manera: está comprobado en un **SUN-6K-SG05**.
+
+Estos datos se usan también en la [estimación de la batería](02-panel-principal.md) del panel.
 
 ## Gráfica
 

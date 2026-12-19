@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <WiFi.h>
+#include "inv_config.h"
 
 // Datos de energía compartidos entre tarea de red y dashboard
 struct EnergyData {
@@ -48,13 +49,27 @@ public:
     bool fetchAll(EnergyData& e, DailyStats& d, bool want_daily, bool& daily_ok);
 
     // Capacidad de la batería configurada en el inversor (registro 204, Ah). 0 = aún no leída o no
-    // disponible. Se refresca dentro de fetchAll() tras la lectura diaria, sin afectar a su resultado.
+    // disponible. Se refresca dentro de fetchAll() con la configuración, sin afectar a su resultado.
     uint16_t battCapAh() const { return _cap_ah; }
 
+    // Configuración del inversor (inv_config.h), solo lectura. fetchAll() la lee cada
+    // TUNE_INV_CFG_PERIOD_MS en la conexión ya abierta. Si una lectura falla se conserva la anterior.
+    const InvConfig& config() const { return _cfg; }
+    uint32_t configMs() const { return _cfg_ok_ms; }   // millis() de la última lectura buena; 0 = ninguna
+    // Adelanta la próxima lectura (se ignora si la última fue hace menos de TUNE_INV_CFG_MIN_GAP_MS)
+    void requestConfig() { _cfg_req = true; }
+
 private:
+    InvConfig   _cfg       = InvConfig();
+    uint32_t    _cfg_ok_ms  = 0;
+    uint32_t    _cfg_try_ms = 0;   // último intento; 0 = ninguno
+    uint8_t     _cfg_fail   = 0;   // intentos fallidos seguidos
+    bool        _cfg_req    = false;
+    bool        configDue();
+    void        readConfig(WiFiClient& client);
+
     uint16_t    _cap_ah   = 0;
     uint8_t     _cap_fail = 0;     // lecturas fallidas seguidas: tras 3 se deja de intentar (modelo sin ese registro)
-    uint8_t     _cap_tick = 0;     // lecturas diarias desde la última de la capacidad
     void        readBattCap(WiFiClient& client);
     const char* _ip;
     uint16_t    _port;

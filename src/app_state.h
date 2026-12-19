@@ -21,6 +21,11 @@ extern volatile uint32_t g_batt_eta;
 // en Wh que se está usando (la del inversor o la manual, ver bat_capacity.h). La publica solarmanTask.
 extern volatile uint16_t g_batt_cap_ah;
 extern volatile uint32_t g_batt_cap_wh;
+// Configuración leída del inversor (inv_config.h) y millis() de esa lectura (0 = ninguna). Las publica
+// solarmanTask bajo g_mutex. La pantalla pone g_inv_cfg_req a true para pedir una lectura inmediata.
+extern InvConfig         g_inv_cfg;
+extern uint32_t          g_inv_cfg_ms;
+extern volatile bool     g_inv_cfg_req;
 extern uint32_t          g_energy_seq;
 extern uint32_t          g_daily_seq;
 extern volatile bool     g_wifi_connected;

@@ -21,7 +21,9 @@ static lv_obj_t* find_ta(lv_obj_t* o, const char* txt) {
 }
 static void click_label(lv_obj_t* root, const char* txt) {
     lv_obj_t* l = find_label(root, txt);
-    if (l) { lv_obj_t* box = lv_obj_get_parent(l); lv_obj_send_event(box, LV_EVENT_CLICKED, nullptr); }
+    // Sin la etiqueta, la escena seguiría y guardaría una captura de otra pantalla: mejor parar
+    if (!l) { fprintf(stderr, "click_label: no existe «%s»\n", txt); exit(2); }
+    lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, nullptr);
 }
 static lv_obj_t* find_ph(lv_obj_t* o, const char* txt) {
     if (lv_obj_check_type(o, &lv_textarea_class) && lv_textarea_get_placeholder_text(o) && !strcmp(lv_textarea_get_placeholder_text(o), txt)) return o;
@@ -153,32 +155,34 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     else if (!strcmp(name, "cfg_inv_scan")) {          // Configuración → Inversor con el botón de búsqueda
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_EDIT "  Inversor"); run(300);
+        config_screen_init(scr); click_label(scr, "Inversor"); run(300);
     }
     else if (!strcmp(name, "cfg_net") || !strcmp(name, "cfg_net_open")) {   // «WiFi y red» con la zona horaria
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_WIFI "  WiFi y red"); run(300);
+        config_screen_init(scr); click_label(scr, "WiFi y red"); run(300);
         if (!strcmp(name, "cfg_net_open")) {
             lv_obj_t* dd = lv_obj_get_child(lv_obj_get_child(scr, 0), 0);   // se localiza abajo
             extern lv_obj_t* find_dropdown(lv_obj_t*); dd = find_dropdown(scr);
             if (dd) { lv_dropdown_open(dd); run(300); }
         }
     }
-    else if (!strncmp(name, "cfgs", 4)) {               // cfgs0..cfgs7 = secciones de Configuración
-        static const char* ic[] = { LV_SYMBOL_WIFI, LV_SYMBOL_EDIT, LV_SYMBOL_CHART, LV_SYMBOL_BELL,
-                                    LV_SYMBOL_EYE_OPEN, LV_SYMBOL_WARNING, LV_SYMBOL_DOWNLOAD, LV_SYMBOL_TRASH };
-        static const char* ti[] = { "WiFi y red", "Inversor", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla", "Acceso web", "Actualizaciones", "Datos" };
+    else if (!strncmp(name, "cfgs", 4)) {               // cfgs0..cfgs8 = secciones de Configuración (orden de SEC_*)
+        static const char* ti[] = { "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla",
+                                    "Acceso web", "Actualizaciones", "Datos" };
         config_screen_init(scr);
-        const int n = atoi(name + 4);
-        if (n >= 0) {
-            char lbl[48]; snprintf(lbl, sizeof lbl, "%s  %s", ic[n], ti[n]);
-            click_label(scr, lbl);
-        }
+        click_label(scr, ti[atoi(name + 4)]);
         run(300);
         g_now_ms += 6000; config_screen_tick(); run(100);   // IP y señal WiFi del refresco periódico
     }
+    else if (!strncmp(name, "batt_", 5)) {              // «Batería»: batt_info (parte inferior) / batt_none (sin leer) / batt_dayoff
+        extern InvConfig g_inv_cfg; extern uint32_t g_inv_cfg_ms;
+        if (!strcmp(name, "batt_none"))   { g_inv_cfg = InvConfig(); g_inv_cfg_ms = 0; }
+        if (!strcmp(name, "batt_dayoff")) { g_inv_cfg.days = 0x60; g_inv_cfg.slot[0].start_min = 90; }   // fin de semana; un tramo cruza medianoche
+        config_screen_init(scr); click_label(scr, "Bater\xC3\xAD\x61"); run(300);
+        if (!strcmp(name, "batt_info")) { lv_obj_scroll_to_y(scr, 10000, LV_ANIM_OFF); run(300); }
+    }
     else if (!strncmp(name, "upd_", 4)) {               // «Actualizaciones»: upd_idle / upd_list / upd_busy / upd_error / upd_pick
         extern int g_fw_mock;
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_DOWNLOAD "  Actualizaciones"); run(300);
+        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(300);
         if (strcmp(name, "upd_idle")) {
             g_fw_mock = !strcmp(name, "upd_busy") ? 2 : !strcmp(name, "upd_error") ? 3 : 1;
             g_now_ms += 600; config_screen_tick(); run(300);
@@ -195,14 +199,14 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     else if (!strcmp(name, "config_menu")) {
         config_screen_init(scr); run(300);
     } else if (!strcmp(name, "config_wifi")) {
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_WIFI "  WiFi"); run(300);
+        config_screen_init(scr); click_label(scr, "WiFi y red"); run(300);
     } else if (!strcmp(name, "config_inv_bad")) {   // IP inválida escrita a mano
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_EDIT "  Inversor"); run(100);
+        config_screen_init(scr); click_label(scr, "Inversor"); run(100);
         lv_obj_t* ip = find_ta(scr, "192.168.1.50"); if (ip) { lv_textarea_set_text(ip, "192.168.1.30"); lv_textarea_add_text(ip, "0"); }
         run(300);
     }
     else if (!strcmp(name, "msgbox_long")) {            // botones con textos largos (borrado de datos, paso final)
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_DOWNLOAD "  Actualizaciones"); run(200);
+        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(200);
         lv_obj_t* mbox = lv_msgbox_create(nullptr);
         lv_msgbox_add_title(mbox, LV_SYMBOL_WARNING " CONFIRMACI\xC3\x93N FINAL");
         lv_msgbox_add_text(mbox, "El historial NO se podr\xC3\xA1 recuperar. \xC2\xBF" "Borrarlo definitivamente?");
@@ -212,7 +216,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     else if (!strcmp(name, "msgbox") || !strcmp(name, "msgbox_old")) {   // cuadro de confirmación (modal)
-        config_screen_init(scr); click_label(scr, LV_SYMBOL_DOWNLOAD "  Actualizaciones"); run(200);
+        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(200);
         lv_obj_t* mbox = lv_msgbox_create(nullptr);
         lv_msgbox_add_title(mbox, "Actualizar firmware");
         lv_msgbox_add_text(mbox, "\xC2\xBFInstalar v4.5.2? El equipo se reiniciar\xC3\xA1 al terminar.");
