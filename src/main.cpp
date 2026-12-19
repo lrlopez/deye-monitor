@@ -15,6 +15,7 @@
 #include "chart_screen.h"
 #include "config_screen.h"
 #include "energy_profile.h"
+#include "control_screen.h"
 #include "splash_screen.h"
 #include "web_server.h"
 #include "telegram.h"
@@ -275,6 +276,7 @@ uint32_t                 g_inv_cfg_ms   = 0;
 volatile bool            g_inv_cfg_req  = false;
 volatile bool            g_inv_write_req = false;
 InvConfig                g_inv_write_target;
+uint32_t                 g_inv_write_fields = 0;
 InvWriteResult           g_inv_write_result;
 uint32_t                 g_inv_write_seq = 0;
 uint32_t                 g_energy_seq   = 0;
@@ -284,6 +286,7 @@ static lv_obj_t*         g_tile_dash    = nullptr;
 static lv_obj_t*         g_tile_chart   = nullptr;
 static lv_obj_t*         g_tile_stats   = nullptr;
 static lv_obj_t*         g_tile_energy  = nullptr;
+static lv_obj_t*         g_tile_control = nullptr;
 static lv_obj_t*         g_tile_config  = nullptr;
 
 // Pistas de uso ya mostradas (DEYE-56): máscara de bits persistida en NVS
@@ -570,20 +573,22 @@ void setup() {
     lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_bg_color(tv, lv_color_hex(0x0D1117), 0);
 
-    // Dashboard(0) → Chart(1) → Stats(2) → Perfil energía(3) → Config(4)
+    // Dashboard(0) → Chart(1) → Stats(2) → Perfil energía(3) → Control(4) → Config(5)
     g_tile_dash    = lv_tileview_add_tile(tv, 0, 0, LV_DIR_RIGHT);
     g_tile_chart   = lv_tileview_add_tile(tv, 1, 0, LV_DIR_HOR);
     g_tile_stats   = lv_tileview_add_tile(tv, 2, 0, LV_DIR_HOR);
     g_tile_energy  = lv_tileview_add_tile(tv, 3, 0, LV_DIR_HOR);
-    g_tile_config  = lv_tileview_add_tile(tv, 4, 0, LV_DIR_LEFT);
+    g_tile_control = lv_tileview_add_tile(tv, 4, 0, LV_DIR_HOR);
+    g_tile_config  = lv_tileview_add_tile(tv, 5, 0, LV_DIR_LEFT);
 
     dashboard_init(g_tile_dash);
     chart_screen_init(g_tile_chart);
     stats_screen_init(g_tile_stats);
     energy_profile_init(g_tile_energy);
+    control_screen_init(g_tile_control);
     config_screen_init(g_tile_config);
 
-    pagination_dots_init(g_main_screen, 5);
+    pagination_dots_init(g_main_screen, 6);
 
     // Botón «inicio»: visible fuera del dashboard
     home_button_init(g_main_screen, []() {
@@ -593,9 +598,9 @@ void setup() {
 
     // DEYE-56: tocar un punto de paginación salta a esa pantalla
     pagination_dots_set_handler([](int idx) {
-        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart,
-                             g_tile_stats, g_tile_energy, g_tile_config};
-        if (g_tileview && idx >= 0 && idx < 5)
+        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart, g_tile_stats,
+                             g_tile_energy, g_tile_control, g_tile_config};
+        if (g_tileview && idx >= 0 && idx < 6)
             lv_tileview_set_tile(g_tileview, tiles[idx], LV_ANIM_ON);
     });
 
@@ -603,9 +608,9 @@ void setup() {
         lv_obj_t* tile = lv_tileview_get_tile_active(lv_event_get_target_obj(e));
 
         int idx = 0;
-        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart,
-                             g_tile_stats, g_tile_energy, g_tile_config};
-        for (int i = 0; i < 5; i++) {
+        lv_obj_t* tiles[] = {g_tile_dash, g_tile_chart, g_tile_stats,
+                             g_tile_energy, g_tile_control, g_tile_config};
+        for (int i = 0; i < 6; i++) {
             if (tiles[i] == tile) { idx = i; break; }
         }
         pagination_dots_set(idx);
@@ -621,6 +626,7 @@ void setup() {
         chart_screen_set_active(tile == g_tile_chart);
         stats_screen_set_active(tile == g_tile_stats);
         energy_profile_set_active(tile == g_tile_energy);
+        control_screen_set_active(tile == g_tile_control);
     }, LV_EVENT_VALUE_CHANGED, nullptr);
 
     print_mem_stats("pantallas construidas");
@@ -773,6 +779,7 @@ void loop() {
 
     chart_screen_tick();
     energy_profile_tick();
+    control_screen_tick();
     config_screen_tick();
 
     delay(5);

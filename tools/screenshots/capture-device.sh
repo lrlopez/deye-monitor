@@ -40,5 +40,10 @@ shot config_menu config-menu;           shot config_inv_bad config-validacion
 i=0; for n in wifi inversor bateria grafica telegram pantalla acceso-web actualizaciones datos; do shot cfgs$i config-$n; i=$((i+1)); done
 shot batt_info config-bateria-detalle
 shot upd_pick config-actualizaciones-version
+shot ctl_mode control-modo;            shot ctl_batt control-bateria
+shot ctl_edit control-borrador;        shot ctl_bad control-error
+shot ctl_review control-revision;      shot ctl_wait control-aplicando
+shot ctl_ok control-aplicado;          shot ctl_partial control-en-parte
+shot ctl_ro control-solo-consulta
 for n in 0 1 2 3 4 5 7 9 10; do shot wiz$n asistente-$n; done
 echo "Hecho: $IMG"

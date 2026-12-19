@@ -8,7 +8,7 @@ ejecutan desde la raíz del repositorio con `make`.
 
 ## Ficheros
 
-- `index.md` y `01-*.md` a `13-*.md` — los capítulos, en el orden en que aparecen en el PDF y en el
+- `index.md` y `01-*.md` a `14-*.md` — los capítulos, en el orden en que aparecen en el PDF y en el
   índice de la web. El orden va de lo que ve la persona usuaria (pantallas, web, avisos) a lo técnico
   (instalación del firmware, al final).
 - `mkdocs.yml` — configuración de MkDocs Material (navegación, tema, exclusiones).

@@ -17,21 +17,23 @@ servidor, ni nube, ni suscripción: solo tu red WiFi.
   comparación con ayer y con la semana anterior ([Estadísticas](03-estadisticas.md)).
 - **Revisar el historial**: gráfica de potencias de las últimas 24 horas o de la semana, y balance
   diario de todo el mes ([Gráfica](04-grafica.md), [Perfil de energía](05-perfil-de-energia.md)).
-- **Configurar todo desde la propia pantalla** ([Configuración](06-configuracion.md)) o desde el
-  navegador ([Interfaz web](07-interfaz-web.md)).
+- **Cambiar ajustes del inversor** (modo de trabajo y batería) con revisión previa, comprobación y
+  deshacer ([Control del inversor](06-control.md)).
+- **Configurar todo desde la propia pantalla** ([Configuración](07-configuracion.md)) o desde el
+  navegador ([Interfaz web](08-interfaz-web.md)).
 - **Recibir avisos y consultar datos desde el móvil** con el bot de Telegram
-  ([Telegram](08-telegram.md)) o llevarlos a Home Assistant ([MQTT](09-home-assistant-mqtt.md)).
-- **Exportar tus datos** a CSV y hacer copias de seguridad ([Datos y copias](10-datos-y-copias.md)).
+  ([Telegram](09-telegram.md)) o llevarlos a Home Assistant ([MQTT](10-home-assistant-mqtt.md)).
+- **Exportar tus datos** a CSV y hacer copias de seguridad ([Datos y copias](11-datos-y-copias.md)).
 
 ## Quién es quién
 
 - **Persona usuaria** — mira la pantalla o la web y consulta el historial. No necesita saber nada
-  técnico: los capítulos 1 a 7 están escritos para ella.
+  técnico: los capítulos 1 a 8 están escritos para ella.
 - **Quien configura el equipo** — introduce la WiFi y los datos del inversor, define la clave de
   administración y activa Telegram o MQTT. Está cubierto desde el capítulo
   [Primeros pasos](01-primeros-pasos.md) en adelante.
 - **Quien instala o actualiza el firmware** — vuelca el programa en la placa y lo mantiene al día.
-  Es la única parte técnica y está al final: [Instalación y actualización del firmware](13-instalacion-del-firmware.md).
+  Es la única parte técnica y está al final: [Instalación y actualización del firmware](14-instalacion-del-firmware.md).
   Si tu equipo ya viene configurado, puedes saltártela por completo.
 
 ## Equipos compatibles
@@ -63,12 +65,12 @@ No hace falta leerlo de principio a fin:
 - **¿Quieres entender lo que ves en pantalla?** [Panel principal](02-panel-principal.md),
   [Estadísticas](03-estadisticas.md), [Gráfica](04-grafica.md) y
   [Perfil de energía](05-perfil-de-energia.md).
-- **¿Quieres cambiar un ajuste?** [Configuración](06-configuracion.md).
-- **¿Prefieres usar el ordenador o el móvil?** [Interfaz web](07-interfaz-web.md).
-- **¿Quieres avisos o integración con tu domótica?** [Telegram](08-telegram.md) y
-  [MQTT y Home Assistant](09-home-assistant-mqtt.md).
-- **¿Algo no funciona?** [Resolución de problemas](11-resolucion-de-problemas.md).
-- **¿No conoces una palabra?** [Glosario](12-glosario.md).
+- **¿Quieres cambiar un ajuste?** [Configuración](07-configuracion.md).
+- **¿Prefieres usar el ordenador o el móvil?** [Interfaz web](08-interfaz-web.md).
+- **¿Quieres avisos o integración con tu domótica?** [Telegram](09-telegram.md) y
+  [MQTT y Home Assistant](10-home-assistant-mqtt.md).
+- **¿Algo no funciona?** [Resolución de problemas](12-resolucion-de-problemas.md).
+- **¿No conoces una palabra?** [Glosario](13-glosario.md).
 
 ## Convenciones
 

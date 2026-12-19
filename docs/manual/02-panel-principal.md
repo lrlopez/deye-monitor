@@ -28,7 +28,7 @@ cinco segundos.
 !!! note "Cómo se calcula la estimación de la batería"
     Usa la capacidad que indicaste en **Configuración → Inversor** y la potencia **media de los
     últimos minutos** (así un pico puntual, como arrancar un horno, no la hace oscilar). Los límites
-    salen de la [configuración del inversor](06-configuracion.md#bateria):
+    salen de la [configuración del inversor](07-configuracion.md#bateria):
 
     - Al **descargar** cuenta hasta el objetivo del tramo horario vigente, que es donde el inversor deja
       de usar la batería. Si ya está por debajo, o no hay programación, cuenta hasta el nivel de apagado.
@@ -63,7 +63,7 @@ Cuando vuelve a llegar un dato, todo recupera su aspecto normal.
 ## Reloj en reposo
 
 Si no tocas la pantalla durante un rato (el mismo tiempo de inactividad que reduce el brillo, ver
-[Pantalla](06-configuracion.md#pantalla)), el panel se sustituye por un **reloj grande** con la
+[Pantalla](07-configuracion.md#pantalla)), el panel se sustituye por un **reloj grande** con la
 fecha y tres cifras clave: producción solar, consumo y nivel de batería. Un toque en cualquier punto
 lo retira y vuelve a donde estabas. Se puede desactivar en **Configuración → Pantalla → Reloj en
 reposo**.
@@ -75,4 +75,4 @@ reposo**.
 Los avisos importantes (batería baja, producción solar que empieza o termina, corte de red,
 inversor sin comunicación, poca memoria libre, inversor demasiado caliente) aparecen como una
 **franja de color** sobre cualquier pantalla durante unos segundos, con el mismo contenido que las
-notificaciones de [Telegram](08-telegram.md).
+notificaciones de [Telegram](09-telegram.md).

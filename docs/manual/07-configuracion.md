@@ -65,8 +65,9 @@ Reúne todo lo relativo a la conexión del equipo:
 | **Cap. bat. Wh** | Capacidad total de tu batería en Wh, a mano. Sirve para estimar la autonomía. Solo se usa si no se está usando la del inversor (siguiente fila) o si el inversor no la informa. |
 | **Usar la del inversor** | Si está marcada (por defecto), el equipo **lee del inversor la capacidad en Ah que configuró el instalador** (registro 204) y la usa en lugar de la manual. El texto de la casilla muestra lo leído («628 Ah»); mientras no se haya leído, o si el valor no es verosímil, se usa la capacidad manual. Se lee al arrancar y después cada unos 10 minutos. |
 | **Tensión nom. V** | Tensión nominal de tu batería, para pasar los Ah del inversor a Wh (Wh = Ah × V). 51,2 V por defecto, que es lo habitual en las baterías de litio de 16 celdas; pon 48 si la tuya es de 48 V. Por ejemplo, 628 Ah a 51,2 V son unos 32.150 Wh. |
+| **Permitir cambios en el inversor** | Sin marcar (por defecto), la pantalla [Control](06-control.md) es de solo consulta. Márcala y pulsa **Guardar** para poder cambiar desde ella el modo de trabajo y la batería del inversor. Solo se cambia desde la pantalla táctil. |
 
-Estas dos últimas filas están al final de la sección: desliza hacia arriba para verlas.
+Las últimas filas están al final de la sección: desliza hacia arriba para verlas.
 
 **Búsqueda automática de la IP.** Escribe primero el número de serie y pulsa el botón de
 localización: el equipo busca el stick en tu red, **verifica** que el dispositivo encontrado responde
@@ -79,7 +80,7 @@ comunicación durante un rato, y actualiza la IP guardada.
 ![Sección Batería: tramo vigente y programación](img/config-bateria.png)
 
 Muestra cómo está configurado **el propio inversor**: la batería, el modo de trabajo y la programación
-horaria (*time of use*). Es **solo de consulta**: estos ajustes se cambian en el inversor o en su app.
+horaria (*time of use*). Es **solo de consulta**: el modo y la batería se cambian en la pantalla [Control](06-control.md); el horario, por ahora, en el inversor o en su app.
 
 - Arriba, el **tramo vigente**: hasta qué nivel de batería se carga o descarga ahora (el **objetivo**),
   hasta qué hora y si se carga desde la red.
@@ -114,7 +115,7 @@ Estos datos se usan también en la [estimación de la batería](02-panel-princip
 
 ![Sección Telegram](img/config-telegram.png)
 
-Para recibir avisos y consultar datos desde el móvil (ver [Telegram](08-telegram.md)):
+Para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegram.md)):
 
 - **Bot Token** y **Chat ID**: los datos de tu bot y tu conversación.
 - **Aviso bat.** y **Crítico**: los niveles de batería (en %) que disparan el aviso amarillo y el

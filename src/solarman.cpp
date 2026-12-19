@@ -200,8 +200,9 @@ void SolarmanClient::storeConfig(const uint16_t* regs, const InvConfig& c) {
 }
 
 // ── Escritura de la configuración (FC 16) ─────────────────────────────────
-void SolarmanClient::requestWrite(const InvConfig& target) {
+void SolarmanClient::requestWrite(const InvConfig& target, uint32_t fields) {
     _wr_target  = target;
+    _wr_fields  = fields;
     _wr_pending = true;
     _wr         = InvWriteResult();
     _wr.status  = INV_WR_PENDING;
@@ -264,11 +265,12 @@ void SolarmanClient::runWrite(WiFiClient& client) {
     memcpy(r.before, cur, sizeof(r.before));
     r.before_ok = true;
 
-    // 2. Validar, codificar sobre lo leído y planificar
-    r.check = inv_config_validate(_wr_target);
+    // 2. Fusionar lo pedido con lo leído, validar, codificar sobre lo leído y planificar
+    const InvConfig want = inv_config_merge(now, _wr_target, _wr_fields);
+    r.check = inv_config_validate(want);
     uint16_t target[INV_CFG_COUNT];
     InvWriteBlock blocks[INV_MAX_WRITE_BLOCKS];
-    const int n = (r.check.err == INV_CFG_OK && inv_config_encode(_wr_target, cur, target))
+    const int n = (r.check.err == INV_CFG_OK && inv_config_encode(want, cur, target))
                 ? inv_config_plan(cur, target, blocks, INV_MAX_WRITE_BLOCKS) : -1;
     if (n < 0) {
         r.status = INV_WR_REJECTED;

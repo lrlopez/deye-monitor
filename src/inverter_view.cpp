@@ -247,9 +247,9 @@ void inverter_view_refresh() {
     lv_label_set_text(s_info[INFO_SOC], b);
     lv_label_set_text(s_info[INFO_MODE], MODE[c.mode]);
 
-    if (age_min == 0) snprintf(b, sizeof(b), "Leído hace menos de 1 min. Se cambia en el inversor.");
-    else if (age_min < 120) snprintf(b, sizeof(b), "Leído hace %u min. Se cambia en el inversor.", (unsigned)age_min);
-    else snprintf(b, sizeof(b), "Leído hace %u h. Se cambia en el inversor.", (unsigned)(age_min / 60));
+    if (age_min == 0) snprintf(b, sizeof(b), "Leído hace menos de 1 min. Se cambia en Control.");
+    else if (age_min < 120) snprintf(b, sizeof(b), "Leído hace %u min. Se cambia en Control.", (unsigned)age_min);
+    else snprintf(b, sizeof(b), "Leído hace %u h. Se cambia en Control.", (unsigned)(age_min / 60));
     lv_label_set_text(s_foot, b);
     // Más del doble del periodo sin una lectura buena: los datos pueden estar anticuados
     lv_obj_set_style_text_color(s_foot, age_min > 2 * TUNE_INV_CFG_PERIOD_MS / 60000UL ? C_WARN : C_MUTED, 0);

@@ -29,4 +29,4 @@ importación, descarga, consumo, exportación y carga de batería). Toca el recu
 
 !!! note "Comparar con el año anterior"
     Esta pantalla muestra un mes cada vez. Para un resumen con totales y la **comparación con el mismo
-    mes del año anterior**, usa los comandos `/mes` y `/anio` del [bot de Telegram](08-telegram.md).
+    mes del año anterior**, usa los comandos `/mes` y `/anio` del [bot de Telegram](09-telegram.md).

@@ -61,6 +61,7 @@ static InvConfig mock_inv_cfg() {
     InvConfig c = InvConfig();
     c.valid = true; c.cap_ah = 628; c.max_charge_a = 100; c.max_discharge_a = 120; c.grid_charge_a = 40;
     c.soc_shutdown = 20; c.soc_low = 25; c.soc_restart = 50; c.grid_charge = true; c.mode = 2;
+    c.energy_pattern = 1; c.max_sell_w = 3500; c.solar_sell = true; c.grid_charge_soc = 30;
     c.tou_enabled = true; c.days = 0x1F;   // de lunes a viernes
     static const uint16_t st[INV_TOU_SLOTS] = { 0, 240, 480, 720, 960, 1320 };
     static const uint8_t soc[INV_TOU_SLOTS] = { 100, 90, 25, 25, 24, 100 };
@@ -72,6 +73,11 @@ static InvConfig mock_inv_cfg() {
 }
 InvConfig g_inv_cfg = mock_inv_cfg(); uint32_t g_inv_cfg_ms = (uint32_t)-185000; /* hace 3 min */ volatile bool g_inv_cfg_req = false;
 SemaphoreHandle_t g_mutex = (SemaphoreHandle_t)1;
+// Escritura (pantalla Control): la escena decide el resultado
+volatile bool g_inv_write_req = false; InvConfig g_inv_write_target; uint32_t g_inv_write_fields = 0;
+InvWriteResult g_inv_write_result; uint32_t g_inv_write_seq = 0; volatile bool g_ota_active = false;
+bool g_inv_wr = true;
+bool StorageManager::loadInvWritable() { return g_inv_wr; } void StorageManager::saveInvWritable(bool v) { g_inv_wr = v; }
 int g_scan_mode = 0;
 int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode > max ? max : g_scan_mode; for (int i = 0; i < n; i++) snprintf(ips[i], 16, "192.168.1.%d", 50 + i * 17); return n; }
 bool logger_verify(const char*, uint32_t, uint8_t) { return true; }

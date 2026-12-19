@@ -1,0 +1,834 @@
+#include "control_screen.h"
+#include <Arduino.h>
+#include "app_state.h"
+#include "inv_config.h"
+#include "storage.h"
+#include "tuning.h"
+#include "ui_constants.h"
+#include "config.h"
+
+// Sin caracteres fuera de las fuentes del proyecto (ASCII + acentos españoles + iconos): nada de «·», «…»
+// ni «→» (la flecha de «actual → nuevo» es LV_SYMBOL_RIGHT).
+
+extern volatile bool g_ota_active;   // main.cpp: actualización de firmware en curso
+
+// ── Geometría ─────────────────────────────────────────────────────────────
+#define CT_DOTS_H    SS(16)                                  // barra de los puntos de paginación
+#define CT_FOOT_H    (FONT_NORMAL_SIZE + SY(16))
+#define CT_FOOT_Y    (SCREEN_HEIGHT - CT_DOTS_H - CT_FOOT_H)
+#define CT_BODY_Y    (NAV_H + SY(2))
+#define CT_BODY_H    (CT_FOOT_Y - CT_BODY_Y)
+#define CT_ROW_H     (FONT_NORMAL_SIZE + FONT_SMALL_SIZE + SY(12))
+#define CT_PAD       SX(10)
+#define CT_BTN_W     SX(40)
+#define CT_BTN_H     (FONT_NORMAL_SIZE + SY(12))
+#define CT_VAL_W     SX(76)
+#define CT_DD_W      SX(196)
+#define CT_TAB_W     SX(78)
+
+static const lv_color_t CT_ROW_BG = lv_color_hex(0x161B22);
+
+// ── Filas editables ───────────────────────────────────────────────────────
+enum RowKind : uint8_t { RK_STEP, RK_LIST, RK_SWITCH };
+enum { TAB_MODE = 0, TAB_BATT, TAB_N };
+
+struct RowDef {
+    uint8_t     tab;
+    uint32_t    field;          // INV_F_*
+    RowKind     kind;
+    const char* label;
+    const char* unit;           // RK_STEP
+    int         min, max, step; // RK_STEP
+    const char* opts;           // RK_LIST: opciones separadas por '\n'
+    const char* hint;           // explicación (RK_LIST: una por opción, separadas por '\n')
+};
+
+static const RowDef ROWS[] = {
+    { TAB_MODE, INV_F_MODE, RK_LIST, "Modo de trabajo", nullptr, 0, 2, 1,
+      "Selling first\nZero export to load\nZero export to CT",
+      "Vende a la red lo que sobra\nSin vertido, solo la salida LOAD\nSin vertido, según la pinza CT" },
+    { TAB_MODE, INV_F_PATTERN, RK_LIST, "Prioridad del sol", nullptr, 0, 1, 1,
+      "Batería primero\nCargas primero",
+      "El sol carga primero la batería\nEl sol alimenta primero la casa" },
+    { TAB_MODE, INV_F_SOLAR_SELL, RK_SWITCH, "Vender excedente solar", nullptr, 0, 1, 1, nullptr,
+      "Exporta a la red lo que sobra del sol" },
+    { TAB_MODE, INV_F_SELL_W, RK_STEP, "Venta máxima", "W", 0, TUNE_INV_MAX_W, 100, nullptr,
+      "Tope de lo que se vende a la red" },
+    { TAB_BATT, INV_F_CHG_A, RK_STEP, "Carga máxima", "A", 0, TUNE_INV_MAX_BATT_A, 5, nullptr,
+      "Al cargar la batería" },
+    { TAB_BATT, INV_F_DIS_A, RK_STEP, "Descarga máxima", "A", 0, TUNE_INV_MAX_BATT_A, 5, nullptr,
+      "Lo que puede entregar la batería" },
+    { TAB_BATT, INV_F_SOC_SHUT, RK_STEP, "Apagado", "%", TUNE_INV_MIN_SOC, 100, 1, nullptr,
+      "Por debajo, deja de usar la batería" },
+    { TAB_BATT, INV_F_SOC_LOW, RK_STEP, "Batería baja", "%", TUNE_INV_MIN_SOC, 100, 1, nullptr,
+      "Nivel de aviso de batería baja" },
+    { TAB_BATT, INV_F_SOC_RESTART, RK_STEP, "Reinicio", "%", TUNE_INV_MIN_SOC, 100, 1, nullptr,
+      "Tras un apagado, vuelve a usarla aquí" },
+    { TAB_BATT, INV_F_GRID_CHARGE, RK_SWITCH, "Cargar desde la red", nullptr, 0, 1, 1, nullptr,
+      "En los tramos marcados del horario" },
+    { TAB_BATT, INV_F_GRID_A, RK_STEP, "Corriente desde la red", "A", 0, TUNE_INV_MAX_BATT_A, 5, nullptr,
+      "Al cargar la batería con la red" },
+    { TAB_BATT, INV_F_GRID_SOC, RK_STEP, "Cargar con la red bajo", "%", TUNE_INV_MIN_SOC, 100, 1, nullptr,
+      "Por debajo, empieza a cargar con la red" },
+};
+static const int ROW_N = (int)(sizeof(ROWS) / sizeof(ROWS[0]));
+
+static int get_val(const InvConfig& c, uint32_t f) {
+    switch (f) {
+        case INV_F_MODE:        return c.mode;
+        case INV_F_PATTERN:     return c.energy_pattern;
+        case INV_F_SOLAR_SELL:  return c.solar_sell;
+        case INV_F_SELL_W:      return c.max_sell_w;
+        case INV_F_CHG_A:       return c.max_charge_a;
+        case INV_F_DIS_A:       return c.max_discharge_a;
+        case INV_F_SOC_SHUT:    return c.soc_shutdown;
+        case INV_F_SOC_LOW:     return c.soc_low;
+        case INV_F_SOC_RESTART: return c.soc_restart;
+        case INV_F_GRID_CHARGE: return c.grid_charge;
+        case INV_F_GRID_A:      return c.grid_charge_a;
+        case INV_F_GRID_SOC:    return c.grid_charge_soc;
+        default:                return 0;
+    }
+}
+
+static void set_val(InvConfig& c, uint32_t f, int v) {
+    switch (f) {
+        case INV_F_MODE:        c.mode            = (uint8_t)v;  break;
+        case INV_F_PATTERN:     c.energy_pattern  = (uint8_t)v;  break;
+        case INV_F_SOLAR_SELL:  c.solar_sell      = v != 0;      break;
+        case INV_F_SELL_W:      c.max_sell_w      = (uint16_t)v; break;
+        case INV_F_CHG_A:       c.max_charge_a    = (uint16_t)v; break;
+        case INV_F_DIS_A:       c.max_discharge_a = (uint16_t)v; break;
+        case INV_F_SOC_SHUT:    c.soc_shutdown    = (uint8_t)v;  break;
+        case INV_F_SOC_LOW:     c.soc_low         = (uint8_t)v;  break;
+        case INV_F_SOC_RESTART: c.soc_restart     = (uint8_t)v;  break;
+        case INV_F_GRID_CHARGE: c.grid_charge     = v != 0;      break;
+        case INV_F_GRID_A:      c.grid_charge_a   = (uint16_t)v; break;
+        case INV_F_GRID_SOC:    c.grid_charge_soc = (uint8_t)v;  break;
+        default: break;
+    }
+}
+
+static const RowDef* row_of(uint32_t f) {
+    for (int i = 0; i < ROW_N; i++) if (ROWS[i].field == f) return &ROWS[i];
+    return nullptr;
+}
+
+// Línea `idx` (0..) de un texto separado por '\n'
+static void nth_line(const char* s, int idx, char* out, size_t n) {
+    out[0] = '\0';
+    if (!s) return;
+    for (int k = 0; k < idx && *s; k++) { s = strchr(s, '\n'); if (!s) return; s++; }
+    size_t i = 0;
+    while (s[i] && s[i] != '\n' && i + 1 < n) { out[i] = s[i]; i++; }
+    out[i] = '\0';
+}
+
+// Valor tal como se lee: «40 A», «Zero export to CT», «Sí»
+static void fmt_val(const RowDef& r, int v, char* out, size_t n) {
+    if (r.kind == RK_LIST)        nth_line(r.opts, v, out, n);
+    else if (r.kind == RK_SWITCH) snprintf(out, n, "%s", v ? "Sí" : "No");
+    else                          snprintf(out, n, "%d %s", v, r.unit);
+}
+
+// ── Estado ────────────────────────────────────────────────────────────────
+static lv_obj_t* s_tile     = nullptr;
+static lv_obj_t* s_tab[TAB_N] = {};
+static lv_obj_t* s_status   = nullptr;   // «Leído hace 2 min» en la barra superior
+static lv_obj_t* s_body     = nullptr;   // contenedor con desplazamiento vertical
+static lv_obj_t* s_empty    = nullptr;   // «Sin datos del inversor»
+static lv_obj_t* s_foot_lbl = nullptr;
+static lv_obj_t* s_btn_a    = nullptr;   // Descartar / Deshacer
+static lv_obj_t* s_btn_b    = nullptr;   // Revisar
+
+struct RowUi { lv_obj_t* box; lv_obj_t* lbl; lv_obj_t* hint; lv_obj_t* ctl; lv_obj_t* val; lv_obj_t* minus; lv_obj_t* plus; };
+static RowUi s_row[sizeof(ROWS) / sizeof(ROWS[0])] = {};
+
+static bool      s_active   = false;
+static bool      s_writable = false;
+static int       s_cur_tab  = TAB_MODE;
+static InvConfig s_base     = InvConfig();   // última lectura publicada (g_inv_cfg)
+static uint32_t  s_base_ms  = 0;
+static InvConfig s_draft    = InvConfig();   // valores editados (solo cuentan los campos de s_touched)
+static uint32_t  s_touched  = 0;
+static uint32_t  s_last_paint = 0;
+
+// Deshacer: los valores de antes de la última aplicación y los campos que tocó
+static bool      s_undo_ok     = false;
+static InvConfig s_undo_cfg    = InvConfig();
+static uint32_t  s_undo_fields = 0;
+
+// Capa de revisión / progreso / resultado
+enum OvState : uint8_t { OV_NONE, OV_REVIEW, OV_APPLYING, OV_RESULT };
+static lv_obj_t* s_ov       = nullptr;
+static lv_obj_t* s_ov_title = nullptr;
+static lv_obj_t* s_ov_warn  = nullptr;
+static lv_obj_t* s_ov_body  = nullptr;
+static lv_obj_t* s_ov_spin  = nullptr;
+static lv_obj_t* s_ov_btn[3] = {};
+static OvState   s_ov_state = OV_NONE;
+static bool      s_ov_is_undo = false;   // la revisión abierta es un «Deshacer»
+
+static bool      s_waiting   = false;    // escritura pedida, sin resultado aún
+static uint32_t  s_wait_seq  = 0;
+static uint32_t  s_wait_ms   = 0;
+static uint32_t  s_last_apply_ms = 0;
+static InvConfig s_sent_cfg  = InvConfig();
+static uint32_t  s_sent_fields = 0;
+static InvWriteResult s_result;
+
+// Lo que se aplicaría ahora: la lectura con los campos editados encima
+static InvConfig target_cfg() { return inv_config_merge(s_base, s_draft, s_touched); }
+static uint32_t  changes()    { return s_base.valid ? inv_config_diff(s_base, target_cfg()) & s_touched : 0; }
+
+static int count_bits(uint32_t v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
+
+// Motivo de una validación fallida, en una frase. `field` recibe la fila a señalar.
+static void check_text(const InvCfgCheck& k, char* out, size_t n, uint32_t* field) {
+    uint32_t f = inv_reg_field(k.reg);
+    switch (k.err) {
+        case INV_CFG_ERR_RANGE: {
+            const RowDef* r = row_of(f);
+            if (r && r->kind == RK_STEP) snprintf(out, n, "%s: entre %d y %d %s", r->label, r->min, r->max, r->unit);
+            else snprintf(out, n, "Valor fuera de rango (registro %u)", (unsigned)k.reg);
+            break;
+        }
+        case INV_CFG_ERR_SOC_ORDER:
+            snprintf(out, n, "Debe ser apagado < batería baja < reinicio"); f = INV_F_SOC_LOW; break;
+        case INV_CFG_ERR_GRID_A:
+            snprintf(out, n, "La corriente desde la red supera la carga máxima"); f = INV_F_GRID_A; break;
+        case INV_CFG_ERR_SLOT_SOC:
+            snprintf(out, n, "Un tramo del horario tiene su SOC por debajo del apagado"); f = INV_F_SOC_SHUT; break;
+        case INV_CFG_ERR_NOT_VALID:
+            snprintf(out, n, "Sin datos del inversor"); f = 0; break;
+        default:
+            snprintf(out, n, "El horario leído del inversor no es válido"); f = 0; break;
+    }
+    if (field) *field = f;
+}
+
+// ── Widgets auxiliares ────────────────────────────────────────────────────
+static lv_obj_t* mk_label(lv_obj_t* p, const lv_font_t* f, lv_color_t col, const char* txt = "") {
+    lv_obj_t* l = lv_label_create(p);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, col, 0);
+    lv_label_set_text(l, txt);
+    return l;
+}
+
+// El tema aclara en gris lo desactivado; aquí se marca con colores propios (en solo consulta, los valores
+// deben seguir leyéndose bien)
+static void no_grey(lv_obj_t* o) {
+    lv_obj_set_style_recolor_opa(o, LV_OPA_TRANSP, LV_STATE_DISABLED);
+    lv_obj_set_style_recolor_opa(o, LV_OPA_TRANSP, LV_PART_INDICATOR | LV_STATE_DISABLED);
+    lv_obj_set_style_recolor_opa(o, LV_OPA_TRANSP, LV_PART_KNOB | LV_STATE_DISABLED);
+}
+
+static lv_obj_t* mk_btn(lv_obj_t* p, int w, int h, const char* txt, lv_color_t bg) {
+    lv_obj_t* b = lv_button_create(p);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_bg_color(b, bg, 0);
+    lv_obj_set_style_bg_color(b, C_DISABLED, LV_STATE_DISABLED);
+    no_grey(b);
+    lv_obj_set_style_radius(b, SS(5), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_set_style_text_color(b, C_WHITE, 0);                      // el texto lo hereda del botón
+    lv_obj_set_style_text_color(b, lv_color_hex(0x5A6577), LV_STATE_DISABLED);
+    lv_obj_t* l = lv_label_create(b);
+    lv_obj_set_style_text_font(l, &FONT_NORMAL, 0);
+    lv_label_set_text(l, txt);
+    lv_obj_center(l);
+    return b;
+}
+
+static void btn_text(lv_obj_t* b, const char* txt) { lv_label_set_text(lv_obj_get_child(b, 0), txt); }
+
+static void show(lv_obj_t* o, bool v) {
+    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void enable(lv_obj_t* o, bool v) {
+    if (v) lv_obj_remove_state(o, LV_STATE_DISABLED); else lv_obj_add_state(o, LV_STATE_DISABLED);
+}
+
+static void paint();
+static void ov_review(bool undo);
+
+// ── Edición ───────────────────────────────────────────────────────────────
+static void edit(int i, int v) {
+    const RowDef& r = ROWS[i];
+    if (v < r.min) v = r.min;
+    if (v > r.max) v = r.max;
+    if (!(s_touched & r.field)) s_draft = inv_config_merge(s_draft, s_base, ~s_touched);   // parte de lo leído
+    set_val(s_draft, r.field, v);
+    if (v == get_val(s_base, r.field)) s_touched &= ~r.field; else s_touched |= r.field;
+    paint();
+}
+
+static int shown_val(int i) {
+    const uint32_t f = ROWS[i].field;
+    return get_val((s_touched & f) ? s_draft : s_base, f);
+}
+
+static void step_cb(lv_event_t* e) {
+    const int i   = (int)(intptr_t)lv_event_get_user_data(e);
+    const int dir = lv_event_get_target_obj(e) == s_row[i].plus ? 1 : -1;
+    const int cur = shown_val(i), st = ROWS[i].step;
+    // Con paso de 5 A o 100 W, un valor leído fuera de la rejilla (p. ej. 42 A) pasa al múltiplo siguiente
+    const int v = (cur % st) ? (dir > 0 ? (cur / st + 1) * st : (cur / st) * st) : cur + dir * st;
+    edit(i, v);
+}
+
+static void list_cb(lv_event_t* e) {
+    const int i = (int)(intptr_t)lv_event_get_user_data(e);
+    edit(i, (int)lv_dropdown_get_selected(lv_event_get_target_obj(e)));
+}
+
+static void switch_cb(lv_event_t* e) {
+    const int i = (int)(intptr_t)lv_event_get_user_data(e);
+    edit(i, lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED) ? 1 : 0);
+}
+
+// ── Construcción ──────────────────────────────────────────────────────────
+static void build_row(int i, int y) {
+    const RowDef& r = ROWS[i];
+    RowUi& u = s_row[i];
+    const int W = SCREEN_WIDTH - 2 * CT_PAD;
+
+    u.box = lv_obj_create(s_body);
+    lv_obj_remove_style_all(u.box);
+    lv_obj_set_pos(u.box, CT_PAD, y);
+    lv_obj_set_size(u.box, W, CT_ROW_H - SY(4));
+    lv_obj_set_style_bg_color(u.box, CT_ROW_BG, 0);
+    lv_obj_set_style_bg_opa(u.box, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(u.box, SS(6), 0);
+    lv_obj_set_style_border_color(u.box, C_ERR, 0);
+    lv_obj_remove_flag(u.box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(u.box, LV_OBJ_FLAG_CLICKABLE);
+
+    const int H = CT_ROW_H - SY(4);
+    u.lbl  = mk_label(u.box, &FONT_NORMAL, C_WHITE, r.label);
+    lv_obj_set_pos(u.lbl, SX(8), SY(4));
+    u.hint = mk_label(u.box, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_pos(u.hint, SX(8), SY(5) + FONT_NORMAL_SIZE);
+    lv_label_set_long_mode(u.hint, LV_LABEL_LONG_CLIP);
+
+    void* ud = (void*)(intptr_t)i;
+    int ctl_w = 0;
+    if (r.kind == RK_STEP) {
+        ctl_w = CT_BTN_W * 2 + CT_VAL_W;
+        const int x0 = W - SX(6) - ctl_w, by = (H - CT_BTN_H) / 2;
+        u.minus = mk_btn(u.box, CT_BTN_W, CT_BTN_H, LV_SYMBOL_MINUS, C_GBTN);
+        lv_obj_set_pos(u.minus, x0, by);
+        u.val = mk_label(u.box, &FONT_NORMAL, C_WHITE, "--");
+        lv_obj_set_width(u.val, CT_VAL_W);
+        lv_obj_set_style_text_align(u.val, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(u.val, x0 + CT_BTN_W, (H - FONT_NORMAL_SIZE) / 2 - SY(1));
+        u.plus = mk_btn(u.box, CT_BTN_W, CT_BTN_H, LV_SYMBOL_PLUS, C_GBTN);
+        lv_obj_set_pos(u.plus, x0 + CT_BTN_W + CT_VAL_W, by);
+        for (lv_obj_t* b : { u.minus, u.plus }) {
+            lv_obj_add_event_cb(b, step_cb, LV_EVENT_SHORT_CLICKED, ud);
+            lv_obj_add_event_cb(b, step_cb, LV_EVENT_LONG_PRESSED_REPEAT, ud);
+        }
+        u.ctl = u.plus;
+    } else if (r.kind == RK_LIST) {
+        ctl_w = CT_DD_W;
+        u.ctl = lv_dropdown_create(u.box);
+        lv_dropdown_set_options(u.ctl, r.opts);
+        lv_obj_set_size(u.ctl, CT_DD_W, CT_BTN_H);
+        lv_obj_set_pos(u.ctl, W - SX(6) - CT_DD_W, (H - CT_BTN_H) / 2);
+        lv_obj_set_style_text_font(u.ctl, &FONT_SMALL, 0);
+        lv_obj_set_style_pad_ver(u.ctl, (CT_BTN_H - FONT_SMALL_SIZE) / 2 - 1, 0);
+        lv_obj_set_style_bg_color(u.ctl, C_GBTN, 0);
+        lv_obj_set_style_text_color(u.ctl, C_WHITE, 0);
+        lv_obj_set_style_border_color(u.ctl, C_BORDER, 0);
+        lv_obj_t* list = lv_dropdown_get_list(u.ctl);
+        lv_obj_set_style_text_font(list, &FONT_SMALL, 0);
+        lv_obj_set_style_bg_color(list, C_LIST, 0);
+        lv_obj_set_style_text_color(list, C_WHITE, 0);
+        lv_obj_add_event_cb(u.ctl, list_cb, LV_EVENT_VALUE_CHANGED, ud);
+        no_grey(u.ctl);
+    } else {
+        const int sw_w = SX(52), sw_h = SY(26);
+        ctl_w = sw_w;
+        u.ctl = lv_switch_create(u.box);
+        lv_obj_set_size(u.ctl, sw_w, sw_h);
+        lv_obj_set_pos(u.ctl, W - SX(10) - sw_w, (H - sw_h) / 2);
+        lv_obj_set_style_bg_color(u.ctl, C_GBTN, 0);
+        lv_obj_set_style_bg_color(u.ctl, C_ACCENT, LV_PART_INDICATOR | LV_STATE_CHECKED);
+        lv_obj_add_event_cb(u.ctl, switch_cb, LV_EVENT_VALUE_CHANGED, ud);
+        no_grey(u.ctl);
+    }
+    lv_obj_set_width(u.hint, W - SX(20) - ctl_w);
+}
+
+static void select_tab(int t) {
+    s_cur_tab = t;
+    for (int k = 0; k < TAB_N; k++) {
+        lv_obj_set_style_bg_color(s_tab[k], k == t ? C_ACCENT : C_GBTN, 0);
+    }
+    int y = SY(4);
+    for (int i = 0; i < ROW_N; i++) {
+        const bool on = ROWS[i].tab == t;
+        show(s_row[i].box, on);
+        if (on) { lv_obj_set_y(s_row[i].box, y); y += CT_ROW_H; }
+    }
+    lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
+    paint();
+}
+
+static void build_overlay();
+
+static void foot_a_cb(lv_event_t*) {
+    if (s_ov_state != OV_NONE) return;
+    if (changes()) { s_touched = 0; paint(); }            // Descartar
+    else if (s_undo_ok) ov_review(true);                   // Deshacer
+}
+
+static void foot_b_cb(lv_event_t*) {
+    if (s_ov_state == OV_NONE && changes()) ov_review(false);
+}
+
+void control_screen_init(lv_obj_t* tile) {
+    s_tile = tile;
+    s_writable = Storage.loadInvWritable();
+    lv_obj_set_style_bg_color(tile, C_BG, 0);
+    lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+
+    // ── Barra superior: [casa] [Modo][Batería]  ...  leído hace N min ──────
+    static const char* const TAB_TXT[TAB_N] = { "Modo", "Batería" };
+    for (int k = 0; k < TAB_N; k++) {
+        s_tab[k] = mk_btn(tile, CT_TAB_W, NAV_BTN_H, TAB_TXT[k], C_GBTN);
+        lv_obj_set_pos(s_tab[k], NAV_PREV_X + k * (CT_TAB_W + SX(4)), (NAV_H - NAV_BTN_H) / 2);
+        lv_obj_add_event_cb(s_tab[k], [](lv_event_t* e) {
+            select_tab((int)(intptr_t)lv_event_get_user_data(e));
+        }, LV_EVENT_CLICKED, (void*)(intptr_t)k);
+    }
+    s_status = mk_label(tile, &FONT_SMALL, C_MUTED, "");
+    lv_obj_align(s_status, LV_ALIGN_TOP_RIGHT, -SX(8), (NAV_H - FONT_SMALL_SIZE) / 2);
+
+    // ── Filas ──────────────────────────────────────────────────────────────
+    s_body = lv_obj_create(tile);
+    lv_obj_remove_style_all(s_body);
+    lv_obj_set_pos(s_body, 0, CT_BODY_Y);
+    lv_obj_set_size(s_body, SCREEN_WIDTH, CT_BODY_H);
+    lv_obj_set_scroll_dir(s_body, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_body, LV_SCROLLBAR_MODE_AUTO);
+    for (int i = 0; i < ROW_N; i++) build_row(i, 0);
+    s_empty = mk_label(s_body, &FONT_NORMAL, C_MUTED, "Sin datos del inversor todavía.\nSe leen al conectar con el datalogger.");
+    lv_obj_set_style_text_align(s_empty, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_empty, LV_ALIGN_CENTER, 0, 0);
+
+    // ── Pie: estado del borrador y botones ─────────────────────────────────
+    lv_obj_t* foot = lv_obj_create(tile);
+    lv_obj_remove_style_all(foot);
+    lv_obj_set_pos(foot, 0, CT_FOOT_Y);
+    lv_obj_set_size(foot, SCREEN_WIDTH, CT_FOOT_H);
+    lv_obj_set_style_border_side(foot, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_color(foot, C_BORDER, 0);
+    lv_obj_set_style_border_width(foot, 1, 0);
+    lv_obj_remove_flag(foot, LV_OBJ_FLAG_SCROLLABLE);
+    const int bw = SX(100), bh = CT_FOOT_H - SY(8);
+    s_btn_b = mk_btn(foot, bw, bh, "Revisar", C_BTN);
+    lv_obj_set_pos(s_btn_b, SCREEN_WIDTH - CT_PAD - bw, SY(5));
+    lv_obj_add_event_cb(s_btn_b, foot_b_cb, LV_EVENT_CLICKED, nullptr);
+    s_btn_a = mk_btn(foot, bw, bh, "Descartar", C_GBTN);
+    lv_obj_set_pos(s_btn_a, SCREEN_WIDTH - CT_PAD - 2 * bw - SX(8), SY(5));
+    lv_obj_add_event_cb(s_btn_a, foot_a_cb, LV_EVENT_CLICKED, nullptr);
+    s_foot_lbl = mk_label(foot, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_pos(s_foot_lbl, CT_PAD, SY(5) + (bh - FONT_SMALL_SIZE) / 2);
+    lv_obj_set_width(s_foot_lbl, SCREEN_WIDTH - 2 * CT_PAD - 2 * bw - SX(16));
+    lv_label_set_long_mode(s_foot_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(s_foot_lbl, FONT_SMALL_SIZE + SY(4));
+
+    build_overlay();
+    select_tab(TAB_MODE);
+}
+
+// ── Pintado ───────────────────────────────────────────────────────────────
+static void paint() {
+    if (!s_tile) return;
+    const bool have = s_base.valid;
+    show(s_empty, !have);
+    for (int i = 0; i < ROW_N; i++) if (ROWS[i].tab == s_cur_tab) show(s_row[i].box, have);
+
+    // Validación del borrador: la fila con el problema, en rojo y con el motivo
+    const uint32_t ch = changes();
+    InvCfgCheck chk = { INV_CFG_OK, 0 };
+    char why[80] = "";
+    uint32_t bad = 0;
+    if (have && ch) {
+        chk = inv_config_validate(target_cfg());
+        if (chk.err != INV_CFG_OK) check_text(chk, why, sizeof(why), &bad);
+    }
+
+    char b[96];
+    for (int i = 0; i < ROW_N; i++) {
+        const RowDef& r = ROWS[i];
+        const RowUi& u = s_row[i];
+        const int v = shown_val(i);
+        const bool changed = (ch & r.field) != 0;
+        const bool is_bad  = (bad & r.field) != 0;
+        lv_obj_set_style_text_color(u.lbl, is_bad ? C_ERR : changed ? C_ACCENT2 : C_WHITE, 0);
+        lv_obj_set_style_border_width(u.box, is_bad ? 1 : 0, 0);
+        if (is_bad) {
+            lv_label_set_text(u.hint, why);
+            lv_obj_set_style_text_color(u.hint, C_ERR, 0);
+        } else {
+            if (changed) {   // de dónde se parte, en vez de la explicación
+                char was[40]; fmt_val(r, get_val(s_base, r.field), was, sizeof(was));
+                snprintf(b, sizeof(b), "Ahora en el inversor: %s", was);
+            } else if (r.kind == RK_LIST) {
+                nth_line(r.hint, v, b, sizeof(b));
+            } else {
+                snprintf(b, sizeof(b), "%s", r.hint);
+            }
+            lv_label_set_text(u.hint, b);
+            lv_obj_set_style_text_color(u.hint, changed ? C_ACCENT2 : C_MUTED, 0);
+        }
+
+        if (r.kind == RK_STEP) {
+            fmt_val(r, v, b, sizeof(b));
+            lv_label_set_text(u.val, b);
+            lv_obj_set_style_text_color(u.val, changed ? C_ACCENT2 : C_WHITE, 0);
+            enable(u.minus, s_writable && v > r.min);
+            enable(u.plus,  s_writable && v < r.max);
+        } else if (r.kind == RK_LIST) {
+            if ((int)lv_dropdown_get_selected(u.ctl) != v) lv_dropdown_set_selected(u.ctl, (uint32_t)v);
+            enable(u.ctl, s_writable);
+        } else {
+            if (lv_obj_has_state(u.ctl, LV_STATE_CHECKED) != (v != 0)) {
+                if (v) lv_obj_add_state(u.ctl, LV_STATE_CHECKED); else lv_obj_remove_state(u.ctl, LV_STATE_CHECKED);
+            }
+            enable(u.ctl, s_writable);
+        }
+    }
+
+    // Pie
+    const int n = count_bits(ch);
+    if (!s_writable) {
+        lv_label_set_text(s_foot_lbl, "Solo consulta. Permite los cambios en Configuración > Inversor.");
+        lv_obj_set_style_text_color(s_foot_lbl, C_MUTED, 0);
+    } else if (s_waiting && s_ov_state == OV_NONE) {
+        lv_label_set_text(s_foot_lbl, "Esperando al inversor...");
+        lv_obj_set_style_text_color(s_foot_lbl, C_WARN, 0);
+    } else if (n && chk.err != INV_CFG_OK) {
+        lv_label_set_text(s_foot_lbl, bad ? "Corrige el valor en rojo" : why);
+        lv_obj_set_style_text_color(s_foot_lbl, C_ERR, 0);
+    } else if (n) {
+        snprintf(b, sizeof(b), n == 1 ? "1 cambio sin aplicar" : "%d cambios sin aplicar", n);
+        lv_label_set_text(s_foot_lbl, b);
+        lv_obj_set_style_text_color(s_foot_lbl, C_ACCENT2, 0);
+    } else {
+        lv_label_set_text(s_foot_lbl, s_undo_ok ? "Último cambio aplicado." : "Sin cambios.");
+        lv_obj_set_style_text_color(s_foot_lbl, C_MUTED, 0);
+    }
+    lv_obj_set_width(s_foot_lbl, SCREEN_WIDTH - 2 * CT_PAD - (s_writable ? 2 * SX(100) + SX(16) : 0));
+    show(s_btn_b, s_writable && n);
+    enable(s_btn_b, chk.err == INV_CFG_OK && !s_waiting);
+    show(s_btn_a, s_writable && (n || s_undo_ok));
+    btn_text(s_btn_a, n ? "Descartar" : LV_SYMBOL_REFRESH " Deshacer");
+    enable(s_btn_a, n || !s_waiting);
+}
+
+static void paint_status() {
+    char b[48];
+    if (!s_base_ms) {
+        snprintf(b, sizeof(b), "Leyendo...");
+    } else {
+        const int32_t  age = (int32_t)(millis() - s_base_ms);
+        const uint32_t m   = age > 0 ? (uint32_t)age / 60000UL : 0;
+        if (m == 0)       snprintf(b, sizeof(b), "Leído ahora");
+        else if (m < 120) snprintf(b, sizeof(b), "Leído hace %u min", (unsigned)m);
+        else              snprintf(b, sizeof(b), "Leído hace %u h", (unsigned)(m / 60));
+    }
+    lv_label_set_text(s_status, b);
+    lv_obj_align(s_status, LV_ALIGN_TOP_RIGHT, -SX(8), (NAV_H - FONT_SMALL_SIZE) / 2);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Capa: revisión → aplicando → resultado
+// ═════════════════════════════════════════════════════════════════════════
+static void ov_close() {
+    s_ov_state = OV_NONE;
+    show(s_ov, false);
+    paint();
+}
+
+static void ov_buttons(const char* a, const char* b, const char* c) {
+    const char* t[3] = { a, b, c };
+    for (int k = 0; k < 3; k++) {
+        show(s_ov_btn[k], t[k] != nullptr);
+        if (t[k]) btn_text(s_ov_btn[k], t[k]);
+    }
+}
+
+// Lista «ajuste: actual > nuevo» y avisos de lo que se va a escribir (vs. la última lectura)
+static void ov_fill_review() {
+    const InvConfig t = target_cfg();
+    const uint32_t ch = changes();
+    char body[512] = "", warn[256] = "";
+    size_t bl = 0, wl = 0;
+    for (int i = 0; i < ROW_N; i++) {
+        const RowDef& r = ROWS[i];
+        if (!(ch & r.field)) continue;
+        char a[32], z[32];
+        fmt_val(r, get_val(s_base, r.field), a, sizeof(a));
+        fmt_val(r, get_val(t, r.field), z, sizeof(z));
+        bl += snprintf(body + bl, bl < sizeof(body) ? sizeof(body) - bl : 0, "%s%s: %s " LV_SYMBOL_RIGHT " %s",
+                       bl ? "\n" : "", r.label, a, z);
+    }
+    auto add_warn = [&](const char* w) {
+        wl += snprintf(warn + wl, wl < sizeof(warn) ? sizeof(warn) - wl : 0, "%s" LV_SYMBOL_WARNING " %s", wl ? "\n" : "", w);
+    };
+    if ((ch & INV_F_GRID_CHARGE) && t.grid_charge)
+        add_warn("La batería podrá cargarse desde la red en los tramos marcados.");
+    if ((ch & (INV_F_SELL_W | INV_F_SOLAR_SELL)) && t.solar_sell && t.max_sell_w == 0)
+        add_warn("Venta máxima 0 W con venta de excedente: no se venderá nada.");
+    if ((ch & INV_F_DIS_A) && t.max_discharge_a == 0)
+        add_warn("Con descarga 0 A la batería no alimentará la casa.");
+    if ((ch & INV_F_MODE) && t.mode == 0)
+        add_warn("Selling first vierte a la red: comprueba que tu contrato lo permite.");
+
+    lv_label_set_text(s_ov_body, body);
+    lv_label_set_text(s_ov_warn, warn);
+    show(s_ov_warn, wl > 0);
+}
+
+static void ov_review(bool undo) {
+    if (!s_writable || !s_base.valid) return;
+    s_ov_is_undo = undo;
+    if (undo) {   // Deshacer = un borrador con los valores de antes, revisado como cualquier otro
+        s_draft = inv_config_merge(s_base, s_undo_cfg, s_undo_fields);
+        s_touched = s_undo_fields;
+    }
+    if (!changes()) {
+        if (undo) { s_undo_ok = false; s_touched = 0; }   // ya está como antes
+        paint();
+        return;
+    }
+    g_inv_cfg_req = true;   // la lista se rehace si llega una lectura más reciente
+    s_ov_state = OV_REVIEW;
+    lv_label_set_text(s_ov_title, undo ? "Deshacer el último cambio" : "Revisar los cambios");
+    lv_obj_set_style_text_color(s_ov_title, C_WHITE, 0);
+    show(s_ov_spin, false);
+    ov_fill_review();
+    ov_buttons("Cancelar", "Aplicar", nullptr);
+    show(s_ov, true);
+    lv_obj_move_foreground(s_ov);
+}
+
+static void ov_apply() {
+    if (millis() - s_last_apply_ms < TUNE_INV_WRITE_MIN_GAP_MS && s_last_apply_ms) {
+        lv_label_set_text(s_ov_warn, LV_SYMBOL_WARNING " Espera unos segundos entre dos cambios.");
+        show(s_ov_warn, true);
+        return;
+    }
+    if (g_ota_active || !g_mutex || xSemaphoreTake(g_mutex, pdMS_TO_TICKS(50)) != pdTRUE) {
+        lv_label_set_text(s_ov_warn, LV_SYMBOL_WARNING " Ahora no se puede: inténtalo de nuevo.");
+        show(s_ov_warn, true);
+        return;
+    }
+    s_sent_cfg    = target_cfg();
+    s_sent_fields = changes();
+    g_inv_write_target = s_sent_cfg;
+    g_inv_write_fields = s_sent_fields;
+    s_wait_seq = g_inv_write_seq;
+    g_inv_write_req = true;
+    xSemaphoreGive(g_mutex);
+
+    s_waiting = true;
+    s_wait_ms = s_last_apply_ms = millis() | 1;
+    s_ov_state = OV_APPLYING;
+    lv_label_set_text(s_ov_title, "Aplicando...");
+    lv_obj_set_style_text_color(s_ov_title, C_WHITE, 0);
+    lv_label_set_text(s_ov_warn, "");
+    show(s_ov_warn, false);
+    lv_label_set_text(s_ov_body, "Leyendo el inversor, escribiendo los cambios y comprobándolos. Tarda unos segundos.");
+    show(s_ov_spin, true);
+    ov_buttons(nullptr, nullptr, nullptr);
+}
+
+static void ov_result() {
+    const InvWriteResult& r = s_result;
+    char b[200];
+    const char* title = "";
+    lv_color_t col = C_ERR;
+    const int n = count_bits(s_sent_fields);
+    const bool wrote = r.status == INV_WR_OK || r.status == INV_WR_PARTIAL;
+    if (wrote && r.before_ok) {   // valores de antes, para «Deshacer»
+        InvConfig before;
+        if (inv_config_parse(r.before, before)) {
+            s_undo_cfg = before; s_undo_fields = s_sent_fields; s_undo_ok = true;
+        }
+    }
+    switch (r.status) {
+        case INV_WR_OK:
+            title = LV_SYMBOL_OK " Aplicado y verificado"; col = C_OK;
+            snprintf(b, sizeof(b), n == 1 ? "El inversor ha guardado el cambio: releído y comprobado."
+                                          : "El inversor ha guardado los %d cambios: releídos y comprobados.", n);
+            s_touched = 0;
+            break;
+        case INV_WR_NOCHANGE:
+            title = LV_SYMBOL_OK " Sin cambios"; col = C_OK;
+            snprintf(b, sizeof(b), "El inversor ya tenía estos ajustes. No se ha escrito nada.");
+            s_touched = 0;
+            break;
+        case INV_WR_PARTIAL:
+            title = LV_SYMBOL_WARNING " Aplicado en parte"; col = C_WARN;
+            snprintf(b, sizeof(b), "Al releer, %u registro%s no coincide%s (el primero, el %u). Reintenta o deshaz el cambio.",
+                     (unsigned)r.bad, r.bad == 1 ? "" : "s", r.bad == 1 ? "" : "n", (unsigned)r.first_bad);
+            break;
+        case INV_WR_REJECTED: {
+            title = LV_SYMBOL_CLOSE " No aplicado";
+            char why[80]; check_text(r.check, why, sizeof(why), nullptr);
+            snprintf(b, sizeof(b), "%s. No se ha escrito nada.", r.check.err != INV_CFG_OK ? why : "Cambio no permitido");
+            break;
+        }
+        default:
+            title = LV_SYMBOL_CLOSE " No aplicado";
+            snprintf(b, sizeof(b), r.blocks ? "Se envió, pero no se pudo comprobar al releer. Revisa los valores en unos minutos."
+                                            : "El datalogger no respondió. No se ha cambiado nada.");
+            break;
+    }
+    s_ov_state = OV_RESULT;
+    lv_label_set_text(s_ov_title, title);
+    lv_obj_set_style_text_color(s_ov_title, col, 0);
+    lv_label_set_text(s_ov_body, b);
+    lv_label_set_text(s_ov_warn, "");
+    show(s_ov_warn, false);
+    show(s_ov_spin, false);
+    if (r.status == INV_WR_PARTIAL)      ov_buttons("Cerrar", "Reintentar", LV_SYMBOL_REFRESH " Deshacer");
+    else if (r.status == INV_WR_FAILED)  ov_buttons("Cerrar", "Reintentar", nullptr);
+    else                                 ov_buttons("Cerrar", nullptr, nullptr);
+    show(s_ov, true);
+    lv_obj_move_foreground(s_ov);
+}
+
+static void ov_btn_cb(lv_event_t* e) {
+    const int k = (int)(intptr_t)lv_event_get_user_data(e);
+    switch (s_ov_state) {
+        case OV_REVIEW:
+            if (k == 0) { if (s_ov_is_undo) s_touched = 0; ov_close(); }
+            else        ov_apply();
+            break;
+        case OV_APPLYING:   // solo aparece «Cerrar» si el logger tarda: se sigue esperando por detrás
+            ov_close();
+            break;
+        case OV_RESULT:
+            if (k == 0)      ov_close();
+            else if (k == 1) { s_draft = inv_config_merge(s_base, s_sent_cfg, s_sent_fields); s_touched = s_sent_fields; ov_review(false); }
+            else             { s_touched = 0; ov_review(true); }
+            break;
+        default: break;
+    }
+}
+
+static void build_overlay() {
+    s_ov = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_ov);
+    lv_obj_set_size(s_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
+    lv_obj_set_style_bg_color(s_ov, C_OVERLAY, 0);
+    lv_obj_set_style_bg_opa(s_ov, LV_OPA_60, 0);
+    lv_obj_add_flag(s_ov, LV_OBJ_FLAG_CLICKABLE);   // tapa la pantalla de detrás
+    lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_SCROLLABLE);
+
+    const int PW = SX(420), PAD = SX(12);
+    lv_obj_t* p = lv_obj_create(s_ov);
+    lv_obj_set_width(p, PW);
+    lv_obj_set_height(p, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_height(p, SCREEN_HEIGHT - SY(16), 0);
+    lv_obj_center(p);
+    lv_obj_set_style_bg_color(p, C_CARD, 0);
+    lv_obj_set_style_border_color(p, C_BORDER, 0);
+    lv_obj_set_style_border_width(p, 1, 0);
+    lv_obj_set_style_radius(p, UI_RADIUS, 0);
+    lv_obj_set_style_pad_all(p, PAD, 0);
+    lv_obj_set_style_pad_row(p, SY(8), 0);
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(p, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    s_ov_title = mk_label(p, &FONT_NORMAL, C_WHITE, "");
+    lv_obj_set_width(s_ov_title, LV_PCT(100));
+    s_ov_warn = mk_label(p, &FONT_SMALL, C_WARN, "");
+    lv_obj_set_width(s_ov_warn, LV_PCT(100));
+    lv_label_set_long_mode(s_ov_warn, LV_LABEL_LONG_WRAP);
+    s_ov_body = mk_label(p, &FONT_SMALL, C_WHITE, "");
+    lv_obj_set_width(s_ov_body, LV_PCT(100));
+    lv_label_set_long_mode(s_ov_body, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(s_ov_body, SY(4), 0);
+    s_ov_spin = lv_spinner_create(p);
+    lv_obj_set_size(s_ov_spin, SS(36), SS(36));
+    lv_obj_set_style_arc_width(s_ov_spin, SS(4), 0);
+    lv_obj_set_style_arc_width(s_ov_spin, SS(4), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_ov_spin, C_RUN, LV_PART_INDICATOR);
+
+    lv_obj_t* row = lv_obj_create(p);
+    lv_obj_remove_style_all(row);
+    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, SX(8), 0);
+    lv_obj_set_style_pad_top(row, SY(4), 0);
+    static const lv_color_t BG[3] = { C_GBTN, C_BTN, C_GBTN };
+    for (int k = 0; k < 3; k++) {
+        s_ov_btn[k] = mk_btn(row, SX(118), FONT_NORMAL_SIZE + SY(14), "", BG[k]);
+        lv_obj_add_event_cb(s_ov_btn[k], ov_btn_cb, LV_EVENT_CLICKED, (void*)(intptr_t)k);
+    }
+    show(s_ov, false);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+void control_screen_set_active(bool active) {
+    if (active && !s_active) g_inv_cfg_req = true;   // datos recientes al entrar
+    s_active = active;
+}
+
+void control_screen_set_writable(bool on) {
+    if (on == s_writable) return;
+    s_writable = on;
+    Storage.saveInvWritable(on);
+    if (!on) s_touched = 0;
+    paint();
+}
+
+bool control_screen_writable() { return s_writable; }
+
+void control_screen_tick() {
+    if (!s_tile) return;
+    bool new_cfg = false, got_result = false;
+    if (g_mutex && xSemaphoreTake(g_mutex, 0) == pdTRUE) {
+        if (g_inv_cfg_ms != s_base_ms) { s_base = g_inv_cfg; s_base_ms = g_inv_cfg_ms; new_cfg = true; }
+        if (s_waiting && g_inv_write_seq != s_wait_seq) {
+            s_wait_seq = g_inv_write_seq;
+            if (g_inv_write_result.status != INV_WR_PENDING && g_inv_write_result.status != INV_WR_IDLE) {
+                s_result = g_inv_write_result;
+                got_result = true;
+            }
+        }
+        xSemaphoreGive(g_mutex);
+    }
+
+    if (got_result) {
+        s_waiting = false;
+        ov_result();   // también si se cerró el aviso mientras se esperaba: el resultado se enseña siempre
+        paint();
+    } else if (s_waiting && s_ov_state == OV_APPLYING && millis() - s_wait_ms > TUNE_INV_WRITE_WAIT_MS &&
+               lv_obj_has_flag(s_ov_btn[0], LV_OBJ_FLAG_HIDDEN)) {
+        lv_label_set_text(s_ov_body, "El datalogger aún no ha contestado. Se aplicará en cuanto conteste y "
+                                     "verás aquí el resultado.");
+        ov_buttons("Cerrar", nullptr, nullptr);
+    }
+
+    if (new_cfg) {
+        paint();
+        paint_status();
+        if (s_ov_state == OV_REVIEW) {   // lectura más reciente: rehacer la lista (o cerrarla si ya no hay nada)
+            if (changes()) ov_fill_review(); else ov_close();
+        }
+    }
+    if (millis() - s_last_paint >= 1000) { s_last_paint = millis(); paint_status(); }
+}

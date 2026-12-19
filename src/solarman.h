@@ -60,10 +60,11 @@ public:
     void requestConfig() { _cfg_req = true; }
 
     // Escritura de la configuración (inv_config.h). La ejecuta fetchAll() en su conexión, tras los datos
-    // instantáneos: lee el bloque 204..279, valida, codifica sobre lo leído, escribe con FC 16 solo los
-    // registros que cambian (contenido antes que interruptores), relee y reintenta una vez si no coincide.
+    // instantáneos: lee el bloque 204..279, toma de `target` solo los campos `fields` (INV_F_*) y del
+    // resto lo recién leído, valida, codifica sobre lo leído, escribe con FC 16 solo los registros que
+    // cambian (contenido antes que interruptores), relee y reintenta una vez si no coincide.
     // El resultado queda en writeResult(); writeResult().status == INV_WR_PENDING mientras espera.
-    void requestWrite(const InvConfig& target);
+    void requestWrite(const InvConfig& target, uint32_t fields);
     const InvWriteResult& writeResult() const { return _wr; }
 
 private:
@@ -78,6 +79,7 @@ private:
     void        storeConfig(const uint16_t* regs, const InvConfig& c);
 
     InvConfig      _wr_target = InvConfig();
+    uint32_t       _wr_fields = 0;
     bool           _wr_pending = false;
     InvWriteResult _wr = InvWriteResult();
     void        runWrite(WiFiClient& client);

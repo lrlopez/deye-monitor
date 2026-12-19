@@ -4,7 +4,7 @@
 #include "tuning.h"
 #include "bat_capacity.h"
 
-// Configuración del inversor (SOLO LECTURA): batería, modo de trabajo y programación horaria («time of
+// Configuración del inversor (lectura y, con lista blanca, escritura): batería, modo de trabajo y programación horaria («time of
 // use»). Lógica pura, sin dependencias de Arduino; probada en `pio test -e native`.
 //
 // Registros verificados el 2026-12-19 en un SUN-6K-SG05 real contra los ajustes que muestra el inversor
@@ -334,6 +334,87 @@ inline int inv_config_mismatch(const uint16_t* target, const uint16_t* read, uin
         bad++;
     }
     return bad;
+}
+
+// Campos editables, por grupos de la interfaz. Una escritura lleva solo los que la persona cambió y se
+// fusiona con una lectura recién hecha (inv_config_merge): así no se deshace lo que alguien haya cambiado en
+// el panel del inversor mientras tanto.
+enum : uint32_t {
+    INV_F_MODE        = 1u << 0,    // 244
+    INV_F_PATTERN     = 1u << 1,    // 243
+    INV_F_SELL_W      = 1u << 2,    // 245
+    INV_F_SOLAR_SELL  = 1u << 3,    // 247
+    INV_F_CHG_A       = 1u << 4,    // 210
+    INV_F_DIS_A       = 1u << 5,    // 211
+    INV_F_SOC_SHUT    = 1u << 6,    // 217
+    INV_F_SOC_LOW     = 1u << 7,    // 219
+    INV_F_SOC_RESTART = 1u << 8,    // 218
+    INV_F_GRID_CHARGE = 1u << 9,    // 232
+    INV_F_GRID_A      = 1u << 10,   // 230
+    INV_F_GRID_SOC    = 1u << 11,   // 229
+    INV_F_TOU         = 1u << 12,   // 248 y 250-279: interruptor, días y los seis tramos
+    INV_F_ALL         = (1u << 13) - 1,
+};
+
+// `cur` con los campos `f` tomados de `edit`. El resultado conserva valid y lo no editable (capacidad) de `cur`.
+inline InvConfig inv_config_merge(const InvConfig& cur, const InvConfig& edit, uint32_t f) {
+    InvConfig o = cur;
+    if (f & INV_F_MODE)        o.mode            = edit.mode;
+    if (f & INV_F_PATTERN)     o.energy_pattern  = edit.energy_pattern;
+    if (f & INV_F_SELL_W)      o.max_sell_w      = edit.max_sell_w;
+    if (f & INV_F_SOLAR_SELL)  o.solar_sell      = edit.solar_sell;
+    if (f & INV_F_CHG_A)       o.max_charge_a    = edit.max_charge_a;
+    if (f & INV_F_DIS_A)       o.max_discharge_a = edit.max_discharge_a;
+    if (f & INV_F_SOC_SHUT)    o.soc_shutdown    = edit.soc_shutdown;
+    if (f & INV_F_SOC_LOW)     o.soc_low         = edit.soc_low;
+    if (f & INV_F_SOC_RESTART) o.soc_restart     = edit.soc_restart;
+    if (f & INV_F_GRID_CHARGE) o.grid_charge     = edit.grid_charge;
+    if (f & INV_F_GRID_A)      o.grid_charge_a   = edit.grid_charge_a;
+    if (f & INV_F_GRID_SOC)    o.grid_charge_soc = edit.grid_charge_soc;
+    if (f & INV_F_TOU) {
+        o.tou_enabled = edit.tou_enabled;
+        o.days        = edit.days;
+        for (int i = 0; i < INV_TOU_SLOTS; i++) o.slot[i] = edit.slot[i];
+    }
+    return o;
+}
+
+// Campos editables en los que difieren `a` y `b`
+inline uint32_t inv_config_diff(const InvConfig& a, const InvConfig& b) {
+    uint32_t f = 0;
+    if (a.mode            != b.mode)            f |= INV_F_MODE;
+    if (a.energy_pattern  != b.energy_pattern)  f |= INV_F_PATTERN;
+    if (a.max_sell_w      != b.max_sell_w)      f |= INV_F_SELL_W;
+    if (a.solar_sell      != b.solar_sell)      f |= INV_F_SOLAR_SELL;
+    if (a.max_charge_a    != b.max_charge_a)    f |= INV_F_CHG_A;
+    if (a.max_discharge_a != b.max_discharge_a) f |= INV_F_DIS_A;
+    if (a.soc_shutdown    != b.soc_shutdown)    f |= INV_F_SOC_SHUT;
+    if (a.soc_low         != b.soc_low)         f |= INV_F_SOC_LOW;
+    if (a.soc_restart     != b.soc_restart)     f |= INV_F_SOC_RESTART;
+    if (a.grid_charge     != b.grid_charge)     f |= INV_F_GRID_CHARGE;
+    if (a.grid_charge_a   != b.grid_charge_a)   f |= INV_F_GRID_A;
+    if (a.grid_charge_soc != b.grid_charge_soc) f |= INV_F_GRID_SOC;
+    bool tou = a.tou_enabled != b.tou_enabled || a.days != b.days;
+    for (int i = 0; i < INV_TOU_SLOTS && !tou; i++) {
+        const InvTouSlot &x = a.slot[i], &y = b.slot[i];
+        tou = x.start_min != y.start_min || x.power_w != y.power_w || x.soc != y.soc ||
+              x.grid_charge != y.grid_charge;
+    }
+    if (tou) f |= INV_F_TOU;
+    return f;
+}
+
+// Campo de la interfaz al que corresponde un registro (para señalar el que falla); 0 si ninguno
+inline uint32_t inv_reg_field(uint16_t reg) {
+    switch (reg) {
+        case 244: return INV_F_MODE;        case 243: return INV_F_PATTERN;
+        case 245: return INV_F_SELL_W;      case 247: return INV_F_SOLAR_SELL;
+        case 210: return INV_F_CHG_A;       case 211: return INV_F_DIS_A;
+        case 217: return INV_F_SOC_SHUT;    case 219: return INV_F_SOC_LOW;
+        case 218: return INV_F_SOC_RESTART; case 232: return INV_F_GRID_CHARGE;
+        case 230: return INV_F_GRID_A;      case 229: return INV_F_GRID_SOC;
+        default:  return (reg >= 248 && reg <= 279) ? INV_F_TOU : 0;
+    }
 }
 
 // Resultado de una escritura completa (lectura, escritura FC 16 y relectura) en SolarmanClient

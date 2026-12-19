@@ -26,7 +26,7 @@ está configurada), lo marca con un aviso pero el equipo sigue arrancando.
 Si el equipo **no tiene ninguna WiFi guardada**, tras la pantalla de arranque aparece un asistente
 a pantalla completa que te guía en cuatro pasos. Puedes salir en cualquier momento con **Omitir**
 (arriba a la derecha): te pedirá confirmación y, si lo omites, no volverá a aparecer; todo lo que
-hace el asistente se puede hacer más tarde desde [Configuración](06-configuracion.md).
+hace el asistente se puede hacer más tarde desde [Configuración](07-configuracion.md).
 
 ![Bienvenida del asistente](img/asistente-0.png)
 
@@ -81,7 +81,7 @@ Si no encuentra ninguno, te avisa y puedes escribir la IP a mano.
 
 Define la **clave de la web de administración** (mínimo 8 caracteres, escrita dos veces). Con ella
 podrás entrar en la página de administración y actualizar el firmware desde el navegador. Es
-opcional, pero **sin clave esas páginas quedan bloqueadas** (ver [Interfaz web](07-interfaz-web.md)).
+opcional, pero **sin clave esas páginas quedan bloqueadas** (ver [Interfaz web](08-interfaz-web.md)).
 Se puede definir más tarde en **Configuración → Acceso web**.
 
 ### Paso 4 — Resumen
@@ -93,11 +93,11 @@ arranca ya conectado a tu red y leyendo tu inversor.
 
 ## Moverse por las pantallas
 
-El equipo tiene **cinco pantallas** dispuestas en horizontal. Se pasa de una a otra **deslizando el
+El equipo tiene **seis pantallas** dispuestas en horizontal. Se pasa de una a otra **deslizando el
 dedo** a izquierda o derecha:
 
 ```
-Panel  ←→  Gráfica  ←→  Estadísticas  ←→  Perfil de energía  ←→  Configuración
+Panel ←→ Gráfica ←→ Estadísticas ←→ Perfil de energía ←→ Control ←→ Configuración
 ```
 
 - Los **puntos** del borde inferior indican en cuál estás. **Se pueden tocar** para saltar
@@ -116,4 +116,4 @@ Una vez conectado, el equipo es también una pequeña web. Escribe en cualquier 
 - `http://inversor.local` (el nombre `inversor` se puede cambiar en Configuración → Red), o
 - `http://` seguido de la IP del equipo, que puedes ver en **Configuración → Red**.
 
-Más detalles en [Interfaz web](07-interfaz-web.md).
+Más detalles en [Interfaz web](08-interfaz-web.md).

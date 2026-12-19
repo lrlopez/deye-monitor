@@ -9,7 +9,7 @@ instalar nada.
 Abre el navegador y escribe:
 
 - `http://inversor.local` (el nombre `inversor` es el **mDNS** configurable en
-  [Configuración → Red](06-configuracion.md#red)), o
+  [Configuración → Red](07-configuracion.md#red)), o
 - `http://` seguido de la **IP** del equipo, que figura en **Configuración → Red**.
 
 !!! note "Solo desde tu red"
@@ -50,7 +50,7 @@ completa, sin barra de direcciones.
 El icono de campana de la barra superior permite activar las **notificaciones del navegador**: mientras
 tengas el panel abierto (aunque sea en segundo plano), te avisará de las mismas alertas que
 Telegram (batería, red, solar, inversor). No son notificaciones push reales: no llegan con la
-pestaña cerrada; para eso, usa [Telegram](08-telegram.md).
+pestaña cerrada; para eso, usa [Telegram](09-telegram.md).
 
 ## Gráfica diaria
 
@@ -79,7 +79,7 @@ separado por comas que se abre directamente en Excel, LibreOffice o Google Sheet
 ## Administración
 
 La página `/admin` permite configurar el equipo desde el navegador. Cada bloque tiene los mismos
-ajustes que su equivalente en [Configuración](06-configuracion.md):
+ajustes que su equivalente en [Configuración](07-configuracion.md):
 
 | Bloque | Qué permite |
 |---|---|
@@ -87,9 +87,9 @@ ajustes que su equivalente en [Configuración](06-configuracion.md):
 | **Inversor / Datalogger** | IP y número de serie del stick, las potencias, la capacidad de batería a mano y la opción de usar la que el inversor tiene configurada (con su tensión nominal; se muestra lo leído, p. ej. «628 Ah → 32153 Wh»). |
 | **Gráfica** | Autoescalado y máximo en kW. |
 | **Telegram** | Token, chat, umbrales de batería, tipos de aviso e informe diario. |
-| **MQTT / Home Assistant** | Broker, puerto, usuario, contraseña y prefijo (ver [MQTT](09-home-assistant-mqtt.md)). |
+| **MQTT / Home Assistant** | Broker, puerto, usuario, contraseña y prefijo (ver [MQTT](10-home-assistant-mqtt.md)). |
 | **Pantalla** | Brillos, inactividad, horario nocturno y reloj en reposo. |
-| **Copia de seguridad** | Descargar y restaurar la configuración (ver [Datos y copias](10-datos-y-copias.md)). |
+| **Copia de seguridad** | Descargar y restaurar la configuración (ver [Datos y copias](11-datos-y-copias.md)). |
 | **Copia de seguridad de datos históricos** | Descargar y restaurar el historial. |
 | **Borrar historial** | Vacía el historial (con doble confirmación). |
 
@@ -115,7 +115,7 @@ asistente de primer arranque, nunca desde la web.
 ## Actualización de firmware
 
 La página `/update` (también protegida por la clave) permite poner al día el programa del equipo. Se
-explica en [Instalación y actualización del firmware](13-instalacion-del-firmware.md#actualizar-el-firmware),
+explica en [Instalación y actualización del firmware](14-instalacion-del-firmware.md#actualizar-el-firmware),
 y aquí encontrarás además un bloque **Sistema** con información de estado:
 
 ![Página de actualización con el bloque Sistema](img/web-actualizacion.png)

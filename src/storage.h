@@ -121,6 +121,11 @@ public:
     bool    loadClockMode();
     void    saveClockMode(bool enabled);
 
+    // ── Permitir cambios en el inversor desde la pantalla Control: apagado por defecto ──
+    // Solo se cambia desde la pantalla táctil (no entra en la exportación de configuración de la web).
+    bool    loadInvWritable();
+    void    saveInvWritable(bool enabled);
+
     // ── Pistas de uso ya mostradas (DEYE-56): una máscara de bits ──────────
     // Cada pista se enseña una sola vez; el bit lo marca quien la muestra.
     uint8_t loadHints();

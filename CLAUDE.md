@@ -107,7 +107,7 @@ Dos vías en `/update`, ambas tras contraseña de administración:
 ## Documentación (manual de usuario)
 
 - Fuente en `docs/manual/` (Markdown, MkDocs Material para la web y pandoc + Paged.js para el PDF); `make docs` genera ambos. `docs/manual/README.md` lo explica; `.github/workflows/docs.yml` publica web (GitHub Pages, solo la última versión estable), PDF y ZIP adjuntos a la release.
-- Orden: lo que ve la persona usuaria primero; la instalación del firmware (`13-…`) es el último capítulo técnico. **Al cambiar una pantalla, un ajuste o un comando de Telegram/web, actualizar el capítulo correspondiente en el mismo cambio.**
+- Orden: lo que ve la persona usuaria primero; la instalación del firmware (`14-…`) es el último capítulo técnico. **Al cambiar una pantalla, un ajuste o un comando de Telegram/web, actualizar el capítulo correspondiente en el mismo cambio.**
 - Capturas en `docs/manual/img/`, regeneradas sin hardware con `tools/screenshots/capture-device.sh` (simulador LVGL del firmware, escenas en `sim/scenes.inc`) y `capture-web.sh` (páginas reales de `web_server.cpp` extraídas con `web/gen.py`). Un módulo de UI nuevo puede necesitar stubs en `sim/stubs.cpp`. `/admin` no tiene captura (HTML dinámico).
 
 ---
@@ -156,7 +156,7 @@ Otros leídos el 2026-11-15 sin confirmar: 201/202 = 5760 y 203 = 5520 (57,6 V y
          205 = 4500 (45,0 V), 206/207 = 10/90
 ```
 
-**Configuración del inversor (base 204, count 76, `inv_config.h`, SOLO LECTURA; verificada el 2026-12-19 contra los ajustes del inversor):**
+**Configuración del inversor (base 204, count 76, `inv_config.h`; verificada el 2026-12-19 contra los ajustes del inversor):**
 ```
 Reg 210/211: A máx. de carga / descarga      Reg 217/218/219: % apagado / reinicio / batería baja
 Reg 230: A de carga desde la red             Reg 232: carga desde la red (bit 0)
@@ -170,7 +170,7 @@ Reg 22-24: reloj del inversor (bytes año-mes, día-hora, min-seg); no se usa
 Es el mapa Deye **monofásico**; el trifásico (TOU en 148-177) no vale aquí. Un único programa de 6 tramos para todos
 los días marcados. `SolarmanClient::readConfig()` lo lee en una petición dentro de la conexión abierta, cada
 `TUNE_INV_CFG_PERIOD_MS` y al abrir Configuración → Batería (`g_inv_cfg_req`); se publica en `g_inv_cfg` bajo `g_mutex`.
-**Escritura (fase 1, sin pantalla aún; plan en la memoria del proyecto):** solo los registros de `inv_reg_rule()` (los verificados: 210, 211, 217-219, 229, 230, 232, 243-245, 247, 248, 250-261, 268-279) y solo los bits de su máscara (el bit 2 de 274-279 se conserva). Flujo: `inv_config_validate()` → `inv_config_encode()` sobre el bloque recién leído → `inv_config_plan()` (bloques contiguos, interruptores 232/243/244/247/248 al final) → FC 16 (`solarman_build_write_frame`) → relectura y `inv_config_mismatch()`, un reintento. Lo ejecuta `SolarmanClient::runWrite()` dentro de `fetchAll()`; se pide con `g_inv_write_req`/`g_inv_write_target` y el resultado sale en `g_inv_write_result`. La respuesta OK del logger no prueba nada: solo cuenta la relectura.
+**Escritura (fases 1 y 2; plan en la memoria del proyecto; FC 16 probado en el SG05 el 2026-12-19 con el mismo valor en el 244):** solo los registros de `inv_reg_rule()` (los verificados: 210, 211, 217-219, 229, 230, 232, 243-245, 247, 248, 250-261, 268-279) y solo los bits de su máscara (el bit 2 de 274-279 se conserva). La pantalla manda el objetivo y los campos que cambia (`INV_F_*`, `g_inv_write_fields`); `runWrite()` los fusiona con la lectura recién hecha (`inv_config_merge()`) para no deshacer lo cambiado desde el panel entretanto. Flujo: `inv_config_validate()` → `inv_config_encode()` sobre el bloque recién leído → `inv_config_plan()` (bloques contiguos, interruptores 232/243/244/247/248 al final) → FC 16 (`solarman_build_write_frame`) → relectura y `inv_config_mismatch()`, un reintento. Lo ejecuta `SolarmanClient::runWrite()` dentro de `fetchAll()`; se pide con `g_inv_write_req`/`g_inv_write_target` y el resultado sale en `g_inv_write_result`. La respuesta OK del logger no prueba nada: solo cuenta la relectura.
 `readBattCap()` (solo el 204) queda de respaldo si el bloque falla. `inv_batt_limits()` da los límites de la
 estimación de batería: descarga hasta el SOC del tramo (o el de apagado), carga de red hasta el SOC del tramo.
 
@@ -267,12 +267,18 @@ Detalles:
 
 ---
 
-## Pantallas (5 tiles horizontales)
+## Pantallas (6 tiles horizontales)
 
 ```
-[Dashboard] ←→ [Chart] ←→ [Stats] ←→ [Perfil energía] ←→ [Config]
-     0             1          2              3                4
+[Dashboard] ←→ [Chart] ←→ [Stats] ←→ [Perfil energía] ←→ [Control] ←→ [Config]
+     0             1          2              3               4            5
 ```
+
+### Control (tile 4) — `control_screen.cpp`
+- Edita en vivo el modo (244, 243, 247, 245) y la batería (210, 211, 217-219, 232, 230, 229) en pestañas «Modo» y «Batería»; el horario (fase 3) y los perfiles (fase 4) están pendientes.
+- Borrador = `s_draft` + máscara `s_touched`; se valida con `inv_config_validate(inv_config_merge(g_inv_cfg, draft, mask))` y la fila del error (`inv_reg_field()`) va en rojo.
+- Revisar → capa en `lv_layer_top()` con «actual > nuevo» y avisos; Aplicar pone `g_inv_write_*` y espera el resultado por `g_inv_write_seq` (se puede cerrar tras `TUNE_INV_WRITE_WAIT_MS`; mínimo `TUNE_INV_WRITE_MIN_GAP_MS` entre aplicaciones). Deshacer = los valores de `InvWriteResult::before` con la misma máscara, solo en RAM.
+- Interruptor general «Permitir cambios en el inversor» (Configuración → Inversor, NVS `inv_wr`, apagado por defecto, solo desde la pantalla táctil): sin él, solo consulta.
 
 Indicador de posición: puntos de paginación en el borde inferior.
 
@@ -308,7 +314,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - **Fix click:** usar `LV_EVENT_PRESSED` (no `LV_EVENT_CLICKED`) con `lv_chart_get_pressed_point()`
 - **Fix scroll accidental:** `lv_obj_remove_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE)`
 
-### Config screen (tile 4)
+### Config screen (tile 5)
 - Scroll vertical habilitado (contenido total ~600px)
 - Menú de 9 tarjetas en 3 columnas, estilo EduBell (enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, **Batería** (`inverter_view.cpp`: configuración leída del inversor y tramo vigente, solo consulta), Gráfica, Telegram, Pantalla, Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
 - **Fix secciones:** `lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE)` para propagar gestos al padre
@@ -411,6 +417,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `tg_token`, `tg_chatid` | String | Credenciales Telegram |
 | `tg_batt`, `tg_solar`, `tg_grid`, `tg_logger` | UChar/Bool | Config alertas |
 | `session` | Bytes | Último epoch grabado (recovery) |
+| `inv_wr` | Bool | Permitir cambios en el inversor (pantalla Control) |
 
 ---
 

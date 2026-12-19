@@ -7,7 +7,7 @@ servidor. Este capítulo explica qué guarda, cuánto, y cómo sacarlo, copiarlo
 
 | Dato | Frecuencia | Para qué sirve |
 |---|---|---|
-| **Medidas de 5 minutos** | Cada 5 minutos, en punto (00, 05, 10…) | La [gráfica diaria de la web](07-interfaz-web.md#grafica-diaria). Cada registro es la **media** de ese periodo, no una lectura puntual. |
+| **Medidas de 5 minutos** | Cada 5 minutos, en punto (00, 05, 10…) | La [gráfica diaria de la web](08-interfaz-web.md#grafica-diaria). Cada registro es la **media** de ese periodo, no una lectura puntual. |
 | **Resúmenes horarios** | Cada hora | La [gráfica](04-grafica.md) del dispositivo (24 h y 7 días). |
 | **Totales diarios** | Cada día | [Estadísticas](03-estadisticas.md), [perfil de energía](05-perfil-de-energia.md), CSV y comandos de Telegram. |
 
@@ -21,7 +21,7 @@ volver a arrancar completa lo que puede con lo que ya tenía guardado de esa hor
 
 !!! note "Hora y día correctos"
     El historial depende de la hora del equipo, que se sincroniza por internet (NTP) al conectar la
-    WiFi, y de la **zona horaria** elegida en [Configuración → Red](06-configuracion.md#red): de ella
+    WiFi, y de la **zona horaria** elegida en [Configuración → Red](07-configuracion.md#red): de ella
     depende dónde empieza y termina cada día. Los días de cambio de hora (23 o 25 horas) se tratan
     correctamente.
 
@@ -29,7 +29,7 @@ volver a arrancar completa lo que puede con lo que ya tenía guardado de esa hor
 
 Desde el panel web (**CSV** en el pie) puedes descargar los **totales diarios** de un rango de fechas
 o de un mes completo, en un fichero que se abre en cualquier hoja de cálculo. Ver
-[Descargar los datos en CSV](07-interfaz-web.md#descargar-los-datos-en-csv).
+[Descargar los datos en CSV](08-interfaz-web.md#descargar-los-datos-en-csv).
 
 ## Copia de seguridad de la configuración
 

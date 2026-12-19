@@ -102,7 +102,7 @@ En el monitor serie verás algo parecido a esto cuando todo va bien:
 
 Una vez instalado, el firmware se actualiza **por la red**, sin cables. Hay dos formas, ambas desde la
 página **`/update`** de la web del equipo (`http://inversor.local/update`), que está protegida por la
-[clave de administración](07-interfaz-web.md#clave-de-administracion) (sin clave definida, la página
+[clave de administración](08-interfaz-web.md#clave-de-administracion) (sin clave definida, la página
 está bloqueada).
 
 ![Página de actualización con una versión nueva disponible](img/web-actualizacion-disponible.png)
@@ -132,7 +132,7 @@ se instala nada** y el equipo sigue funcionando con la versión actual.
     antes de activar la imagen: si se rechaza, no se instala nada. Las versiones hasta la 4.4.2 no
     llevan la marca y cuentan como modelo 1 (por eso la protección solo empieza a actuar desde la
     primera versión que la incluye: una 4.4.2 ya instalada no puede aplicarla). Lo mismo puede hacerse **desde la pantalla táctil**
-    (Configuración → Actualizaciones, ver [Configuración](06-configuracion.md#actualizaciones)).
+    (Configuración → Actualizaciones, ver [Configuración](07-configuracion.md#actualizaciones)).
 
 !!! note "Si falla la descarga"
     Si GitHub cambiara de autoridad certificadora, la descarga automática podría fallar «cerrada» (por

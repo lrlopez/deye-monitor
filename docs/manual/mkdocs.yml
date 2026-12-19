@@ -57,11 +57,12 @@ nav:
   - Estadísticas: 03-estadisticas.md
   - Gráfica: 04-grafica.md
   - Perfil de energía: 05-perfil-de-energia.md
-  - Configuración: 06-configuracion.md
-  - Interfaz web: 07-interfaz-web.md
-  - Telegram: 08-telegram.md
-  - MQTT y Home Assistant: 09-home-assistant-mqtt.md
-  - Datos y copias de seguridad: 10-datos-y-copias.md
-  - 'Anexo: Resolución de problemas': 11-resolucion-de-problemas.md
-  - 'Anexo: Glosario': 12-glosario.md
-  - Instalación y actualización del firmware: 13-instalacion-del-firmware.md
+  - Control del inversor: 06-control.md
+  - Configuración: 07-configuracion.md
+  - Interfaz web: 08-interfaz-web.md
+  - Telegram: 09-telegram.md
+  - MQTT y Home Assistant: 10-home-assistant-mqtt.md
+  - Datos y copias de seguridad: 11-datos-y-copias.md
+  - 'Anexo: Resolución de problemas': 12-resolucion-de-problemas.md
+  - 'Anexo: Glosario': 13-glosario.md
+  - Instalación y actualización del firmware: 14-instalacion-del-firmware.md

@@ -7,6 +7,8 @@
 #include "chart_screen.h"
 #include "config_screen.h"
 #include "energy_profile.h"
+#include "control_screen.h"
+#include "app_state.h"
 static lv_obj_t* find_label(lv_obj_t* o, const char* txt) {
     if (lv_obj_check_type(o, &lv_label_class) && !strcmp(lv_label_get_text(o), txt)) return o;
     uint32_t n = lv_obj_get_child_count(o);
@@ -196,6 +198,39 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         extern bool g_rich_days; g_rich_days = true;
         energy_profile_init(scr); energy_profile_set_active(true); run(400);
     }
+    else if (!strncmp(name, "ctl_", 4)) {               // pantalla Control
+        // ctl_mode / ctl_batt / ctl_ro (sin permiso) / ctl_edit (borrador) / ctl_bad (no válido)
+        // ctl_review / ctl_wait / ctl_ok / ctl_partial
+        extern bool g_inv_wr; g_inv_wr = strcmp(name, "ctl_ro") != 0;
+        control_screen_init(scr); control_screen_set_active(true);
+        g_now_ms += 100; control_screen_tick(); run(200);
+        auto step = [&](const char* label, const char* sym, int times) {   // pulsa − o + de una fila
+            lv_obj_t* l = find_label(scr, label); if (!l) { fprintf(stderr, "sin fila %s\n", label); exit(2); }
+            lv_obj_t* box = lv_obj_get_parent(l);
+            for (uint32_t k = 0; k < lv_obj_get_child_count(box); k++) {
+                lv_obj_t* b = lv_obj_get_child(box, k);
+                if (lv_obj_check_type(b, &lv_button_class) && !strcmp(lv_label_get_text(lv_obj_get_child(b, 0)), sym))
+                    for (int t = 0; t < times; t++) lv_obj_send_event(b, LV_EVENT_SHORT_CLICKED, nullptr);
+            }
+        };
+        const bool batt = strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
+        if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
+        if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);
+        else if (strcmp(name, "ctl_batt") && batt) { step("Carga m\xC3\xA1xima", LV_SYMBOL_PLUS, 4); step("Apagado", LV_SYMBOL_PLUS, 2); }
+        if (!strcmp(name, "ctl_review") || !strcmp(name, "ctl_wait") || !strcmp(name, "ctl_ok") || !strcmp(name, "ctl_partial")) {
+            click_label(scr, "Revisar"); run(200);
+            if (strcmp(name, "ctl_review")) {
+                click_label(lv_layer_top(), "Aplicar"); run(300);
+                if (strcmp(name, "ctl_wait")) {
+                    g_inv_write_result = InvWriteResult();
+                    g_inv_write_result.status = !strcmp(name, "ctl_ok") ? INV_WR_OK : INV_WR_PARTIAL;
+                    g_inv_write_result.bad = 1; g_inv_write_result.first_bad = 210; g_inv_write_result.blocks = 2;
+                    g_inv_write_seq++; control_screen_tick(); run(300);
+                }
+            }
+        }
+        run(300);
+    }
     else if (!strcmp(name, "config_menu")) {
         config_screen_init(scr); run(300);
     } else if (!strcmp(name, "config_wifi")) {
@@ -226,7 +261,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     // Las pantallas que no son el dashboard llevan el botón «inicio» (como en main.cpp)
-    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg" };
+    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_" };
     for (const char* p : with_home)
         if (!strncmp(name, p, strlen(p))) {
             home_button_init(scr, []() {}); home_button_set_dashboard(false); run(100);

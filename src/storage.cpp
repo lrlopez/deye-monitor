@@ -279,6 +279,22 @@ void StorageManager::saveClockMode(bool enabled) {
     p.end();
 }
 
+bool StorageManager::loadInvWritable() {
+    Preferences p;
+    p.begin(NS_CFG, true);
+    bool v = p.getBool("inv_wr", false);
+    p.end();
+    return v;
+}
+
+void StorageManager::saveInvWritable(bool enabled) {
+    if (loadInvWritable() == enabled) return;
+    Preferences p;
+    p.begin(NS_CFG, false);
+    p.putBool("inv_wr", enabled);
+    p.end();
+}
+
 uint8_t StorageManager::loadHints() {
     Preferences p;
     p.begin(NS_CFG, true);

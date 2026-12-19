@@ -15,6 +15,7 @@
 #include "fw_update.h"
 #include "app_state.h"
 #include "inverter_view.h"
+#include "control_screen.h"
 
 // Posición absoluta del campo SSID en pantalla (para anclar el dropdown)
 // sec_wifi está en y=28, campo SSID en y=18 dentro de la sección
@@ -62,6 +63,7 @@ static lv_obj_t* s_ta_inv_max_w  = nullptr;
 static lv_obj_t* s_ta_grid_max_w = nullptr;
 static lv_obj_t* s_ta_bat_cap_w  = nullptr;
 static lv_obj_t* s_cb_bat_auto   = nullptr;   // «usar la capacidad configurada en el inversor» (reg. 204)
+static lv_obj_t* s_cb_inv_write  = nullptr;   // «Permitir cambios en el inversor» (pantalla Control)
 static lv_obj_t* s_ta_bat_vnom   = nullptr;   // tensión nominal en V (para pasar Ah a Wh)
 
 // Texto del checkbox con lo leído del inversor: «Usar la del inversor: 628 Ah» / «(sin leer)»
@@ -670,6 +672,7 @@ static void save_btn_cb(lv_event_t* /*e*/) {
     Storage.saveTelegramConfig(tgcfg);
     Backlight.setConfig(blcfg);  // guarda en NVS y aplica en caliente
     if (s_cb_clock) clock_mode_set_enabled(lv_obj_has_state(s_cb_clock, LV_STATE_CHECKED));
+    if (s_cb_inv_write) control_screen_set_writable(lv_obj_has_state(s_cb_inv_write, LV_STATE_CHECKED));
 
     // Aplicar credenciales Telegram en caliente
     Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);
@@ -1005,7 +1008,7 @@ void config_screen_init(lv_obj_t* parent) {
     const int SEC_WIFI_BASE_H = CFG_FIELD_H*2 + CFG_SEC_PAD*2 + SY(20);   // altura del antiguo bloque WiFi
     const int SEC_WIFI_H   = NET_OFF + SY(106) + CFG_FIELD_H + CFG_SEC_PAD;   // +106: hasta la fila «Zona horaria» (DEYE-74)
     const int SEC_INV_Y    = SEC_WIFI_Y  + SEC_WIFI_H  + SY(4);
-    const int SEC_INV_H    = SEC_WIFI_BASE_H + SY(44) * 5;   // + filas «Usar la del inversor» y «Tensión nominal»
+    const int SEC_INV_H    = SEC_WIFI_BASE_H + SY(44) * 6;   // + «Usar la del inversor», «Tensión nominal» y «Permitir cambios»
     const int SEC_CHART_Y  = SEC_INV_Y  + SEC_INV_H   + SY(4);
     const int SEC_CHART_H  = CFG_FIELD_H + SS(16) + CFG_SEC_PAD*2 + SY(30);
     const int SEC_TG_Y     = SEC_CHART_Y + SEC_CHART_H + SY(4);
@@ -1134,6 +1137,14 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_add_event_cb(ta_bat_vnom, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
     lv_obj_add_event_cb(ta_bat_vnom, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
     add_rule(ta_bat_vnom, valid_battery_voltage, "Tensi\xC3\xB3n nominal: entre 10 y 100 V (p. ej. 51.2)", "0123456789.");
+
+    // Interruptor general de la pantalla Control: sin él, solo consulta (se guarda con «Guardar»)
+    s_cb_inv_write = lv_checkbox_create(sec_inv);
+    lv_obj_set_pos(s_cb_inv_write, 0, SY(328));
+    lv_checkbox_set_text(s_cb_inv_write, "Permitir cambios en el inversor (pantalla Control)");
+    lv_obj_set_style_text_font(s_cb_inv_write, &FONT_SMALL, 0);
+    lv_obj_set_style_text_color(s_cb_inv_write, C_WHITE, 0);
+    if (control_screen_writable()) lv_obj_add_state(s_cb_inv_write, LV_STATE_CHECKED);
 
     s_ta_inv_max_w  = ta_inv_max_w;
     s_ta_grid_max_w = ta_grid_max_w;

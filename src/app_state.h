@@ -26,12 +26,14 @@ extern volatile uint32_t g_batt_cap_wh;
 extern InvConfig         g_inv_cfg;
 extern uint32_t          g_inv_cfg_ms;
 extern volatile bool     g_inv_cfg_req;
-// Escritura de la configuración del inversor (aún sin pantalla que la pida). Quien la pide copia el
-// objetivo en g_inv_write_target bajo g_mutex y pone g_inv_write_req a true; solarmanTask la ejecuta en la
+// Escritura de la configuración del inversor (la pide la pantalla Control). Quien la pide copia el
+// objetivo en g_inv_write_target y los campos que cambia (INV_F_*) en g_inv_write_fields bajo g_mutex y
+// pone g_inv_write_req a true; solarmanTask la ejecuta en la
 // siguiente conexión y publica el resultado en g_inv_write_result, también bajo g_mutex, incrementando
 // g_inv_write_seq cada vez que cambia.
 extern volatile bool     g_inv_write_req;
 extern InvConfig         g_inv_write_target;
+extern uint32_t          g_inv_write_fields;
 extern InvWriteResult    g_inv_write_result;
 extern uint32_t          g_inv_write_seq;
 extern uint32_t          g_energy_seq;

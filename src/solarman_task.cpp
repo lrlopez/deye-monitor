@@ -147,8 +147,9 @@ void solarmanTask(void* /*pv*/) {
         if (g_inv_cfg_req) { g_inv_cfg_req = false; client.requestConfig(); }
         if (g_inv_write_req && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
             const InvConfig target = g_inv_write_target;
+            const uint32_t  fields = g_inv_write_fields;
             g_inv_write_req = false;
-            client.requestWrite(target);
+            client.requestWrite(target, fields);
             g_inv_write_result = client.writeResult();    // PENDING
             g_inv_write_seq++;
             wr_published = INV_WR_PENDING;

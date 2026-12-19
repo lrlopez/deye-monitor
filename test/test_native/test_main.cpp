@@ -1547,6 +1547,51 @@ void test_inv_mismatch_after_readback() {
     TEST_ASSERT_EQUAL_UINT16(244, first);
 }
 
+// Pantalla Control: solo se escriben los campos editados, sobre lo recién leído
+void test_inv_merge_only_edited_fields() {
+    const InvConfig cur = inv_dump_cfg();
+    InvConfig edit = cur;
+    edit.mode = 0; edit.max_charge_a = 60; edit.soc_low = 30;   // soc_low no se marca: no debe pasar
+    const InvConfig m = inv_config_merge(cur, edit, INV_F_MODE | INV_F_CHG_A);
+    TEST_ASSERT_EQUAL_UINT8(0, m.mode);
+    TEST_ASSERT_EQUAL_UINT16(60, m.max_charge_a);
+    TEST_ASSERT_EQUAL_UINT8(cur.soc_low, m.soc_low);
+    TEST_ASSERT_EQUAL_UINT32(INV_F_MODE | INV_F_CHG_A, inv_config_diff(cur, m));
+
+    // Lo cambiado desde el panel entretanto (soc_restart) se conserva: se fusiona con la lectura nueva
+    InvConfig panel = cur; panel.soc_restart = 60;
+    const InvConfig m2 = inv_config_merge(panel, edit, INV_F_MODE);
+    TEST_ASSERT_EQUAL_UINT8(60, m2.soc_restart);
+    TEST_ASSERT_EQUAL_UINT16(cur.max_charge_a, m2.max_charge_a);
+
+    // El horario va entero en INV_F_TOU
+    InvConfig tou = cur; tou.slot[3].soc = 50;
+    TEST_ASSERT_EQUAL_UINT32(INV_F_TOU, inv_config_diff(cur, tou));
+    TEST_ASSERT_EQUAL_UINT8(50, inv_config_merge(cur, tou, INV_F_TOU).slot[3].soc);
+    TEST_ASSERT_EQUAL_UINT32(0, inv_config_diff(cur, inv_config_merge(cur, tou, INV_F_ALL & ~INV_F_TOU)));
+}
+
+void test_inv_merge_encode_plan() {
+    // Del borrador a los bloques: solo el 244 (interruptor) y el 210
+    const InvConfig cur = inv_dump_cfg();
+    InvConfig edit = cur; edit.mode = 1; edit.max_charge_a = 60;
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(inv_config_merge(cur, edit, INV_F_MODE | INV_F_CHG_A), INV_DUMP, out));
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    TEST_ASSERT_EQUAL_INT(2, inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS));
+    TEST_ASSERT_EQUAL_UINT16(210, b[0].start); TEST_ASSERT_EQUAL_UINT16(1, b[0].count);
+    TEST_ASSERT_EQUAL_UINT16(244, b[1].start); TEST_ASSERT_EQUAL_UINT16(1, b[1].count);
+}
+
+void test_inv_reg_field() {
+    TEST_ASSERT_EQUAL_UINT32(INV_F_MODE, inv_reg_field(244));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_SOC_LOW, inv_reg_field(219));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_SOC_RESTART, inv_reg_field(218));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_GRID_SOC, inv_reg_field(229));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_TOU, inv_reg_field(270));
+    TEST_ASSERT_EQUAL_UINT32(0, inv_reg_field(204));
+}
+
 void test_solarman_write_frame() {
     const uint16_t v = 2;
     uint8_t f[128];
@@ -1628,6 +1673,9 @@ int main(int, char**) {
     RUN_TEST(test_inv_mismatch_after_readback);
     RUN_TEST(test_solarman_write_frame);
     RUN_TEST(test_solarman_write_response);
+    RUN_TEST(test_inv_merge_only_edited_fields);
+    RUN_TEST(test_inv_merge_encode_plan);
+    RUN_TEST(test_inv_reg_field);
     RUN_TEST(test_battery_eta_with_limits);
     RUN_TEST(test_crc_known_vector);
     RUN_TEST(test_build_frame_layout);

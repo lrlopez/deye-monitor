@@ -89,6 +89,12 @@
 #ifndef TUNE_INV_MIN_SOC
   #define TUNE_INV_MIN_SOC           5     // %: mínimo para los SOC de apagado, batería baja y reinicio
 #endif
+#ifndef TUNE_INV_WRITE_MIN_GAP_MS
+  #define TUNE_INV_WRITE_MIN_GAP_MS 10000UL // ms mínimos entre dos aplicaciones desde la pantalla Control
+#endif
+#ifndef TUNE_INV_WRITE_WAIT_MS
+  #define TUNE_INV_WRITE_WAIT_MS    45000UL // ms esperando el resultado antes de dejar cerrar el aviso
+#endif
 
 // ── Alimentación ─────────────────────────────────────────────────────────
 // Potencia máxima de transmisión WiFi (valor de wifi_power_t). Rebajarla reduce los picos de

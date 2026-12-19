@@ -29,12 +29,12 @@ El equipo no recibe lecturas del inversor.
 Compara los totales del día con SolarmanPV. Pequeñas diferencias de décimas de kWh son normales (los
 totales del inversor se actualizan por su cuenta). Si la diferencia es grande, comprueba que el número
 de serie es el de **tu** inversor y que **Inv. máx W**, **Red máx W** y **Cap. bat. Wh** en
-[Configuración → Inversor](06-configuracion.md#inversor) son correctos (afectan a las escalas y a la
+[Configuración → Inversor](07-configuracion.md#inversor) son correctos (afectan a las escalas y a la
 estimación de autonomía, no a los totales).
 
 ## La hora o los días del historial no son correctos
 
-Comprueba la **zona horaria** en [Configuración → Red](06-configuracion.md#red) y que el equipo tiene
+Comprueba la **zona horaria** en [Configuración → Red](07-configuracion.md#red) y que el equipo tiene
 salida a internet (la hora se sincroniza por NTP). Un equipo sin internet puede arrancar con la hora
 en blanco hasta que la consigue.
 
@@ -80,7 +80,7 @@ Configuración → Inversor.
 
 El historial debería ocupar menos de la mitad de la memoria reservada. Si salta el aviso, consulta
 el bloque **Sistema** de la web, descarga una copia de los datos
-([Datos y copias](10-datos-y-copias.md)) y valora borrar el historial para empezar de cero.
+([Datos y copias](11-datos-y-copias.md)) y valora borrar el historial para empezar de cero.
 
 ## Al arrancar pide «Pulsa 2 s para FORMATEAR»
 
@@ -93,7 +93,7 @@ historial vacío pero conservará la configuración.
 
 Consulta en el bloque **Sistema** el tiempo encendido y la **memoria libre mínima**: si es muy baja,
 puede haber un problema de memoria. Comprueba también la alimentación (un cargador débil provoca
-reinicios). Si persiste, actualiza al último firmware ([Actualizar el firmware](13-instalacion-del-firmware.md#actualizar-el-firmware)).
+reinicios). Si persiste, actualiza al último firmware ([Actualizar el firmware](14-instalacion-del-firmware.md#actualizar-el-firmware)).
 
 ## La pantalla táctil responde mal o está descalibrada
 
