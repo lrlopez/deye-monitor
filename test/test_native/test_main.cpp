@@ -1432,6 +1432,26 @@ void test_inv_plan_content_before_switches() {
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, out, b, 4));   // no caben: no se escribe nada
 }
 
+void test_inv_work_mode_fields() {
+    // Lo que muestra el panel (Work Mode, foto del 2026-12-19): Load First, venta máx. 3500 W, Solar Sell
+    InvConfig c = inv_dump_cfg();
+    TEST_ASSERT_EQUAL_UINT8(1, c.energy_pattern);
+    TEST_ASSERT_EQUAL_UINT16(3500, c.max_sell_w);
+    TEST_ASSERT_TRUE(c.solar_sell);
+    c.energy_pattern = 0;                        // 243 (interruptor)
+    c.max_sell_w = 2000;                         // 245 (contenido)
+    c.solar_sell = false;                        // 247 (interruptor)
+    uint16_t out[INV_CFG_COUNT];
+    TEST_ASSERT_TRUE(inv_config_encode(c, INV_DUMP, out));
+    InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
+    TEST_ASSERT_EQUAL_INT(3, inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS));
+    TEST_ASSERT_EQUAL_UINT16(245, b[0].start);
+    TEST_ASSERT_EQUAL_UINT16(243, b[1].start);
+    TEST_ASSERT_EQUAL_UINT16(247, b[2].start);
+    c = inv_dump_cfg(); c.max_sell_w = TUNE_INV_MAX_W + 1;
+    TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+}
+
 void test_inv_encode_keeps_2400_midnight() {
     uint16_t raw[INV_CFG_COUNT];
     memcpy(raw, INV_DUMP, sizeof raw);
@@ -1488,7 +1508,7 @@ void test_inv_plan_rejects_unsafe_targets() {
     InvWriteBlock b[INV_MAX_WRITE_BLOCKS];
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(205)] = 4400;     // tensión: fuera de la lista blanca
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
-    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(243)] = 0;        // sin verificar todavía
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(229)] = 40;       // sin verificar todavía
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(274)] = 1;        // borraría el bit 2, que no se toca
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
@@ -1497,6 +1517,8 @@ void test_inv_plan_rejects_unsafe_targets() {
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(252)] = 875;      // 08:75 no es una hora
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
     memcpy(t, INV_DUMP, sizeof t); t[INV_IX(248)] = 0x1FF;    // bit 8 de la programación
+    TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
+    memcpy(t, INV_DUMP, sizeof t); t[INV_IX(243)] = 2;        // patrón de energía inexistente
     TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, t, b, INV_MAX_WRITE_BLOCKS));
 }
 
@@ -1587,6 +1609,7 @@ int main(int, char**) {
     RUN_TEST(test_inv_encode_roundtrip_keeps_raw_block);
     RUN_TEST(test_inv_encode_one_slot_soc);
     RUN_TEST(test_inv_plan_content_before_switches);
+    RUN_TEST(test_inv_work_mode_fields);
     RUN_TEST(test_inv_encode_keeps_2400_midnight);
     RUN_TEST(test_inv_validate_rejects);
     RUN_TEST(test_inv_plan_rejects_unsafe_targets);

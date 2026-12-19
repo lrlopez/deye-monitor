@@ -13,7 +13,9 @@
 //   230 A de carga desde la red · 232 carga desde la red (bit 0) · 244 modo de trabajo
 //   248 programación: bit 0 = activada, bits 1..7 = lunes..domingo
 //   250-255 hora de inicio (HHMM) · 256-261 potencia (W) · 268-273 SOC objetivo (%)
-//   274-279 opciones del tramo: bit 0 = cargar desde la red
+//   274-279 opciones del tramo: bit 0 = cargar desde la red (bit 2 activo y sin identificar: no es «Gen»)
+//   243 patrón de energía · 245 W máx. de venta · 247 vender excedente solar (bit 0); verificados el
+//   2026-12-19 con fotos del panel (Work Mode: Load First, Max Sell Power 3500, Solar Sell marcado)
 
 constexpr uint16_t INV_CFG_BASE  = 204;
 constexpr uint16_t INV_CFG_COUNT = 76;     // 204..279
@@ -33,6 +35,9 @@ struct InvConfig {
     uint8_t    soc_shutdown, soc_low, soc_restart;
     bool       grid_charge;  // interruptor general de carga desde la red
     uint8_t    mode;         // 0 vender primero · 1 sin excedentes (carga) · 2 sin excedentes (CT)
+    uint8_t    energy_pattern;   // 0 batería primero · 1 cargas primero (Load First)
+    uint16_t   max_sell_w;       // potencia máxima de venta a la red
+    bool       solar_sell;       // vender el excedente solar
     bool       tou_enabled;
     uint8_t    days;         // bit 0 = lunes … bit 6 = domingo
     InvTouSlot slot[INV_TOU_SLOTS];
@@ -61,6 +66,10 @@ inline bool inv_config_parse(const uint16_t* r, InvConfig& out) {
     out.grid_charge     = INV_R(232) & 1;
     if (INV_R(244) > 2 || !bat_cap_ah_valid(out.cap_ah)) return false;
     out.mode            = (uint8_t)INV_R(244);
+    // Sin rechazo aquí: un valor raro no debe ocultar la configuración; inv_config_validate() lo frena al escribir
+    out.energy_pattern  = (uint8_t)(INV_R(243) & 0xFF);
+    out.max_sell_w      = INV_R(245);
+    out.solar_sell      = INV_R(247) & 1;
     out.tou_enabled     = INV_R(248) & 1;
     out.days            = (uint8_t)((INV_R(248) >> 1) & 0x7F);
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
@@ -140,7 +149,7 @@ inline void inv_tou_range(const InvConfig& c, int i, char* out, size_t n) {
 //   inv_config_plan()      registros cambiados → bloques contiguos para FC 16, interruptores al final
 //   inv_config_mismatch()  relectura: ¿quedó cada registro escribible como se pidió?
 // Solo se escribe lo de la lista blanca (inv_reg_rule): verificado en un SUN-6K-SG05 el 2026-12-19.
-// 229, 243, 245 y 247 quedan fuera hasta comprobarlos contra el inversor.
+// 229 (SOC de inicio de la carga desde la red) queda fuera hasta comprobarlo contra el inversor.
 
 struct InvRegRule {
     uint16_t reg;
@@ -159,7 +168,10 @@ inline const InvRegRule* inv_reg_rule(uint16_t reg) {
         { 219, 0xFFFF, TUNE_INV_MIN_SOC, 100, false },       // % batería baja
         { 230, 0xFFFF, 0, TUNE_INV_MAX_BATT_A, false },      // A de carga desde la red
         { 232, 0x0001, 0, 1, true },                         // carga desde la red (bit 0)
+        { 243, 0xFFFF, 0, 1, true },                         // patrón de energía
         { 244, 0xFFFF, 0, 2, true },                         // modo de trabajo
+        { 245, 0xFFFF, 0, TUNE_INV_MAX_W, false },           // W máx. de venta
+        { 247, 0x0001, 0, 1, true },                         // vender excedente solar (bit 0)
         { 248, 0x00FF, 0, 0xFF, true },                      // programación: activada + días
         { 250, 0xFFFF, 0, 2359, false }, { 251, 0xFFFF, 0, 2359, false }, { 252, 0xFFFF, 0, 2359, false },
         { 253, 0xFFFF, 0, 2359, false }, { 254, 0xFFFF, 0, 2359, false }, { 255, 0xFFFF, 0, 2359, false },
@@ -201,6 +213,7 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
     struct { uint16_t reg; uint16_t v; } vals[] = {
         { 210, c.max_charge_a }, { 211, c.max_discharge_a }, { 230, c.grid_charge_a },
         { 217, c.soc_shutdown }, { 218, c.soc_restart }, { 219, c.soc_low }, { 244, c.mode },
+        { 243, c.energy_pattern }, { 245, c.max_sell_w },
     };
     for (unsigned i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) {
         const InvRegRule* rule = inv_reg_rule(vals[i].reg);
@@ -243,7 +256,10 @@ inline bool inv_config_encode(const InvConfig& c, const uint16_t* base, uint16_t
     INV_W(219, c.soc_low);
     INV_W(230, c.grid_charge_a);
     INV_W(232, (INV_B(232) & ~0x0001u) | (c.grid_charge ? 1u : 0u));
+    INV_W(243, c.energy_pattern);
     INV_W(244, c.mode);
+    INV_W(245, c.max_sell_w);
+    INV_W(247, (INV_B(247) & ~0x0001u) | (c.solar_sell ? 1u : 0u));
     INV_W(248, (INV_B(248) & ~0x00FFu) | ((unsigned)(c.days & 0x7F) << 1) | (c.tou_enabled ? 1u : 0u));
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
         const InvTouSlot& s = c.slot[i];
@@ -263,7 +279,8 @@ struct InvWriteBlock { uint16_t start, count; };
 constexpr int INV_MAX_WRITE_BLOCKS = 16;
 
 // Registros que cambian de `cur` a `target` → bloques contiguos, como mucho `max`. Primero el contenido
-// (corrientes, SOC, tramos) y después los interruptores (carga desde la red, modo, programación): si la
+// (corrientes, potencias, SOC, tramos) y después los interruptores (carga desde la red, patrón, modo,
+// venta de excedente, programación): si la
 // escritura se corta a medias, el inversor sigue con los interruptores de antes.
 // Devuelve el número de bloques (0 = nada que escribir) o -1 si cambia un registro fuera de la lista
 // blanca, si cambia un bit que no se puede tocar o si un valor queda fuera de su rango. Con -1 no se
