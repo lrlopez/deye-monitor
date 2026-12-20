@@ -86,6 +86,12 @@
 #ifndef TUNE_INV_MAX_W
   #define TUNE_INV_MAX_W          6000     // W: potencia de un tramo horario (SUN-6K)
 #endif
+#ifndef TUNE_INV_MAX_PEAK_W
+  #define TUNE_INV_MAX_PEAK_W     12000    // W: techo del límite de importación (Grid Peak Shaving, 293)
+#endif
+#ifndef TUNE_INV_MIN_PEAK_W
+  #define TUNE_INV_MIN_PEAK_W     500      // W: con el límite activado, no menos (con 0 no entraría nada de la red)
+#endif
 #ifndef TUNE_INV_MIN_SOC
   #define TUNE_INV_MIN_SOC           5     // %: mínimo para los SOC de apagado, batería baja y reinicio
 #endif

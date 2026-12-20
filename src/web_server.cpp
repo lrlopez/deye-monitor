@@ -2574,9 +2574,10 @@ static void handle_config_export() {
         for (int i = 0; i < INV_PROF_MAX; i++) {
             if (st[i] != StorageManager::PROF_OK) continue;
             uint8_t b[INV_PROF_BLOB];
-            if (!inv_profile_encode(prof[i], b, sizeof(b))) continue;
+            const int sz = inv_profile_encode(prof[i], b, sizeof(b));   // v1 o v2
+            if (!sz) continue;
             char hex[2 * INV_PROF_BLOB + 1];
-            for (int k = 0; k < INV_PROF_BLOB; k++) snprintf(hex + 2 * k, 3, "%02x", b[k]);
+            for (int k = 0; k < sz; k++) snprintf(hex + 2 * k, 3, "%02x", b[k]);
             JsonObject o = arr.add<JsonObject>();
             o["slot"] = i;
             o["name"] = prof[i].name;   // informativo; manda el blob
@@ -2705,15 +2706,17 @@ static void handle_config_import() {
         for (JsonObjectConst o : doc["inv_profiles"].as<JsonArrayConst>()) {
             const int i = o["slot"] | -1;
             const char* hex = o["blob"] | "";
-            if (i < 0 || i >= INV_PROF_MAX || strlen(hex) != 2 * INV_PROF_BLOB) continue;
+            const int sz = (int)strlen(hex) / 2;   // v2 (INV_PROF_BLOB) o v1 (INV_PROF_BLOB_V1)
+            if (i < 0 || i >= INV_PROF_MAX || (int)strlen(hex) != 2 * sz ||
+                (sz != INV_PROF_BLOB && sz != INV_PROF_BLOB_V1)) continue;
             uint8_t b[INV_PROF_BLOB];
             bool ok = true;
-            for (int k = 0; k < INV_PROF_BLOB && ok; k++) {
+            for (int k = 0; k < sz && ok; k++) {
                 unsigned v;
                 ok = sscanf(hex + 2 * k, "%2x", &v) == 1;
                 b[k] = (uint8_t)v;
             }
-            if (ok && inv_profile_decode(b, INV_PROF_BLOB, got[i])) have[i] = true;
+            if (ok && inv_profile_decode(b, sz, got[i])) have[i] = true;
         }
         for (int i = 0; i < INV_PROF_MAX; i++) {
             if (have[i]) Storage.saveProfile(i, got[i]); else Storage.deleteProfile(i);

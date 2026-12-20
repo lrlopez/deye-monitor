@@ -57,6 +57,10 @@ static const RowDef ROWS[] = {
       "Exporta a la red lo que sobra del sol" },
     { TAB_MODE, INV_F_SELL_W, RK_STEP, "Venta máxima", "W", 0, TUNE_INV_MAX_W, 100, nullptr,
       "Tope de lo que se vende a la red" },
+    { TAB_MODE, INV_F_PEAK, RK_SWITCH, "Limitar la importación", nullptr, 0, 1, 1, nullptr,
+      "Grid Peak Shaving: casa y batería juntas" },
+    { TAB_MODE, INV_F_PEAK_W, RK_STEP, "Importación máxima", "W", 0, TUNE_INV_MAX_PEAK_W, 100, nullptr,
+      "Lo más que se toma de la red" },
     { TAB_BATT, INV_F_CHG_A, RK_STEP, "Carga máxima", "A", 0, TUNE_INV_MAX_BATT_A, 5, nullptr,
       "Al cargar la batería" },
     { TAB_BATT, INV_F_DIS_A, RK_STEP, "Descarga máxima", "A", 0, TUNE_INV_MAX_BATT_A, 5, nullptr,
@@ -90,6 +94,8 @@ static int get_val(const InvConfig& c, uint32_t f) {
         case INV_F_GRID_CHARGE: return c.grid_charge;
         case INV_F_GRID_A:      return c.grid_charge_a;
         case INV_F_GRID_SOC:    return c.grid_charge_soc;
+        case INV_F_PEAK:        return c.peak_shave;
+        case INV_F_PEAK_W:      return c.peak_shave_w;
         default:                return 0;
     }
 }
@@ -108,6 +114,8 @@ static void set_val(InvConfig& c, uint32_t f, int v) {
         case INV_F_GRID_CHARGE: c.grid_charge     = v != 0;      break;
         case INV_F_GRID_A:      c.grid_charge_a   = (uint16_t)v; break;
         case INV_F_GRID_SOC:    c.grid_charge_soc = (uint8_t)v;  break;
+        case INV_F_PEAK:        c.peak_shave      = v != 0;      break;
+        case INV_F_PEAK_W:      c.peak_shave_w    = (uint16_t)v; break;
         default: break;
     }
 }
@@ -215,7 +223,8 @@ static void check_text(const InvCfgCheck& k, char* out, size_t n, uint32_t* fiel
         case INV_CFG_ERR_RANGE: {
             const RowDef* r = row_of(f);
             const int sl = inv_reg_slot(k.reg);
-            if (r && r->kind == RK_STEP) snprintf(out, n, "%s: entre %d y %d %s", r->label, r->min, r->max, r->unit);
+            if (k.reg == 293 && r) snprintf(out, n, "%s: al menos %d W con el límite activado", r->label, TUNE_INV_MIN_PEAK_W);
+            else if (r && r->kind == RK_STEP) snprintf(out, n, "%s: entre %d y %d %s", r->label, r->min, r->max, r->unit);
             else if (sl >= 0) snprintf(out, n, "Tramo %d: valor fuera de rango", sl + 1);
             else snprintf(out, n, "Valor fuera de rango (registro %u)", (unsigned)k.reg);
             break;
@@ -1034,6 +1043,12 @@ static void ov_fill_review() {
         add_warn("La batería podrá cargarse desde la red en los tramos marcados.");
     if ((ch & (INV_F_SELL_W | INV_F_SOLAR_SELL)) && t.solar_sell && t.max_sell_w == 0)
         add_warn("Venta máxima 0 W con venta de excedente: no se venderá nada.");
+    if ((ch & (INV_F_PEAK | INV_F_PEAK_W)) && t.peak_shave) {
+        char w[140];
+        snprintf(w, sizeof(w), "La casa y la carga de la batería tomarán de la red como mucho %u W; "
+                 "si la casa pide más, se usará la batería.", (unsigned)t.peak_shave_w);
+        add_warn(w);
+    }
     if ((ch & INV_F_DIS_A) && t.max_discharge_a == 0)
         add_warn("Con descarga 0 A la batería no alimentará la casa.");
     if ((ch & INV_F_MODE) && t.mode == 0)
@@ -1279,7 +1294,7 @@ static int prof_count() {
 static void prof_review(int i) {
     if (!s_base.valid || s_ov_state != OV_NONE || s_waiting || changes()) return;
     const InvProfile& p = s_prof[i];
-    const uint32_t f = inv_group_fields(p.groups);
+    const uint32_t f = inv_profile_fields(p);
     s_draft   = inv_config_merge(s_base, p.cfg, f);
     s_touched = f;
     s_prof_pending = i;
@@ -1603,6 +1618,7 @@ static void name_dlg_save() {
     if (err) { lv_label_set_text(s_nd_err, err); show(s_nd_err, true); return; }
     InvProfile p = s_nd_i < 0 ? inv_profile_from(s_base, a, g, g_cfg.logger_serial)
                               : inv_profile_from(s_prof[slot].cfg, a, g, s_prof[slot].serial);
+    if (s_nd_i >= 0) p.missing = s_prof[slot].missing;   // un perfil v1 sigue sin el límite de importación
     if (!Storage.saveProfile(slot, p)) { lv_label_set_text(s_nd_err, "No se pudo guardar."); show(s_nd_err, true); return; }
     prof_reload();
     name_dlg_close();

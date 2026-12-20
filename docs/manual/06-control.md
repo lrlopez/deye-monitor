@@ -48,6 +48,11 @@ el equipo lo vuelve a leer al entrar en la pantalla y después cada 10 minutos.
 | **Prioridad del sol** | *Batería primero*: el sol carga antes la batería. *Cargas primero*: el sol alimenta antes la casa. |
 | **Vender excedente solar** | Exporta a la red lo que sobra del sol. |
 | **Venta máxima** | Tope de la potencia que se vende a la red, de 100 en 100 W. |
+| **Limitar la importación** e **Importación máxima** | Es el *Grid Peak Shaving* del inversor: la casa y la carga de la batería juntas no toman de la red más de esos vatios (de 100 en 100 W, al menos 500 W si está activado). Si la casa pide más, el inversor reduce primero la carga de la batería desde la red y después tira de la batería. Útil para no pasar de la potencia contratada mientras se carga con la red. |
+
+![Límite de importación cambiado, antes de revisar](img/control-limite-red.png)
+
+![Revisión del límite de importación](img/control-limite-red-revision.png)
 
 **Batería**
 
@@ -165,7 +170,9 @@ inversor), pulsa **Nuevo perfil**, escribe un nombre y elige qué grupos guarda:
 
 - **Modo**, **Batería** y **Horario** son las tres pestañas. Un perfil solo cambia los grupos marcados
   y deja el resto como esté: así, un perfil **Noche barata** con solo el horario no toca el modo ni la
-  batería.
+  batería. El límite de importación va en el grupo **Modo**. Los perfiles creados con la versión 4.9.0 o
+  anteriores no lo guardaban: siguen funcionando y no lo cambian; para incluirlo, usa **Guardar los
+  ajustes actuales** en su menú.
 
 **Aplicar un perfil.** Toca su tarjeta. Se abre la misma revisión que en un cambio a mano, con solo lo
 que cambia respecto al inversor y los avisos que correspondan; nada se escribe hasta pulsar

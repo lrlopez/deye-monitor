@@ -1352,14 +1352,14 @@ void test_battery_voltage_validator() {
 }
 
 // ── Configuración del inversor y programación horaria (inv_config.h) ──────
-// Volcado real (2026-12-19) de los registros 204..279 de un SUN-6K-SG05; 280-293, inventados (peak shaving)
+// Volcado real de los registros 204..293 de un SUN-6K-SG05 (204-279 del 2026-12-19, 280-293 del 2026-12-20)
 static const uint16_t INV_DUMP[INV_CFG_COUNT] = {
     628, 4500, 10, 90, 0, 0, 40, 120, 0, 1, 0, 8, 990, 20, 50, 25, 4600, 5200, 4750, 240,     // 204-223
     1440, 4900, 30, 40, 4900, 30, 40, 0, 1, 0, 0, 0, 5100, 95, 5400, 100, 0, 0, 0, 1,         // 224-243
     2, 3500, 0, 1, 255, 0,                                                                    // 244-249
     0, 400, 800, 1200, 1600, 2200,  6000, 6000, 6000, 6000, 6000, 6000,                       // 250-261
     4900, 4900, 4900, 4900, 4900, 4900,  100, 90, 25, 25, 24, 100,  5, 5, 4, 4, 4, 5,         // 262-279
-    0x2100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3000 };                                       // 280-293 (inventados)
+    0x2100, 0, 60, 0, 0, 0, 0, 2650, 1850, 5150, 4800, 0, 6000, 3500 };                        // 280-293 (2026-12-20)
 
 static InvConfig inv_from_dump(int reg = -1, uint16_t val = 0) {
     uint16_t r[INV_CFG_COUNT];
@@ -1523,8 +1523,8 @@ void test_inv_work_mode_fields() {
     TEST_ASSERT_EQUAL_UINT8(1, c.energy_pattern);
     TEST_ASSERT_EQUAL_UINT16(3500, c.max_sell_w);
     TEST_ASSERT_TRUE(c.solar_sell);
-    TEST_ASSERT_TRUE(c.peak_shave);              // 280 bit 8 (valor inventado 0x2100)
-    TEST_ASSERT_EQUAL_UINT16(3000, c.peak_shave_w);
+    TEST_ASSERT_TRUE(c.peak_shave);              // panel: Grid Peak Shaving marcado, 3500 W (280 = 0x2100)
+    TEST_ASSERT_EQUAL_UINT16(3500, c.peak_shave_w);
     TEST_ASSERT_EQUAL_UINT8(30, c.grid_charge_soc);   // Battery Setting 2: Grid Charge, Start 30 %
     c.grid_charge_soc = 35;                      // 229 + 230 en un mismo bloque de contenido
     c.grid_charge_a = 30;
@@ -1549,6 +1549,26 @@ void test_inv_work_mode_fields() {
     TEST_ASSERT_EQUAL_UINT16(247, b[2].start);
     c = inv_dump_cfg(); c.max_sell_w = TUNE_INV_MAX_W + 1;
     TEST_ASSERT_EQUAL_INT(INV_CFG_ERR_RANGE, inv_config_validate(c).err);
+
+    // Límite de importación: el bit 8 del 280 (interruptor, al final) sin tocar el resto, y el 293
+    c = inv_dump_cfg(); c.peak_shave = false; c.peak_shave_w = 4000;
+    TEST_ASSERT_TRUE(inv_config_encode(c, INV_DUMP, out));
+    TEST_ASSERT_EQUAL_HEX16(0x2000, out[280 - INV_CFG_BASE]);
+    TEST_ASSERT_EQUAL_UINT16(4000, out[293 - INV_CFG_BASE]);
+    TEST_ASSERT_EQUAL_INT(2, inv_config_plan(INV_DUMP, out, b, INV_MAX_WRITE_BLOCKS));
+    TEST_ASSERT_EQUAL_UINT16(293, b[0].start);
+    TEST_ASSERT_EQUAL_UINT16(280, b[1].start);
+    TEST_ASSERT_EQUAL_UINT32(INV_F_PEAK | INV_F_PEAK_W, inv_config_diff(inv_dump_cfg(), c));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_PEAK, inv_reg_field(280));
+    {   // otro bit del 280 no se puede cambiar
+        uint16_t bad[INV_CFG_COUNT]; memcpy(bad, INV_DUMP, sizeof bad);
+        bad[280 - INV_CFG_BASE] = 0x2101;
+        TEST_ASSERT_EQUAL_INT(-1, inv_config_plan(INV_DUMP, bad, b, INV_MAX_WRITE_BLOCKS));
+    }
+    c = inv_dump_cfg(); c.peak_shave_w = TUNE_INV_MIN_PEAK_W - 1;     // activado con un límite casi nulo
+    TEST_ASSERT_EQUAL_UINT16(293, inv_config_validate(c).reg);
+    c.peak_shave = false;                                            // desactivado: el valor da igual
+    TEST_ASSERT_EQUAL_INT(INV_CFG_OK, inv_config_validate(c).err);
 }
 
 void test_inv_encode_keeps_2400_midnight() {
@@ -1683,7 +1703,8 @@ void test_inv_profile_blob() {
     const InvConfig c = inv_dump_cfg();
     InvProfile p = inv_profile_from(c, "Invierno", INV_G_BATT | INV_G_TOU, 1123366755u);
     uint8_t b[INV_PROF_BLOB + 4];
-    TEST_ASSERT_EQUAL_INT(104, INV_PROF_BLOB);
+    TEST_ASSERT_EQUAL_INT(108, INV_PROF_BLOB);
+    TEST_ASSERT_EQUAL_INT(104, INV_PROF_BLOB_V1);
     TEST_ASSERT_EQUAL_INT(0, inv_profile_encode(p, b, INV_PROF_BLOB - 1));
     TEST_ASSERT_EQUAL_INT(INV_PROF_BLOB, inv_profile_encode(p, b, sizeof b));
     InvProfile q;
@@ -1696,7 +1717,7 @@ void test_inv_profile_blob() {
 
     // Dañado (CRC), otra versión, tamaño equivocado
     b[40] ^= 1;  TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q)); b[40] ^= 1;
-    b[0] = 2;    TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q)); b[0] = INV_PROF_VERSION;
+    b[0] = 3;    TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q)); b[0] = INV_PROF_VERSION;
     TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB - 1, q));
     TEST_ASSERT_TRUE(inv_profile_decode(b, INV_PROF_BLOB, q));
 
@@ -1712,6 +1733,24 @@ void test_inv_profile_blob() {
     TEST_ASSERT_EQUAL_UINT32(INV_F_ALL, inv_group_fields(INV_G_ALL));
     TEST_ASSERT_EQUAL_UINT32(0, inv_group_fields(INV_G_MODE) & inv_group_fields(INV_G_BATT));
 
+    // v2 guarda el límite de importación en el grupo Modo
+    InvProfile pm = inv_profile_from(c, "Modo", INV_G_MODE, 0);
+    TEST_ASSERT_EQUAL_INT(INV_PROF_BLOB, inv_profile_encode(pm, b, sizeof b));
+    TEST_ASSERT_TRUE(inv_profile_decode(b, INV_PROF_BLOB, q));
+    TEST_ASSERT_TRUE(q.cfg.peak_shave);
+    TEST_ASSERT_EQUAL_UINT16(3500, q.cfg.peak_shave_w);
+    TEST_ASSERT_EQUAL_UINT32(inv_group_fields(INV_G_MODE), inv_profile_fields(q));
+    // Un perfil v1 (de la 4.8/4.9) se sigue leyendo, sin el límite: ni lo aplica ni cuenta para «en uso»
+    pm.missing = INV_F_PEAK | INV_F_PEAK_W;
+    TEST_ASSERT_EQUAL_INT(INV_PROF_BLOB_V1, inv_profile_encode(pm, b, sizeof b));
+    TEST_ASSERT_EQUAL_UINT8(1, b[0]);
+    TEST_ASSERT_TRUE(inv_profile_decode(b, INV_PROF_BLOB_V1, q));
+    TEST_ASSERT_EQUAL_UINT32(INV_F_PEAK | INV_F_PEAK_W, q.missing);
+    TEST_ASSERT_EQUAL_UINT32(0, inv_profile_fields(q) & (INV_F_PEAK | INV_F_PEAK_W));
+    InvConfig np = c; np.peak_shave = false;
+    TEST_ASSERT_TRUE(inv_profile_matches(np, q));
+    TEST_ASSERT_FALSE(inv_profile_decode(b, INV_PROF_BLOB, q));      // v1 con tamaño de v2
+
     // Nombre largo: se recorta sin partir un carácter UTF-8 («ñ» son 2 bytes)
     InvProfile l = inv_profile_from(c, "Mañana de invierno ñ", INV_G_MODE, 0);   // 21 bytes antes de la «ñ» final
     TEST_ASSERT_EQUAL_STRING("Mañana de invierno ", l.name);
@@ -1719,7 +1758,7 @@ void test_inv_profile_blob() {
     TEST_ASSERT_EQUAL_STRING("Noches de invierno ", m.name);
 
     char sum[160];
-    inv_profile_summary(q, sum, sizeof sum);
+    inv_profile_summary(p, sum, sizeof sum);   // grupos Batería y Horario
     TEST_ASSERT_NOT_NULL(strstr(sum, "Batería "));
     TEST_ASSERT_NOT_NULL(strstr(sum, "Horario"));
     TEST_ASSERT_NULL(strstr(sum, "Zero export"));

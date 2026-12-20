@@ -98,8 +98,8 @@ horaria (*time of use*). Es **solo de consulta**: el modo, la batería y el hora
 Más abajo están la **capacidad**, las intensidades máximas de **carga** y **descarga**, la **carga de red**,
 los niveles de **apagado, batería baja y reinicio** y el **modo** (con el nombre que usa el inversor:
 *Selling first*, *Zero export to load* o *Zero export to CT*), y el **límite de red**: la potencia máxima
-que el inversor toma de la red entre la carga de la batería y la casa (*Grid Peak Shaving*). Este último
-aún está pendiente de comprobar contra el panel del inversor.
+que el inversor toma de la red entre la carga de la batería y la casa (*Grid Peak Shaving*), que se
+cambia en la pestaña Modo de [Control](06-control.md).
 
 El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; un cambio hecho en
 el inversor tarda unos segundos en verse. La última línea indica cuándo se leyó, en amarillo si hace

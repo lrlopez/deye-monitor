@@ -354,7 +354,8 @@ int StorageManager::loadProfiles(InvProfile* out, uint8_t* state) {
         if (!p.isKey(key)) continue;
         uint8_t b[INV_PROF_BLOB];
         const size_t len = p.getBytesLength(key);
-        const bool ok = len == sizeof(b) && p.getBytes(key, b, sizeof(b)) == sizeof(b) &&
+        // v2 (INV_PROF_BLOB) o v1 (INV_PROF_BLOB_V1, sin el límite de importación)
+        const bool ok = (len == sizeof(b) || len == (size_t)INV_PROF_BLOB_V1) && p.getBytes(key, b, len) == len &&
                         inv_profile_decode(b, (int)len, out[i]);
         state[i] = ok ? PROF_OK : PROF_BAD;
         n++;
@@ -366,11 +367,12 @@ int StorageManager::loadProfiles(InvProfile* out, uint8_t* state) {
 bool StorageManager::saveProfile(int i, const InvProfile& prof) {
     if (i < 0 || i >= INV_PROF_MAX) return false;
     uint8_t b[INV_PROF_BLOB];
-    if (!inv_profile_encode(prof, b, sizeof(b))) return false;
+    const int sz = inv_profile_encode(prof, b, sizeof(b));
+    if (!sz) return false;
     Preferences p;
     if (!p.begin(NS_PROF, false)) return false;
     char key[4]; snprintf(key, sizeof(key), "p%d", i);
-    const bool ok = p.putBytes(key, b, sizeof(b)) == sizeof(b);
+    const bool ok = p.putBytes(key, b, (size_t)sz) == (size_t)sz;
     p.end();
     _prof_ver++;
     return ok;

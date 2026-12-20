@@ -293,7 +293,17 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             }
             run(300);
         }
-        const bool batt = strncmp(name, "ctl_tou", 7) && strncmp(name, "ctl_prof", 8) && strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
+        if (!strncmp(name, "ctl_peak", 8)) {              // ctl_peak (límite de importación cambiado) / ctl_peak_review
+            click_label(scr, "Modo"); run(100);
+            step("Importaci\xC3\xB3n m\xC3\xA1xima", LV_SYMBOL_MINUS, 5); run(100);
+            lv_obj_t* l = find_label(scr, "Importaci\xC3\xB3n m\xC3\xA1xima");
+            if (l) lv_obj_scroll_to_view_recursive(lv_obj_get_parent(l), LV_ANIM_OFF);
+            run(100);
+            if (!strcmp(name, "ctl_peak_review")) { click_label(scr, "Revisar"); run(200); }
+            run(300);
+        }
+        const bool batt = strncmp(name, "ctl_tou", 7) && strncmp(name, "ctl_prof", 8) && strncmp(name, "ctl_peak", 8) &&
+                          strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
         if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
         if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);
         else if (strcmp(name, "ctl_batt") && batt) { step("Carga m\xC3\xA1xima", LV_SYMBOL_PLUS, 4); step("Apagado", LV_SYMBOL_PLUS, 2); }

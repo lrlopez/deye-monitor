@@ -79,7 +79,7 @@ static InvRemoteErr check(int i, InvConfig& cur, InvConfig& target, uint32_t& fi
     InvProfile p;
     { Lock l; if (!s_prof.ok[i]) return IR_NOPROF; p = s_prof.p[i]; }
     if (!cur.valid) return IR_NODATA;
-    fields = inv_group_fields(p.groups);
+    fields = inv_profile_fields(p);
     target = inv_config_merge(cur, p.cfg, fields);
     if (!(inv_config_diff(cur, target) & fields)) return IR_NOCHANGE;
     const InvCfgCheck k = inv_config_validate(target);

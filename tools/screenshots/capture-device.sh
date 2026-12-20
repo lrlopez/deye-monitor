@@ -50,6 +50,7 @@ shot ctl_tou_edit control-horario-borrador; shot ctl_tou_review control-horario-
 shot ctl_prof control-perfiles;          shot ctl_prof_menu control-perfil-menu
 shot ctl_prof_new control-perfil-nuevo;  shot ctl_prof_review control-perfil-revision
 shot ctl_pin control-pin;                shot cfg_inv_pin config-inversor-pin
+shot ctl_peak control-limite-red;       shot ctl_peak_review control-limite-red-revision
 shot wx_dash pantalla-tiempo;            shot wx_popup pantalla-prevision
 shot wx_clock pantalla-reloj-tiempo;     shot wx_cfg config-tiempo
 for n in 0 1 2 3 4 5 7 9 10; do shot wiz$n asistente-$n; done

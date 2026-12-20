@@ -19,8 +19,9 @@
 //   229 % de inicio de la carga desde la red (Battery Setting 2: Grid Charge, Start 30 %). Ojo: la columna
 //   del generador (226/227) tenía los mismos valores (30 %, 40 A); el orden sigue el mapa de ha-solarman.
 //   280 funciones especiales: bit 8 = «Grid Peak Shaving» (límite de importación de la red) · 293 su
-//   potencia (W). SIN VERIFICAR en el SG05 (sale de kellerza/sunsynk: 280 & 0xF00, on = 0x100, y de
-//   un usuario con 0x2000 → 0x2100 al activarlo): de momento solo se leen, no están en la lista blanca.
+//   potencia (W). Verificado el 2026-12-20 con foto del panel (Work Mode: Grid Peak Shaving marcado,
+//   3500 W) frente a la lectura 280 = 0x2100, 293 = 3500. Coincide con kellerza/sunsynk (280 & 0xF00,
+//   on = 0x100) y con un usuario que pasaba de 0x2000 a 0x2100 al activarlo. Solo se toca el bit 8.
 
 constexpr uint16_t INV_CFG_BASE  = 204;
 constexpr uint16_t INV_CFG_COUNT = 90;     // 204..293
@@ -154,7 +155,7 @@ inline void inv_tou_range(const InvConfig& c, int i, char* out, size_t n) {
 }
 
 // ══ Escritura (fase 1 del plan de control; aún sin pantalla que la use) ══════════════════════════════
-// Todo cambio sale de un InvConfig y del bloque 204..279 leído JUSTO ANTES en bruto:
+// Todo cambio sale de un InvConfig y del bloque 204..293 leído JUSTO ANTES en bruto:
 //   inv_config_validate()  ¿se puede escribir este InvConfig? (rangos + reglas cruzadas)
 //   inv_config_encode()    InvConfig → registros, sobre el bloque leído (conserva los bits desconocidos)
 //   inv_config_plan()      registros cambiados → bloques contiguos para FC 16, interruptores al final
@@ -195,6 +196,8 @@ inline const InvRegRule* inv_reg_rule(uint16_t reg) {
         // Opciones del tramo: solo el bit 0 (cargar desde la red). El bit 2, activo y sin identificar, se conserva.
         { 274, 0x0001, 0, 1, false }, { 275, 0x0001, 0, 1, false }, { 276, 0x0001, 0, 1, false },
         { 277, 0x0001, 0, 1, false }, { 278, 0x0001, 0, 1, false }, { 279, 0x0001, 0, 1, false },
+        { 280, 0x0100, 0, 0x0100, true },                    // límite de importación (bit 8); el resto se conserva
+        { 293, 0xFFFF, 0, TUNE_INV_MAX_PEAK_W, false },      // ese límite en W
     };
     for (unsigned i = 0; i < sizeof(R) / sizeof(R[0]); i++)
         if (R[i].reg == reg) return &R[i];
@@ -226,6 +229,7 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
         { 210, c.max_charge_a }, { 211, c.max_discharge_a }, { 230, c.grid_charge_a },
         { 217, c.soc_shutdown }, { 218, c.soc_restart }, { 219, c.soc_low }, { 244, c.mode },
         { 243, c.energy_pattern }, { 245, c.max_sell_w }, { 229, c.grid_charge_soc },
+        { 293, c.peak_shave_w },
     };
     for (unsigned i = 0; i < sizeof(vals) / sizeof(vals[0]); i++) {
         const InvRegRule* rule = inv_reg_rule(vals[i].reg);
@@ -237,6 +241,7 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
         r.err = INV_CFG_ERR_SOC_ORDER; r.reg = 219; return r;
     }
     if (c.grid_charge_a > c.max_charge_a) { r.err = INV_CFG_ERR_GRID_A; r.reg = 230; return r; }
+    if (c.peak_shave && c.peak_shave_w < TUNE_INV_MIN_PEAK_W) { r.err = INV_CFG_ERR_RANGE; r.reg = 293; return r; }
     if (c.days > 0x7F) { r.err = INV_CFG_ERR_RANGE; r.reg = 248; return r; }
     int descents = 0, bad_order = 0;
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
@@ -256,7 +261,7 @@ inline InvCfgCheck inv_config_validate(const InvConfig& c) {
     return r;
 }
 
-// Cambia en `base` (el bloque 204..279 leído) solo los bits escribibles, con los valores de `c`, y deja
+// Cambia en `base` (el bloque 204..293 leído) solo los bits escribibles, con los valores de `c`, y deja
 // el resultado en `out`. Lo que DeyeRT no edita (capacidad, tensiones, bits desconocidos) sale igual que
 // entró. Una hora que ya equivale a la pedida (2400 frente a 00:00) no se reescribe.
 // Devuelve false si `c` no pasa inv_config_validate(): entonces `out` no se toca.
@@ -277,6 +282,8 @@ inline bool inv_config_encode(const InvConfig& c, const uint16_t* base, uint16_t
     INV_W(244, c.mode);
     INV_W(245, c.max_sell_w);
     INV_W(247, (INV_B(247) & ~0x0001u) | (c.solar_sell ? 1u : 0u));
+    INV_W(280, (INV_B(280) & ~0x0100u) | (c.peak_shave ? 0x0100u : 0u));
+    INV_W(293, c.peak_shave_w);
     INV_W(248, (INV_B(248) & ~0x00FFu) | ((unsigned)(c.days & 0x7F) << 1) | (c.tou_enabled ? 1u : 0u));
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
         const InvTouSlot& s = c.slot[i];
@@ -364,7 +371,9 @@ enum : uint32_t {
     INV_F_GRID_A      = 1u << 10,   // 230
     INV_F_GRID_SOC    = 1u << 11,   // 229
     INV_F_TOU         = 1u << 12,   // 248 y 250-279: interruptor, días y los seis tramos
-    INV_F_ALL         = (1u << 13) - 1,
+    INV_F_PEAK        = 1u << 13,   // 280 (bit 8)
+    INV_F_PEAK_W      = 1u << 14,   // 293
+    INV_F_ALL         = (1u << 15) - 1,
 };
 
 // `cur` con los campos `f` tomados de `edit`. El resultado conserva valid y lo no editable (capacidad) de `cur`.
@@ -382,6 +391,8 @@ inline InvConfig inv_config_merge(const InvConfig& cur, const InvConfig& edit, u
     if (f & INV_F_GRID_CHARGE) o.grid_charge     = edit.grid_charge;
     if (f & INV_F_GRID_A)      o.grid_charge_a   = edit.grid_charge_a;
     if (f & INV_F_GRID_SOC)    o.grid_charge_soc = edit.grid_charge_soc;
+    if (f & INV_F_PEAK)        o.peak_shave      = edit.peak_shave;
+    if (f & INV_F_PEAK_W)      o.peak_shave_w    = edit.peak_shave_w;
     if (f & INV_F_TOU) {
         o.tou_enabled = edit.tou_enabled;
         o.days        = edit.days;
@@ -405,6 +416,8 @@ inline uint32_t inv_config_diff(const InvConfig& a, const InvConfig& b) {
     if (a.grid_charge     != b.grid_charge)     f |= INV_F_GRID_CHARGE;
     if (a.grid_charge_a   != b.grid_charge_a)   f |= INV_F_GRID_A;
     if (a.grid_charge_soc != b.grid_charge_soc) f |= INV_F_GRID_SOC;
+    if (a.peak_shave      != b.peak_shave)      f |= INV_F_PEAK;
+    if (a.peak_shave_w    != b.peak_shave_w)    f |= INV_F_PEAK_W;
     bool tou = a.tou_enabled != b.tou_enabled || a.days != b.days;
     for (int i = 0; i < INV_TOU_SLOTS && !tou; i++) {
         const InvTouSlot &x = a.slot[i], &y = b.slot[i];
@@ -424,6 +437,7 @@ inline uint32_t inv_reg_field(uint16_t reg) {
         case 217: return INV_F_SOC_SHUT;    case 219: return INV_F_SOC_LOW;
         case 218: return INV_F_SOC_RESTART; case 232: return INV_F_GRID_CHARGE;
         case 230: return INV_F_GRID_A;      case 229: return INV_F_GRID_SOC;
+        case 280: return INV_F_PEAK;        case 293: return INV_F_PEAK_W;
         default:  return (reg >= 248 && reg <= 279) ? INV_F_TOU : 0;
     }
 }
