@@ -293,6 +293,35 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             }
             run(300);
         }
+        auto tap_val = [&](lv_obj_t* box) {   // toca el número (abre el selector con roller)
+            for (uint32_t k = 0; k < lv_obj_get_child_count(box); k++) {
+                lv_obj_t* o = lv_obj_get_child(box, k);
+                if (lv_obj_check_type(o, &lv_label_class) && lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) {
+                    lv_obj_send_event(o, LV_EVENT_CLICKED, nullptr); return;
+                }
+            }
+            fprintf(stderr, "sin valor que tocar\n"); exit(2);
+        };
+        if (!strncmp(name, "ctl_pick", 8)) {              // ctl_pick_pct / ctl_pick_a / ctl_pick_w / ctl_pick_slot
+            const char* tab = !strcmp(name, "ctl_pick_w") ? "Modo" : !strcmp(name, "ctl_pick_slot") ? "Horario" : "Bater\xC3\xAD\x61";
+            click_label(scr, tab); run(100);
+            if (!strcmp(name, "ctl_pick_slot")) {
+                lv_obj_t* l = find_label(scr, "2   04:00-08:00");
+                if (!l) { fprintf(stderr, "sin tramo 2\n"); exit(2); }
+                lv_obj_send_event(lv_obj_get_parent(l), LV_EVENT_CLICKED, nullptr); run(100);
+                lv_obj_t* pw = find_label(lv_layer_top(), "Potencia");
+                if (!pw) { fprintf(stderr, "sin potencia\n"); exit(2); }
+                lv_obj_t* p = lv_obj_get_parent(pw);
+                const int i = (int)lv_obj_get_index(pw);
+                lv_obj_send_event(lv_obj_get_child(p, i + 2), LV_EVENT_CLICKED, nullptr);   // etiqueta, −, valor, +
+            } else {
+                const char* row = !strcmp(name, "ctl_pick_w") ? "Importaci\xC3\xB3n m\xC3\xA1xima"
+                                : !strcmp(name, "ctl_pick_a") ? "Carga m\xC3\xA1xima" : "Bater\xC3\xAD\x61 baja";
+                lv_obj_t* l = find_label(scr, row); if (!l) { fprintf(stderr, "sin fila %s\n", row); exit(2); }
+                tap_val(lv_obj_get_parent(l));
+            }
+            run(400);
+        }
         if (!strncmp(name, "ctl_peak", 8)) {              // ctl_peak (límite de importación cambiado) / ctl_peak_review
             click_label(scr, "Modo"); run(100);
             step("Importaci\xC3\xB3n m\xC3\xA1xima", LV_SYMBOL_MINUS, 5); run(100);
@@ -303,6 +332,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             run(300);
         }
         const bool batt = strncmp(name, "ctl_tou", 7) && strncmp(name, "ctl_prof", 8) && strncmp(name, "ctl_peak", 8) &&
+                          strncmp(name, "ctl_pick", 8) &&
                           strcmp(name, "ctl_mode") && strcmp(name, "ctl_ro");
         if (batt) { click_label(scr, "Bater\xC3\xAD\x61"); run(100); }
         if (!strcmp(name, "ctl_bad")) step("Bater\xC3\xAD\x61 baja", LV_SYMBOL_MINUS, 6);

@@ -11,6 +11,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **El tiempo también en la web**: icono y temperatura en la barra superior del panel web y, al pulsarlos, la previsión de hoy y mañana (máx./mín., lluvia y producción solar estimada). `/api/data` incluye un objeto `weather` (o `null` si está desactivado o sin datos).
 - **Límite de importación de la red** (*Grid Peak Shaving*): en la pestaña Modo de Control («Limitar la importación» e «Importación máxima», de 100 en 100 W, mínimo 500 W activado), en Configuración → Batería y en los perfiles (grupo Modo). La casa y la carga de la batería juntas no toman de la red más de ese límite. Registros 280 (solo el bit 8; el resto se conserva) y 293, verificados el 2026-12-20 en un SUN-6K-SG05 contra el panel (0x2100 y 3500 W con el límite activado a 3500 W); el bloque de configuración leído pasa a 204–293. Los perfiles se guardan en formato v2 (108 bytes); los v1 se siguen leyendo, sin el límite.
 
+### Cambiado
+
+- **Control: selector con rueda al tocar un valor.** En los porcentajes, corrientes (A) y potencias (W) de Control, y en la hora de inicio, potencia y objetivo del editor de tramos, tocar el número abre una ventana con un roller de valores (mismos pasos que − y +) y Aceptar/Cancelar. Un valor leído fuera de la rejilla (p. ej. 42 A) aparece en su sitio para no cambiarlo sin querer.
+
 ## [v4.9.0] - 2026-12-20
 
 ### Añadido

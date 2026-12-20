@@ -103,6 +103,15 @@ llega al inversor hasta que lo revises y lo apliques.
 Usa los botones **−** y **+** (mantén pulsado para avanzar deprisa), las listas desplegables o los
 interruptores. Lo que cambias es un **borrador**: el inversor no se entera hasta que lo apliques.
 
+Para saltar a un valor lejano, toca el **número** que hay entre **−** y **+** (tiene un recuadro cuando se
+puede cambiar): se abre un selector con una rueda de valores, con los mismos pasos que los botones
+(1 %, 5 A o 100 W). Gira la rueda hasta el valor que quieras y pulsa **Aceptar**. Si el inversor tiene
+un valor fuera de esos pasos (por ejemplo 42 A), también aparece en la rueda, así que Aceptar sin
+moverla no lo cambia. En el editor de un tramo funciona igual con la hora de inicio, la potencia y el
+objetivo de batería.
+
+![Selector de valor](img/control-selector.png)
+
 ![Borrador con dos cambios](img/control-borrador.png)
 
 - Los ajustes cambiados se ven en **amarillo**, con el valor que tiene ahora el inversor debajo.
