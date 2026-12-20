@@ -114,6 +114,24 @@
 #ifndef TUNE_WX_STALE_MS
   #define TUNE_WX_STALE_MS      10800000UL // sin actualizar en 3 h: se deja de mostrar
 #endif
+#ifndef TUNE_WX_STACK
+  #define TUNE_WX_STACK              6144  // B de pila de la tarea del tiempo (RAM interna); HTTP sin TLS
+#endif
+#ifndef TUNE_WX_BODY_MAX
+  #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~1 KB)
+#endif
+// ── Actualización desde GitHub: RAM interna mínima para el TLS ─────────────
+// Se mide DENTRO de la tarea de la consulta/instalación, con sus 16 KB de pila ya reservados. mbedTLS
+// reserva en RAM interna (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC en Arduino 2.0.17) dos búferes de registro
+// de ~16,7 KB cada uno más ~10-15 KB de certificados y claves: el bloque debe admitir los dos búferes
+// y el total, todo lo demás. Antes se pedían 50.000 B de bloque medidos ya sin la pila (≈ 66 KB antes
+// de crear la tarea) y un equipo con 133 KB libres y un bloque de 57 KB no podía actualizar.
+#ifndef TUNE_FW_TLS_MIN_BLOCK
+  #define TUNE_FW_TLS_MIN_BLOCK     36000  // B: mayor bloque libre de RAM interna
+#endif
+#ifndef TUNE_FW_TLS_MIN_FREE
+  #define TUNE_FW_TLS_MIN_FREE      60000  // B: RAM interna libre en total
+#endif
 #ifndef TUNE_INV_PIN_LOCK_MS
   #define TUNE_INV_PIN_LOCK_MS      60000UL  // primer bloqueo; se dobla en cada bloqueo siguiente (hasta ×16)
 #endif

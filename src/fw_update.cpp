@@ -37,10 +37,13 @@ static const char kFwModelMarker[] __attribute__((used)) = FW_MODEL_MARK_PREFIX 
 const char* fw_model_marker() { return kFwModelMarker; }
 int fw_data_model() { return DATA_MODEL_VERSION; }
 
-static const uint32_t MIN_FREE_HEAP = 50000;  // bloque contiguo mínimo para un handshake TLS
 static const uint32_t TIME_VALID_EPOCH = 1700000000UL;
 
 static String url_host(const String& url);
+
+// RAM interna para un handshake TLS (umbrales en tuning.h). Se mide desde la propia tarea, con su pila ya
+// reservada; si no llega, el error dice cuánto hay y cuánto hace falta.
+static bool tls_memory_ok();
 static String select_cas(const String& host);
 
 // ── Estado compartido ─────────────────────────────────────────────────────
@@ -102,6 +105,15 @@ static void fail(const char* fmt, ...) {
     Lock l;
     S().st.state = FwState::ERROR;
     fw_copy(S().st.error, sizeof(S().st.error), msg);
+}
+
+static bool tls_memory_ok() {
+    const uint32_t blk = ESP.getMaxAllocHeap(), freeb = ESP.getFreeHeap();
+    if (blk >= TUNE_FW_TLS_MIN_BLOCK && freeb >= TUNE_FW_TLS_MIN_FREE) return true;
+    fail("RAM insuficiente para TLS: bloque %u KB (mín. %u), libre %u KB (mín. %u)",
+         (unsigned)(blk / 1024), (unsigned)(TUNE_FW_TLS_MIN_BLOCK / 1024),
+         (unsigned)(freeb / 1024), (unsigned)(TUNE_FW_TLS_MIN_FREE / 1024));
+    return false;
 }
 
 // ── Consulta ──────────────────────────────────────────────────────────────
@@ -169,10 +181,7 @@ static void do_check() {
         TlsGuard()  { g_fw_tls_busy = true; vTaskDelay(pdMS_TO_TICKS(2000)); }   // da tiempo a cerrar su TLS
         ~TlsGuard() { g_fw_tls_busy = false; }
     } tls_guard;
-    if (ESP.getMaxAllocHeap() < MIN_FREE_HEAP) {
-        fail("Memoria libre insuficiente para TLS (bloque %u B, libre %u B, mín. %u B)",
-             (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getFreeHeap(), (unsigned)MIN_FREE_HEAP); return;
-    }
+    if (!tls_memory_ok()) return;
 
     // Las últimas releases (no solo la última): se elige versión. Cada una pesa varios KB por la lista de
     // assets, así que el cuerpo va a PSRAM (String grande) y se filtra al interpretarlo.
@@ -367,10 +376,7 @@ static void do_install() {
              fw_model_marker() + FW_MODEL_MARK_PREFIX_LEN);
 
     if (WiFi.status() != WL_CONNECTED)         { fail("Sin conexión WiFi"); return; }
-    if (ESP.getMaxAllocHeap() < MIN_FREE_HEAP) {
-        fail("Memoria libre insuficiente para TLS (bloque %u B, libre %u B, mín. %u B)",
-             (unsigned)ESP.getMaxAllocHeap(), (unsigned)ESP.getFreeHeap(), (unsigned)MIN_FREE_HEAP); return;
-    }
+    if (!tls_memory_ok()) return;
 
     // Congelar el render y esperar a que el hilo LVGL confirme el overlay antes de
     // tocar la flash (mismo protocolo que la subida manual)

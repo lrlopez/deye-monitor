@@ -6,6 +6,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Corregido
+
+- **La actualización desde GitHub ya no se niega con RAM de sobra.** La comprobación de memoria para el TLS se hacía dentro de la tarea de la actualización, después de reservar sus 16 KB de pila, y pedía un bloque libre de 50.000 B: en la práctica, unos 66 KB antes de empezar. Una Sunton con 133 KB libres y un bloque de 57 KB tras 11 h encendida (con el tiempo activado) no podía actualizar. Ahora pide lo que necesita el TLS (bloque de 35 KB y 58 KB libres, medidos ya con la pila reservada; `TUNE_FW_TLS_MIN_BLOCK`/`TUNE_FW_TLS_MIN_FREE`) y el error dice cuánto hay y cuánto falta.
+- **El tiempo deja de fragmentar la RAM interna.** Cada consulta a Open-Meteo (cada 30 min) guardaba la respuesta en un `String` y el JSON en decenas de trozos pequeños de RAM interna. Ahora la respuesta va a un búfer fijo en PSRAM y ArduinoJson reserva en PSRAM; la pila de la tarea baja de 8 a 6 KB y no se consulta mientras se busca o instala una actualización.
+
 ## [v4.9.1] - 2026-12-20
 
 ### Añadido

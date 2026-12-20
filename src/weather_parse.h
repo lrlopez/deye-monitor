@@ -7,9 +7,9 @@
 // (y el simulador de capturas) no dependan de ArduinoJson. Probada en nativo.
 
 // Interpreta la respuesta de Open-Meteo. false si falta lo esencial (tiempo actual).
-inline bool wx_parse(const char* json, size_t len, WxData& out) {
+// `doc` deja elegir dónde reserva ArduinoJson (en el equipo, PSRAM: ver weather.cpp).
+inline bool wx_parse(const char* json, size_t len, WxData& out, JsonDocument& doc) {
     out = WxData();
-    JsonDocument doc;
     if (deserializeJson(doc, json, len)) return false;
     JsonObjectConst cur = doc["current"];
     if (cur.isNull() || !cur["temperature_2m"].is<float>() || !cur["weather_code"].is<int>()) return false;
@@ -31,4 +31,9 @@ inline bool wx_parse(const char* json, size_t len, WxData& out) {
     }
     out.valid = true;
     return true;
+}
+
+inline bool wx_parse(const char* json, size_t len, WxData& out) {
+    JsonDocument doc;
+    return wx_parse(json, len, out, doc);
 }
