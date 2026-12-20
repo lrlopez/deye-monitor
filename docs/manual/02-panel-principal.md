@@ -44,7 +44,9 @@ cinco segundos.
 Al tocar el icono de la esquina superior derecha, las tarjetas se sustituyen por un **esquema de
 flujo**: Solar, Red y Batería alrededor de «Casa», con puntos que se desplazan para mostrar hacia
 dónde va la energía y a qué intensidad (tres velocidades). Solo se anima cuando fluyen más de 50 W.
-La vista elegida se recuerda aunque reinicies.
+Bajo la batería aparece el mismo tiempo estimado que en las tarjetas: **Llena en …** (o **Al 80 %
+en …** si el objetivo de carga es menor) en verde mientras carga y **Quedan …** en rojo mientras
+descarga; si no hay estimación, no se muestra nada. La vista elegida se recuerda aunque reinicies.
 
 ![Vista de flujo de energía](img/pantalla-flujo.png)
 

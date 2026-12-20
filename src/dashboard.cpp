@@ -163,6 +163,21 @@ static void make_bg_arc(lv_obj_t* parent,
     lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
 }
 
+// DEYE-33: texto de la autonomía estimada («Quedan 5h20», «Llena en 2h10», «Al 80% en 1h30»).
+// Devuelve el modo (NONE si no hay estimación y el texto queda vacío). Lo usan las dos vistas.
+static BatteryEta::Mode batt_eta_text(char* out, size_t n)
+{
+    const BatteryEta be = battery_eta_unpack(g_batt_eta);
+    out[0] = '\0';
+    if (be.mode == BatteryEta::Mode::NONE) return be.mode;
+    char t[12]; battery_eta_format(be.minutes, t, sizeof t);
+    if (be.partial())   // carga de red con un objetivo por debajo del 100 %
+        snprintf(out, n, "Al %u%% en %s", (unsigned)be.soc, t);
+    else
+        snprintf(out, n, be.mode == BatteryEta::Mode::EMPTY ? "Quedan %s" : "Llena en %s", t);
+    return be.mode;
+}
+
 // ═════════════════════════════════════════════════════════════════════════
 // DEYE-50: vista de flujo de energía
 // ═════════════════════════════════════════════════════════════════════════
@@ -186,6 +201,7 @@ static FlowLink s_fl_solar, s_fl_grid, s_fl_batt;
 static lv_point_precise_t s_pts_solar[2], s_pts_grid[2], s_pts_batt[2];
 static lv_obj_t* s_flow = nullptr;
 static lv_obj_t *fl_solar_val, *fl_grid_val, *fl_grid_st, *fl_batt_val, *fl_batt_st, *fl_load_val;
+static lv_obj_t *fl_batt_eta;                     // tiempo estimado bajo el nodo de batería (DEYE-33)
 static uint8_t   s_view = 0;                      // 0 tarjetas · 1 flujo
 
 static const uint16_t FLOW_PERIOD_MS[3] = { 2600, 1700, 1000 };   // vuelta completa de un punto
@@ -333,6 +349,15 @@ static void flow_create(lv_obj_t* parent)
                    LV_SYMBOL_BATTERY_FULL " BATER\xC3\xAD\x41", C_BATT_OK, &fl_batt_val, &fl_batt_st);
     flow_make_node(s_flow, cw - UI_MARGIN - nw, hub_cy - nh / 2, nw, nh, LV_SYMBOL_PLUG " RED", C_RUN, &fl_grid_val, &fl_grid_st);
 
+    // Tiempo estimado de carga/descarga, en el hueco bajo el nodo de batería
+    fl_batt_eta = lv_label_create(s_flow);
+    lv_obj_set_width(fl_batt_eta, nw);
+    lv_obj_set_pos(fl_batt_eta, UI_MARGIN, hub_cy + nh / 2 + SY(6));
+    lv_obj_set_style_text_align(fl_batt_eta, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(fl_batt_eta, &FONT_NORMAL, 0);
+    lv_label_set_long_mode(fl_batt_eta, LV_LABEL_LONG_DOT);
+    lv_label_set_text(fl_batt_eta, "");
+
     // Enlaces (origen → hub). Se crean ANTES que el hub para que este los tape en los extremos.
     flow_make_link(s_fl_solar, s_pts_solar, s_flow, cx, top_y + nh, cx, hub_cy - hub / 2, C_SOLAR);
     flow_make_link(s_fl_batt,  s_pts_batt,  s_flow, UI_MARGIN + nw, hub_cy, cx - hub / 2, hub_cy, C_BATT_OK);
@@ -398,6 +423,12 @@ static void flow_update(const EnergyData& d)
         flow_set(s_fl_batt, 0, 0);
         lv_label_set_text(fl_batt_st, "Reposo");
     }
+
+    // Tiempo estimado: «Llena en …» en verde (cargando), «Quedan …» en rojo (descargando)
+    char eta[32];
+    const BatteryEta::Mode m = batt_eta_text(eta, sizeof eta);
+    lv_label_set_text(fl_batt_eta, eta);
+    lv_obj_set_style_text_color(fl_batt_eta, m == BatteryEta::Mode::EMPTY ? C_BATT_DIS : C_BATT_OK, 0);
 }
 
 // Muestra la vista elegida y oculta la otra (las animaciones solo corren en la de flujo)
@@ -726,16 +757,8 @@ void dashboard_update(const EnergyData& d)
             lv_label_set_text(lbl_batt_status, buf);
 
             // DEYE-33: autonomía estimada en la línea de debajo (hasta vaciarse / hasta llenarse)
-            const BatteryEta be = battery_eta_unpack(g_batt_eta);
-            if (be.mode != BatteryEta::Mode::NONE) {
-                char t[12]; battery_eta_format(be.minutes, t, sizeof t);
-                if (be.partial())   // carga de red con un objetivo por debajo del 100 %
-                    lv_label_set_text_fmt(lbl_batt_eta, "Al %u%% en %s", (unsigned)be.soc, t);
-                else
-                    lv_label_set_text_fmt(lbl_batt_eta, be.mode == BatteryEta::Mode::EMPTY ? "Quedan %s" : "Llena en %s", t);
-            } else {
-                lv_label_set_text(lbl_batt_eta, "");
-            }
+            char eta[32]; batt_eta_text(eta, sizeof eta);
+            lv_label_set_text(lbl_batt_eta, eta);
         }
     }
 

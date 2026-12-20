@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Añadido
+
+- **Tiempo estimado de la batería en la vista de flujo**: bajo el nodo de batería, «Llena en 1h25» en verde mientras carga y «Quedan 5h20» en rojo mientras descarga, con la misma estimación que la tarjeta de Batería.
+
 ## [v4.11.0] - 2026-12-20
 
 ### Cambiado

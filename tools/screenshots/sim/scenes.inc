@@ -94,6 +94,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     }
     else if (!strcmp(name, "flow_exp")) {      // sol, exportando y cargando batería
         extern uint8_t g_dash_view; g_dash_view = 1;
+        extern volatile uint32_t g_batt_eta; g_batt_eta = (2u << 16) | 85;    // cargando: llena en 1h25
         dashboard_init(scr);
         dashboard_update(sample(4200, -1800, -1500, 78, 900));
         run(700); dashboard_tick(); run(100);
@@ -105,6 +106,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     } else if (!strcmp(name, "flow_idle")) {  // sin flujos
         extern uint8_t g_dash_view; g_dash_view = 1;
         dashboard_init(scr);
+        extern volatile uint32_t g_batt_eta; g_batt_eta = 0;                  // sin estimación
         dashboard_update(sample(0, 10, 0, 100, 300));
         run(700); dashboard_tick(); run(100);
     } else if (!strcmp(name, "flow_toggle")) { // tarjetas -> toque en la barra -> flujo
