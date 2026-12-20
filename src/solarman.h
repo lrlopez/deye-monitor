@@ -73,7 +73,7 @@ private:
     uint32_t    _cfg_try_ms = 0;   // último intento; 0 = ninguno
     uint8_t     _cfg_fail   = 0;   // intentos fallidos seguidos
     bool        _cfg_req    = false;
-    uint16_t    _cfg_raw[INV_CFG_COUNT] = {};   // último bloque 204..279 leído bien, en bruto
+    uint16_t    _cfg_raw[INV_CFG_COUNT] = {};   // último bloque 204..293 leído bien, en bruto
     bool        configDue();
     void        readConfig(WiFiClient& client);
     void        storeConfig(const uint16_t* regs, const InvConfig& c);

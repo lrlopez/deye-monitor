@@ -18,9 +18,12 @@
 //   2026-12-19 con fotos del panel (Work Mode: Load First, Max Sell Power 3500, Solar Sell marcado)
 //   229 % de inicio de la carga desde la red (Battery Setting 2: Grid Charge, Start 30 %). Ojo: la columna
 //   del generador (226/227) tenía los mismos valores (30 %, 40 A); el orden sigue el mapa de ha-solarman.
+//   280 funciones especiales: bit 8 = «Grid Peak Shaving» (límite de importación de la red) · 293 su
+//   potencia (W). SIN VERIFICAR en el SG05 (sale de kellerza/sunsynk: 280 & 0xF00, on = 0x100, y de
+//   un usuario con 0x2000 → 0x2100 al activarlo): de momento solo se leen, no están en la lista blanca.
 
 constexpr uint16_t INV_CFG_BASE  = 204;
-constexpr uint16_t INV_CFG_COUNT = 76;     // 204..279
+constexpr uint16_t INV_CFG_COUNT = 90;     // 204..293
 constexpr int      INV_TOU_SLOTS = 6;
 
 struct InvTouSlot {
@@ -41,6 +44,8 @@ struct InvConfig {
     uint8_t    energy_pattern;   // 0 batería primero · 1 cargas primero (Load First)
     uint16_t   max_sell_w;       // potencia máxima de venta a la red
     bool       solar_sell;       // vender el excedente solar
+    bool       peak_shave;       // límite de importación de la red («Grid Peak Shaving», 280 bit 8)
+    uint16_t   peak_shave_w;     // ese límite (293)
     bool       tou_enabled;
     uint8_t    days;         // bit 0 = lunes … bit 6 = domingo
     InvTouSlot slot[INV_TOU_SLOTS];
@@ -53,7 +58,7 @@ inline int inv_hhmm_to_min(uint16_t v) {
     return (h <= 23 && m <= 59) ? h * 60 + m : -1;
 }
 
-// Interpreta el bloque 204..279. Devuelve false (y out.valid = false) si algún valor es imposible: es lo
+// Interpreta el bloque 204..293. Devuelve false (y out.valid = false) si algún valor es imposible: es lo
 // que cabe esperar de un modelo con otro mapa de registros.
 inline bool inv_config_parse(const uint16_t* r, InvConfig& out) {
     out = InvConfig();
@@ -74,6 +79,8 @@ inline bool inv_config_parse(const uint16_t* r, InvConfig& out) {
     out.energy_pattern  = (uint8_t)(INV_R(243) & 0xFF);
     out.max_sell_w      = INV_R(245);
     out.solar_sell      = INV_R(247) & 1;
+    out.peak_shave      = (INV_R(280) >> 8) & 1;
+    out.peak_shave_w    = INV_R(293);
     out.tou_enabled     = INV_R(248) & 1;
     out.days            = (uint8_t)((INV_R(248) >> 1) & 0x7F);
     for (int i = 0; i < INV_TOU_SLOTS; i++) {

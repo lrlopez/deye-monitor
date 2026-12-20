@@ -15,7 +15,7 @@
 
 static const lv_color_t IV_TRACK = lv_color_hex(0x21262D);
 
-enum { INFO_CAP, INFO_CHG, INFO_DIS, INFO_GRID, INFO_SOC, INFO_MODE, INFO_N };
+enum { INFO_CAP, INFO_CHG, INFO_DIS, INFO_GRID, INFO_SOC, INFO_MODE, INFO_PEAK, INFO_N };
 
 static lv_obj_t* s_head  = nullptr;               // «Objetivo 25% hasta las 16:00»
 static lv_obj_t* s_sub   = nullptr;               // «Sin carga desde la red - 6000 W»
@@ -101,7 +101,7 @@ int inverter_view_build(lv_obj_t* sec) {
 
     // ── Batería y modo de trabajo ─────────────────────────────────────────────────────────────
     static const char* const KEY[INFO_N] = { "Capacidad", "Carga máxima", "Descarga máxima", "Carga de red",
-                                             "Apagado/baja/reinicio", "Modo" };
+                                             "Apagado/baja/reinicio", "Modo", "Límite de red" };
     for (int i = 0; i < INFO_N; i++) {
         mk_label(sec, 0, y, &FONT_SMALL, C_MUTED, KEY[i]);
         s_info[i] = mk_label(sec, IV_KEY_W, y, &FONT_SMALL, C_WHITE, "--");
@@ -246,6 +246,10 @@ void inverter_view_refresh() {
     snprintf(b, sizeof(b), "%u%% / %u%% / %u%%", (unsigned)c.soc_shutdown, (unsigned)c.soc_low, (unsigned)c.soc_restart);
     lv_label_set_text(s_info[INFO_SOC], b);
     lv_label_set_text(s_info[INFO_MODE], MODE[c.mode]);
+    // Grid Peak Shaving: importación máxima de la red (carga de batería + casa)
+    if (c.peak_shave) snprintf(b, sizeof(b), "Activado, %u W", (unsigned)c.peak_shave_w);
+    else              snprintf(b, sizeof(b), "Desactivado (%u W)", (unsigned)c.peak_shave_w);
+    lv_label_set_text(s_info[INFO_PEAK], b);
 
     if (age_min == 0) snprintf(b, sizeof(b), "Leído hace menos de 1 min. Se cambia en Control.");
     else if (age_min < 120) snprintf(b, sizeof(b), "Leído hace %u min. Se cambia en Control.", (unsigned)age_min);

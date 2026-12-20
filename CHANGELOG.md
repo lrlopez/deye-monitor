@@ -9,6 +9,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Añadido
 
 - **El tiempo también en la web**: icono y temperatura en la barra superior del panel web y, al pulsarlos, la previsión de hoy y mañana (máx./mín., lluvia y producción solar estimada). `/api/data` incluye un objeto `weather` (o `null` si está desactivado o sin datos).
+- **Límite de importación de la red** (*Grid Peak Shaving*) en Configuración → Batería, solo de consulta: el bloque de configuración se amplía a 204–293 (registro 280, bit 8, y 293 en W). Pendiente de comprobar en el SG05 antes de permitir cambiarlo desde Control; el valor en bruto sale en el registro de depuración.
 
 ## [v4.9.0] - 2026-12-20
 

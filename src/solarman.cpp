@@ -170,7 +170,7 @@ bool SolarmanClient::configDue() {
     return never || elapsed >= period;
 }
 
-// Registros 204..279 en una sola petición, que incluye la capacidad de la batería
+// Registros 204..293 en una sola petición, que incluye la capacidad de la batería
 void SolarmanClient::readConfig(WiFiClient& client) {
     _cfg_try_ms = millis() | 1;                       // |1: nunca 0, que significa «sin intentos»
     uint16_t regs[INV_CFG_COUNT];
@@ -189,6 +189,11 @@ void SolarmanClient::readConfig(WiFiClient& client) {
     if (!_cfg.valid)
         APP_LOGI("Solarman", "Configuración del inversor leída: %u Ah, modo %u, programación %s",
                  (unsigned)c.cap_ah, (unsigned)c.mode, c.tou_enabled ? "activada" : "desactivada");
+    // Límite de importación (sin verificar): el valor en bruto, para compararlo con el panel del inversor
+    if (!_cfg.valid || regs[280 - INV_CFG_BASE] != _cfg_raw[280 - INV_CFG_BASE] ||
+        regs[293 - INV_CFG_BASE] != _cfg_raw[293 - INV_CFG_BASE])
+        APP_LOGI("Solarman", "Grid Peak Shaving: reg 280 = 0x%04X, reg 293 = %u W",
+                 (unsigned)regs[280 - INV_CFG_BASE], (unsigned)regs[293 - INV_CFG_BASE]);
     storeConfig(regs, c);
 }
 

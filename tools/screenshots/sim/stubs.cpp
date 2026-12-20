@@ -62,6 +62,7 @@ static InvConfig mock_inv_cfg() {
     c.valid = true; c.cap_ah = 628; c.max_charge_a = 100; c.max_discharge_a = 120; c.grid_charge_a = 40;
     c.soc_shutdown = 20; c.soc_low = 25; c.soc_restart = 50; c.grid_charge = true; c.mode = 2;
     c.energy_pattern = 1; c.max_sell_w = 3500; c.solar_sell = true; c.grid_charge_soc = 30;
+    c.peak_shave = true; c.peak_shave_w = 3000;
     c.tou_enabled = true; c.days = 0x1F;   // de lunes a viernes
     static const uint16_t st[INV_TOU_SLOTS] = { 0, 240, 480, 720, 960, 1320 };
     static const uint8_t soc[INV_TOU_SLOTS] = { 100, 90, 25, 25, 24, 100 };

@@ -1352,13 +1352,14 @@ void test_battery_voltage_validator() {
 }
 
 // ── Configuración del inversor y programación horaria (inv_config.h) ──────
-// Volcado real (2026-12-19) de los registros 204..279 de un SUN-6K-SG05
+// Volcado real (2026-12-19) de los registros 204..279 de un SUN-6K-SG05; 280-293, inventados (peak shaving)
 static const uint16_t INV_DUMP[INV_CFG_COUNT] = {
     628, 4500, 10, 90, 0, 0, 40, 120, 0, 1, 0, 8, 990, 20, 50, 25, 4600, 5200, 4750, 240,     // 204-223
     1440, 4900, 30, 40, 4900, 30, 40, 0, 1, 0, 0, 0, 5100, 95, 5400, 100, 0, 0, 0, 1,         // 224-243
     2, 3500, 0, 1, 255, 0,                                                                    // 244-249
     0, 400, 800, 1200, 1600, 2200,  6000, 6000, 6000, 6000, 6000, 6000,                       // 250-261
-    4900, 4900, 4900, 4900, 4900, 4900,  100, 90, 25, 25, 24, 100,  5, 5, 4, 4, 4, 5 };       // 262-279
+    4900, 4900, 4900, 4900, 4900, 4900,  100, 90, 25, 25, 24, 100,  5, 5, 4, 4, 4, 5,         // 262-279
+    0x2100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3000 };                                       // 280-293 (inventados)
 
 static InvConfig inv_from_dump(int reg = -1, uint16_t val = 0) {
     uint16_t r[INV_CFG_COUNT];
@@ -1522,6 +1523,8 @@ void test_inv_work_mode_fields() {
     TEST_ASSERT_EQUAL_UINT8(1, c.energy_pattern);
     TEST_ASSERT_EQUAL_UINT16(3500, c.max_sell_w);
     TEST_ASSERT_TRUE(c.solar_sell);
+    TEST_ASSERT_TRUE(c.peak_shave);              // 280 bit 8 (valor inventado 0x2100)
+    TEST_ASSERT_EQUAL_UINT16(3000, c.peak_shave_w);
     TEST_ASSERT_EQUAL_UINT8(30, c.grid_charge_soc);   // Battery Setting 2: Grid Charge, Start 30 %
     c.grid_charge_soc = 35;                      // 229 + 230 en un mismo bloque de contenido
     c.grid_charge_a = 30;
