@@ -105,6 +105,9 @@ int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode > max ? max : g_
 bool logger_verify(const char*, uint32_t, uint8_t) { return true; }
 EspMock ESP; TelegramMock g_tg; BacklightMock g_bl; FakeFS LittleFS; FakeStore g_store;
 #include "telegram.h"
+MqttConfig StorageManager::loadMqttConfig() { MqttConfig c{}; c.port = 1883; strcpy(c.prefix, "deye"); return c; }
+void StorageManager::saveMqttConfig(const MqttConfig&) {}
+uint32_t g_energy_seq = 1;
 TelegramConfig StorageManager::loadTelegramConfig() { TelegramConfig t{}; t.batt_warn = 25; t.batt_threshold = 20; t.notify_solar = t.notify_grid = t.notify_logger = true; return t; }
 BacklightConfig StorageManager::loadBacklightConfig() { BacklightConfig b{}; b.op_pct = 100; b.normal_pct = 70; b.reduced_pct = 10; b.inactivity_enabled = true; b.inactivity_div10 = 6; b.night_enabled = true; b.night_start_h = 22; b.night_end_h = 6; return b; }
 String StorageManager::loadAdminPassword() { return ""; }

@@ -82,7 +82,7 @@ Si no encuentra ninguno, te avisa y puedes escribir la IP a mano.
 Define la **clave de la web de administración** (mínimo 8 caracteres, escrita dos veces). Con ella
 podrás entrar en la página de administración y actualizar el firmware desde el navegador. Es
 opcional, pero **sin clave esas páginas quedan bloqueadas** (ver [Interfaz web](08-interfaz-web.md)).
-Se puede definir más tarde en **Configuración → Acceso web**.
+Se puede definir más tarde en **Configuración → Seguridad**.
 
 ### Paso 4 — Resumen
 
@@ -114,7 +114,7 @@ Configuración ←→ Control ←→ Panel ←→ Gráfica ←→ Estadísticas 
 
 Una vez conectado, el equipo es también una pequeña web. Escribe en cualquier navegador de tu red:
 
-- `http://inversor.local` (el nombre `inversor` se puede cambiar en Configuración → Red), o
-- `http://` seguido de la IP del equipo, que puedes ver en **Configuración → Red**.
+- `http://inversor.local` (el nombre `inversor` se puede cambiar en Configuración → WiFi y red), o
+- `http://` seguido de la IP del equipo, que puedes ver en **Configuración → WiFi y red**.
 
 Más detalles en [Interfaz web](08-interfaz-web.md).

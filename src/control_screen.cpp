@@ -1,4 +1,6 @@
 #include "control_screen.h"
+#include "ui_picker.h"
+#include "ui_keyboard.h"
 #include <Arduino.h>
 #include <stdarg.h>
 #include "app_state.h"
@@ -312,9 +314,6 @@ static int shown_val(int i) {
     return get_val((s_touched & f) ? s_draft : s_base, f);
 }
 
-// Selector con roller (más abajo): `unit` nulo = minutos del día en HH:MM
-typedef void (*PickFn)(int v, int ctx);
-static void picker_open(const char* title, int lo, int hi, int step, int cur, const char* unit, PickFn fn, int ctx);
 
 // El número entre − y + se puede tocar para elegir el valor en una lista; con borde cuando se puede
 static void val_field(lv_obj_t* l, int x, int y) {
@@ -338,7 +337,7 @@ static void val_cb(lv_event_t* e) {
     const int i = (int)(intptr_t)lv_event_get_user_data(e);
     if (!s_writable || !s_base.valid || s_ov_state != OV_NONE) return;
     const RowDef& r = ROWS[i];
-    picker_open(r.label, r.min, r.max, r.step, shown_val(i), r.unit, [](int v, int c) { edit(c, v); }, i);
+    ui_picker_open(r.label, r.min, r.max, r.step, shown_val(i), r.unit, [](int v, int c) { edit(c, v); }, i);
 }
 
 static void step_cb(lv_event_t* e) {
@@ -694,9 +693,9 @@ static void slot_val_cb(lv_event_t* e) {
         if (fld == SL_SOC)   s_sl.soc       = (uint8_t)v;
         slot_ov_paint();
     };
-    if (f == SL_START) picker_open(TTL[f], s_sl_lo, s_sl_hi, 5, s_sl.start_min, nullptr, set, f);
-    if (f == SL_POWER) picker_open(TTL[f], 0, TUNE_INV_MAX_W, 100, s_sl.power_w, "W", set, f);
-    if (f == SL_SOC)   picker_open(TTL[f], tou_cfg().soc_shutdown, 100, 1, s_sl.soc, "%", set, f);
+    if (f == SL_START) ui_picker_open(TTL[f], s_sl_lo, s_sl_hi, 5, s_sl.start_min, nullptr, set, f);
+    if (f == SL_POWER) ui_picker_open(TTL[f], 0, TUNE_INV_MAX_W, 100, s_sl.power_w, "W", set, f);
+    if (f == SL_SOC)   ui_picker_open(TTL[f], tou_cfg().soc_shutdown, 100, 1, s_sl.soc, "%", set, f);
 }
 
 static void slot_ov_open(int i) {
@@ -788,109 +787,6 @@ static void build_slot_overlay() {
     show(s_sl_ov, false);
 }
 
-// ── Selector con roller ───────────────────────────────────────────────────
-// Lista de lo..hi de `step` en `step`; si el valor actual cae fuera de la rejilla (42 A con paso 5) entra
-// también en su sitio, para que Aceptar sin mover el roller no lo cambie.
-static const int PK_MAX = 300;                 // 00:00..23:55 de 5 en 5 son 288
-static lv_obj_t* s_pk_ov     = nullptr;
-static lv_obj_t* s_pk_title  = nullptr;
-static lv_obj_t* s_pk_roller = nullptr;
-static PickFn    s_pk_fn     = nullptr;
-static int       s_pk_ctx    = 0;
-static uint16_t  s_pk_vals[PK_MAX];
-static int       s_pk_n      = 0;
-
-static void picker_open(const char* title, int lo, int hi, int step, int cur, const char* unit, PickFn fn, int ctx) {
-    if (!s_pk_ov || step <= 0 || hi < lo) return;
-    char* opts = (char*)lv_malloc(PK_MAX * 12);
-    if (!opts) return;
-    size_t len = 0;
-    int sel = -1;
-    s_pk_n = 0;
-    auto add = [&](int v) {
-        if (s_pk_n >= PK_MAX) return;
-        if (v == cur) sel = s_pk_n;
-        s_pk_vals[s_pk_n++] = (uint16_t)v;
-        if (unit) len += snprintf(opts + len, 12, "%s%d %s", len ? "\n" : "", v, unit);
-        else      len += snprintf(opts + len, 12, "%s%02d:%02d", len ? "\n" : "", v / 60, v % 60);
-    };
-    const bool in_range = cur >= lo && cur <= hi;
-    for (int v = lo; v <= hi; v += step) {
-        if (in_range && sel < 0 && cur < v) add(cur);
-        add(v);
-    }
-    if (in_range && sel < 0) add(cur);
-    if (sel < 0) sel = cur > hi ? s_pk_n - 1 : 0;
-    lv_roller_set_options(s_pk_roller, opts, LV_ROLLER_MODE_NORMAL);
-    lv_free(opts);
-    lv_roller_set_selected(s_pk_roller, (uint32_t)sel, LV_ANIM_OFF);
-    lv_label_set_text(s_pk_title, title);
-    s_pk_fn = fn;
-    s_pk_ctx = ctx;
-    show(s_pk_ov, true);
-    lv_obj_move_foreground(s_pk_ov);
-}
-
-static void build_picker() {
-    s_pk_ov = lv_obj_create(lv_layer_top());
-    lv_obj_remove_style_all(s_pk_ov);
-    lv_obj_set_size(s_pk_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
-    lv_obj_set_style_bg_color(s_pk_ov, C_OVERLAY, 0);
-    lv_obj_set_style_bg_opa(s_pk_ov, LV_OPA_60, 0);
-    lv_obj_add_flag(s_pk_ov, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(s_pk_ov, LV_OBJ_FLAG_SCROLLABLE);
-
-    const int PW = SX(280), PAD = SX(12), IW = PW - 2 * PAD;
-    lv_obj_t* p = lv_obj_create(s_pk_ov);
-    lv_obj_set_size(p, PW, LV_SIZE_CONTENT);
-    lv_obj_center(p);
-    lv_obj_set_style_bg_color(p, C_CARD, 0);
-    lv_obj_set_style_border_color(p, C_BORDER, 0);
-    lv_obj_set_style_border_width(p, 1, 0);
-    lv_obj_set_style_radius(p, UI_RADIUS, 0);
-    lv_obj_set_style_pad_all(p, PAD, 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
-
-    int y = 0;
-    s_pk_title = mk_label(p, &FONT_NORMAL, C_WHITE, "");
-    lv_obj_set_width(s_pk_title, IW);
-    lv_obj_set_style_text_align(s_pk_title, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(s_pk_title, 0, y);
-    y += FONT_NORMAL_SIZE + SY(8);
-
-    s_pk_roller = lv_roller_create(p);
-    lv_obj_set_width(s_pk_roller, IW);
-    lv_obj_set_pos(s_pk_roller, 0, y);
-    lv_obj_set_style_text_font(s_pk_roller, &FONT_LARGE, 0);
-    lv_obj_set_style_text_line_space(s_pk_roller, SY(6), 0);
-    lv_obj_set_style_text_align(s_pk_roller, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_bg_color(s_pk_roller, C_LIST, 0);
-    lv_obj_set_style_text_color(s_pk_roller, C_MUTED, 0);
-    lv_obj_set_style_border_color(s_pk_roller, C_BORDER, 0);
-    lv_obj_set_style_border_width(s_pk_roller, 1, 0);
-    lv_obj_set_style_bg_color(s_pk_roller, C_ACCENT, LV_PART_SELECTED);
-    lv_obj_set_style_bg_opa(s_pk_roller, LV_OPA_COVER, LV_PART_SELECTED);
-    lv_obj_set_style_text_color(s_pk_roller, C_WHITE, LV_PART_SELECTED);
-    lv_obj_set_style_text_font(s_pk_roller, &FONT_LARGE, LV_PART_SELECTED);
-    lv_roller_set_options(s_pk_roller, "0", LV_ROLLER_MODE_NORMAL);
-    lv_roller_set_visible_row_count(s_pk_roller, SCREEN_HEIGHT >= 400 ? 5 : 3);
-    lv_obj_update_layout(s_pk_roller);
-    y += lv_obj_get_height(s_pk_roller) + SY(10);
-
-    const int bw = (IW - SX(8)) / 2, bh = FONT_NORMAL_SIZE + SY(14);
-    lv_obj_t* cancel = mk_btn(p, bw, bh, "Cancelar", C_GBTN);
-    lv_obj_set_pos(cancel, 0, y);
-    lv_obj_add_event_cb(cancel, [](lv_event_t*) { show(s_pk_ov, false); }, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* ok = mk_btn(p, bw, bh, "Aceptar", C_BTN);
-    lv_obj_set_pos(ok, IW - bw, y);
-    lv_obj_add_event_cb(ok, [](lv_event_t*) {
-        show(s_pk_ov, false);
-        const uint32_t k = lv_roller_get_selected(s_pk_roller);
-        if (s_pk_fn && (int)k < s_pk_n) s_pk_fn(s_pk_vals[k], s_pk_ctx);
-    }, LV_EVENT_CLICKED, nullptr);
-    show(s_pk_ov, false);
-}
-
 static void select_tab(int t) {
     s_cur_tab = t;
     for (int k = 0; k < TAB_N; k++) {
@@ -979,7 +875,6 @@ void control_screen_init(lv_obj_t* tile) {
 
     build_overlay();
     build_slot_overlay();
-    build_picker();
     build_prof_menu();
     build_name_dlg();
     build_pin_pad();
@@ -1055,7 +950,7 @@ static void paint() {
     // Pie
     const int n = count_changes(s_base, target_cfg(), ch);
     if (!s_writable) {
-        lv_label_set_text(s_foot_lbl, "Solo consulta. Permite los cambios en Configuración > Inversor.");
+        lv_label_set_text(s_foot_lbl, "Solo consulta. Permite los cambios en Configuración > Seguridad.");
         lv_obj_set_style_text_color(s_foot_lbl, C_MUTED, 0);
     } else if (s_waiting && s_ov_state == OV_NONE) {
         lv_label_set_text(s_foot_lbl, "Esperando al inversor...");
@@ -1832,6 +1727,7 @@ static void build_name_dlg() {
 
     s_nd_kb = lv_keyboard_create(s_nd);
     lv_obj_set_size(s_nd_kb, SCREEN_WIDTH, SCREEN_HEIGHT - y);
+    ui_keyboard_style(s_nd_kb);
     lv_obj_align(s_nd_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_keyboard_set_textarea(s_nd_kb, s_nd_ta);
     lv_obj_add_event_cb(s_nd_kb, [](lv_event_t*) { name_dlg_save(); }, LV_EVENT_READY, nullptr);
@@ -1840,7 +1736,7 @@ static void build_name_dlg() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════
-// PIN opcional (Configuración → Inversor): se pide antes de aplicar y de cambiar perfiles
+// PIN opcional (Configuración → Seguridad): se pide antes de aplicar y de cambiar perfiles
 // ═════════════════════════════════════════════════════════════════════════
 static lv_obj_t* s_pp       = nullptr;
 static lv_obj_t* s_pp_dots  = nullptr;

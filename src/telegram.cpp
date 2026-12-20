@@ -496,7 +496,7 @@ String TelegramBot::cmdPerfiles() const {
     if (!pr.cfg_valid) r += "\n\n_Aún no se ha leído la configuración del inversor._";
     else if (pr.in_use < 0) r += "\n\nEl inversor no coincide con ningún perfil.";
     if (!Storage.loadInvWritable())
-        r += "\n\n⚠️ Los cambios en el inversor no están permitidos (pantalla: Configuración > Inversor).";
+        r += "\n\n⚠️ Los cambios en el inversor no están permitidos (pantalla: Configuración > Seguridad).";
     else
         r += "\n\nPara aplicar uno: /perfil _nombre o número_";
     return r;

@@ -43,6 +43,13 @@ lv_obj_t* find_dropdown(lv_obj_t* o) {
     for (uint32_t i = 0; i < n; i++) { lv_obj_t* r = find_dropdown(lv_obj_get_child(o, i)); if (r) return r; }
     return nullptr;
 }
+lv_obj_t* find_slider(lv_obj_t* o) {
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return nullptr;
+    if (lv_obj_check_type(o, &lv_slider_class)) return o;
+    uint32_t n = lv_obj_get_child_count(o);
+    for (uint32_t i = 0; i < n; i++) { lv_obj_t* r = find_slider(lv_obj_get_child(o, i)); if (r) return r; }
+    return nullptr;
+}
 // Área desplazable de Configuración (el primer hijo desplazable de la pantalla)
 static lv_obj_t* cfg_body(lv_obj_t* scr) {
     for (uint32_t i = 0; i < lv_obj_get_child_count(scr); i++) {
@@ -202,31 +209,55 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         lv_obj_t* ta = find_ph(scr, "0"); if (ta) { lv_obj_send_event(ta, LV_EVENT_FOCUSED, nullptr); lv_obj_add_state(ta, LV_STATE_FOCUSED); }
         run(600);
     }
-    else if (!strcmp(name, "cfg_inv_pin")) {            // Inversor, parte inferior: permitir cambios y PIN
+    else if (!strcmp(name, "cfg_inv_pin")) {            // Seguridad, parte inferior: permitir cambios y PIN
         config_screen_init(scr);
-        click_label(scr, "Inversor"); run(300);
-        lv_obj_t* l = find_label(scr, "PIN Control");
+        click_label(scr, "Seguridad"); run(300);
+        lv_obj_t* l = find_label(scr, "PIN");
         if (l) { lv_obj_scroll_to_view_recursive(l, LV_ANIM_OFF); }
         run(300);
     }
+    else if (!strncmp(name, "cfg_dirty", 9) || !strcmp(name, "cfg_leave")) {          // cambios sin guardar: cfg_dirty (menú) / cfg_dirty_sec / cfg_dirty_rst / cfg_leave
+        config_screen_init(scr);
+        click_label(scr, "Pantalla"); run(200);
+        extern lv_obj_t* find_slider(lv_obj_t*); lv_obj_t* sl = find_slider(scr);
+        if (sl) { lv_slider_set_value(sl, 60, LV_ANIM_OFF); lv_obj_send_event(sl, LV_EVENT_VALUE_CHANGED, nullptr); }
+        g_now_ms += 400; config_screen_tick(); run(200);
+        if (!strcmp(name, "cfg_dirty") || !strcmp(name, "cfg_dirty_rst")) {
+            lv_obj_send_event(find_label(scr, LV_SYMBOL_LEFT "  Pantalla"), LV_EVENT_CLICKED, nullptr); run(200);
+        }
+        if (!strcmp(name, "cfg_dirty_rst")) {
+            click_label(scr, "WiFi y red"); run(200);
+            lv_obj_t* dd = find_dropdown(scr); if (dd) { lv_dropdown_set_selected(dd, 1); }
+            g_now_ms += 400; config_screen_tick(); run(200);
+        }
+        if (!strcmp(name, "cfg_leave")) { config_screen_set_active(true); config_screen_set_active(false); }
+        run(300);
+    }
+    else if (!strcmp(name, "cfg_picker")) {             // selector de rueda al tocar el valor de un deslizador
+        config_screen_init(scr); click_label(scr, "Pantalla"); run(200);
+        lv_obj_t* v = find_label(scr, "100 %");
+        if (v) lv_obj_send_event(v, LV_EVENT_CLICKED, nullptr);
+        run(300);
+    }
     else if (!strncmp(name, "cfgs", 4)) {               // cfgs0..cfgs8 = secciones de Configuración (orden de SEC_*)
-        static const char* ti[] = { "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla",
-                                    "Tiempo", "Acceso web", "Actualizaciones", "Datos" };
+        static const char* ti[] = { "WiFi y red", "Inversor", "Mi instalaci\xC3\xB3n", "Pantalla", "Tiempo", "Avisos",
+                                    "Seguridad", "Sistema", "Bater\xC3\xAD\x61 del inversor" };
         config_screen_init(scr);
         click_label(scr, ti[atoi(name + 4)]);
         run(300);
+        if (strchr(name, 'b')) { lv_obj_scroll_to_y(cfg_body(scr), 10000, LV_ANIM_OFF); run(300); }   // cfgsNb: parte final
         g_now_ms += 6000; config_screen_tick(); run(100);   // IP y señal WiFi del refresco periódico
     }
     else if (!strncmp(name, "batt_", 5)) {              // «Batería»: batt_info (parte inferior) / batt_none (sin leer) / batt_dayoff
         extern InvConfig g_inv_cfg; extern uint32_t g_inv_cfg_ms;
         if (!strcmp(name, "batt_none"))   { g_inv_cfg = InvConfig(); g_inv_cfg_ms = 0; }
         if (!strcmp(name, "batt_dayoff")) { g_inv_cfg.days = 0x60; g_inv_cfg.slot[0].start_min = 90; }   // fin de semana; un tramo cruza medianoche
-        config_screen_init(scr); click_label(scr, "Bater\xC3\xAD\x61"); run(300);
+        config_screen_init(scr); click_label(scr, "Bater\xC3\xAD\x61 del inversor"); run(300);
         if (!strcmp(name, "batt_info")) { lv_obj_scroll_to_y(cfg_body(scr), 10000, LV_ANIM_OFF); run(300); }
     }
     else if (!strncmp(name, "upd_", 4)) {               // «Actualizaciones»: upd_idle / upd_list / upd_busy / upd_error / upd_pick
         extern int g_fw_mock;
-        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(300);
+        config_screen_init(scr); click_label(scr, "Sistema"); run(300);
         if (strcmp(name, "upd_idle")) {
             g_fw_mock = !strcmp(name, "upd_busy") ? 2 : !strcmp(name, "upd_error") ? 3 : 1;
             g_now_ms += 600; config_screen_tick(); run(300);
@@ -389,7 +420,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     else if (!strcmp(name, "msgbox_long")) {            // botones con textos largos (borrado de datos, paso final)
-        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(200);
+        config_screen_init(scr); click_label(scr, "Sistema"); run(200);
         lv_obj_t* mbox = lv_msgbox_create(nullptr);
         lv_msgbox_add_title(mbox, LV_SYMBOL_WARNING " CONFIRMACI\xC3\x93N FINAL");
         lv_msgbox_add_text(mbox, "El historial NO se podr\xC3\xA1 recuperar. \xC2\xBF" "Borrarlo definitivamente?");
@@ -399,7 +430,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     else if (!strcmp(name, "msgbox") || !strcmp(name, "msgbox_old")) {   // cuadro de confirmación (modal)
-        config_screen_init(scr); click_label(scr, "Actualizaciones"); run(200);
+        config_screen_init(scr); click_label(scr, "Sistema"); run(200);
         lv_obj_t* mbox = lv_msgbox_create(nullptr);
         lv_msgbox_add_title(mbox, "Actualizar firmware");
         lv_msgbox_add_text(mbox, "\xC2\xBFInstalar v4.5.2? El equipo se reiniciar\xC3\xA1 al terminar.");

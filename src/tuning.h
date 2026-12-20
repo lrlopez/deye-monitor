@@ -172,7 +172,7 @@
   #define TUNE_WX_GEO_STACK         6144   // B de pila de la tarea de la búsqueda de localidad (solo mientras busca)
 #endif
 #ifndef TUNE_INV_VIEW_REREAD_MS
-  #define TUNE_INV_VIEW_REREAD_MS  60000UL // Configuración → Batería abierta: releer la configuración del inversor cada minuto
+  #define TUNE_INV_VIEW_REREAD_MS  60000UL // Configuración → Batería del inversor abierta: releer la configuración del inversor cada minuto
 #endif
 #ifndef TUNE_INV_VIEW_READ_TIMEOUT_MS
   #define TUNE_INV_VIEW_READ_TIMEOUT_MS 20000UL // botón Actualizar: sin lectura nueva en este tiempo, se avisa

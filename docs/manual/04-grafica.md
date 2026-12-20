@@ -50,4 +50,4 @@ serie en ese punto (en la vista de siete días, con el día y la hora). Toca el 
 !!! note "Escala del eje vertical"
     Por defecto la escala se ajusta sola a los valores del día (**autoescalado**). Si prefieres una
     escala fija, desactiva el autoescalado y elige el máximo en kW en
-    [Configuración → Gráfica](07-configuracion.md#grafica).
+    [Configuración → Pantalla](07-configuracion.md#pantalla).

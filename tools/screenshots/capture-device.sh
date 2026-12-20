@@ -37,7 +37,9 @@ shot stats pantalla-estadisticas;       shot chart pantalla-grafica
 shot chart_week pantalla-grafica-semana; shot chart_hidden pantalla-grafica-leyenda
 shot profile pantalla-perfil
 shot config_menu config-menu;           shot config_inv_bad config-validacion
-i=0; for n in wifi inversor bateria grafica telegram pantalla tiempo acceso-web actualizaciones datos; do shot cfgs$i config-$n; i=$((i+1)); done
+i=0; for n in wifi inversor instalacion pantalla tiempo avisos seguridad sistema bateria; do shot cfgs$i config-$n; i=$((i+1)); done
+shot cfg_dirty config-cambios;          shot cfg_dirty_rst config-guardar-reiniciar
+shot cfg_leave config-salir;            shot cfg_picker config-selector
 shot batt_info config-bateria-detalle
 shot upd_pick config-actualizaciones-version
 shot ctl_mode control-modo;            shot ctl_batt control-bateria
@@ -49,7 +51,7 @@ shot ctl_tou control-horario;           shot ctl_tou_slot control-tramo
 shot ctl_tou_edit control-horario-borrador; shot ctl_tou_review control-horario-revision
 shot ctl_prof control-perfiles;          shot ctl_prof_menu control-perfil-menu
 shot ctl_prof_new control-perfil-nuevo;  shot ctl_prof_review control-perfil-revision
-shot ctl_pin control-pin;                shot cfg_inv_pin config-inversor-pin
+shot ctl_pin control-pin
 shot ctl_peak control-limite-red;       shot ctl_peak_review control-limite-red-revision
 shot ctl_pick_w control-selector
 shot wx_dash pantalla-tiempo;            shot wx_popup pantalla-prevision

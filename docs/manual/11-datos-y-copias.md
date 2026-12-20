@@ -21,7 +21,7 @@ volver a arrancar completa lo que puede con lo que ya tenía guardado de esa hor
 
 !!! note "Hora y día correctos"
     El historial depende de la hora del equipo, que se sincroniza por internet (NTP) al conectar la
-    WiFi, y de la **zona horaria** elegida en [Configuración → Red](07-configuracion.md#red): de ella
+    WiFi, y de la **zona horaria** elegida en [Configuración → WiFi y red](07-configuracion.md#wifi-y-red): de ella
     depende dónde empieza y termina cada día. Los días de cambio de hora (23 o 25 horas) se tratan
     correctamente.
 
@@ -64,7 +64,7 @@ fichero y permite restaurarlo después, por ejemplo en un equipo nuevo:
 
 ## Borrar el historial
 
-Si quieres empezar de cero, **Configuración → Datos → Borrar todo el historial** (o la tarjeta
+Si quieres empezar de cero, **Configuración → Sistema → Borrar todo el historial** (o la tarjeta
 **Borrar historial** de la web) elimina todas las medidas. Es **irreversible**, por eso pide **dos
 confirmaciones seguidas**. La configuración no se toca. El equipo se reinicia para recrear el
 almacenamiento vacío.

@@ -132,7 +132,7 @@ se instala nada** y el equipo sigue funcionando con la versión actual.
     antes de activar la imagen: si se rechaza, no se instala nada. Las versiones hasta la 4.4.2 no
     llevan la marca y cuentan como modelo 1 (por eso la protección solo empieza a actuar desde la
     primera versión que la incluye: una 4.4.2 ya instalada no puede aplicarla). Lo mismo puede hacerse **desde la pantalla táctil**
-    (Configuración → Actualizaciones, ver [Configuración](07-configuracion.md#actualizaciones)).
+    (Configuración → Sistema, ver [Configuración](07-configuracion.md#sistema)).
 
 !!! note "Si falla la descarga"
     Si GitHub cambiara de autoridad certificadora, la descarga automática podría fallar «cerrada» (por

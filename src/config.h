@@ -43,7 +43,7 @@
 // ── NTP ───────────────────────────────────────────────────────────────────
 #define NTP_SERVER1     "es.pool.ntp.org"
 #define NTP_SERVER2     "time.cloudflare.com"
-// La zona horaria se elige en Configuración → Red (tz_presets.h); la 0, España peninsular
+// La zona horaria se elige en Configuración → WiFi y red (tz_presets.h); la 0, España peninsular
 // ("CET-1CEST,M3.5.0,M10.5.0/3"), es la de fábrica.
 
 // ── Modbus ────────────────────────────────────────────────────────────────

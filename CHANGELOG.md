@@ -6,6 +6,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Configuración reorganizada en 9 tarjetas (3×3), agrupadas por para qué sirven**: conectar el equipo (**WiFi y red**, **Inversor**, **Mi instalación**), lo que se ve y avisa (**Pantalla**, **Tiempo**, **Avisos**) y mantenerlo (**Seguridad**, **Sistema**, **Batería del inversor**). «Inversor» se parte en la conexión con el datalogger (con el estado de la conexión) y **Mi instalación** (potencias, capacidad y tensión de la batería); **Pantalla** incluye la gráfica; **Avisos** reúne Telegram y **MQTT/Home Assistant, que ya se puede configurar desde la pantalla**; **Seguridad** reúne la clave web, el permiso de cambios en el inversor y el PIN de Control; **Sistema** reúne versión, actualizaciones, reiniciar y borrar el historial. **Batería del inversor** tiene un botón **Cambiar en Control**. El menú cabe sin desplazar y las secciones ya no repiten su título.
+- **Cambios sin guardar a la vista**: punto ámbar en la tarjeta de cada sección con cambios y, abajo, **Descartar** (vuelve a lo guardado, con confirmación) y **Guardar** con la lista de secciones cambiadas; sin cambios, la barra desaparece y el menú gana su sitio. «Reiniciar sin guardar» pasa a Sistema. Si guardar va a reiniciar (WiFi, logger, mDNS o zona horaria), el botón dice **Guardar y reiniciar**. Al salir de Configuración con cambios, un aviso ofrece Volver, Descartar o Guardar.
+- **Resúmenes del menú que dicen si todo va bien**: «Conectado, hace 5 s» o «Sin respuesta» en rojo (Inversor), «Telegram activo, 4 avisos» (Avisos), «Hay una versión nueva» en verde (Sistema), «Sin clave web» en amarillo (Seguridad)…
+- **Valores con rueda en Configuración**: tocar el número de un deslizador (brillos, espera, umbrales de Telegram, máximo de la gráfica) o las horas del horario nocturno abre el mismo selector de rueda que Control.
+- **Ayuda en línea**: una línea gris bajo los ajustes menos obvios (tensión nominal, horario nocturno, mDNS, PIN, MQTT…).
+- **Teclado más legible en las pantallas grandes**: las teclas usan la letra de la interfaz de cada placa (en la Guition de 7" se veía diminuta). Vale para Configuración, Control y el asistente de primer arranque.
+
 ## [v4.10.0] - 2026-12-20
 
 ### Añadido

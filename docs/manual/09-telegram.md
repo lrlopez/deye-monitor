@@ -11,12 +11,12 @@ puertos en tu router: es el propio equipo quien contacta con Telegram.
 2. Abre una conversación con tu nuevo bot y pulsa **Iniciar** (o envía cualquier mensaje).
 3. Averigua tu **Chat ID**: la forma más sencilla es escribir a un bot como **@userinfobot**, que te
    responde con tu identificador numérico.
-4. En el equipo, abre **Configuración → Telegram** (o la tarjeta **Telegram** de la
+4. En el equipo, abre **Configuración → Avisos** (o la tarjeta **Telegram** de la
    [web de administración](08-interfaz-web.md#administracion)), escribe el token y el Chat ID y
    guarda.
 5. Pulsa **Probar**: el bot te enviará un mensaje de confirmación.
 
-![Configuración de Telegram](img/config-telegram.png)
+![Configuración de Telegram](img/config-avisos.png)
 
 !!! note "Seguridad"
     El bot **solo responde al Chat ID configurado**: si alguien más le escribe, no obtiene nada. No

@@ -13,7 +13,7 @@ El equipo no recibe lecturas del inversor.
 
 - **¿Tiene WiFi?** Si el icono de la barra superior está gris o el aviso lo indica, el problema es la
   red: comprueba tu router, la señal en el lugar donde está el equipo y que la contraseña no haya
-  cambiado (en **Configuración → WiFi**).
+  cambiado (en **Configuración → WiFi y red**).
 - **¿Ha cambiado la IP del stick?** Si tu router le asigna una dirección distinta tras un reinicio,
   el equipo deja de encontrarlo. Se **redescubre solo** al cabo de un rato sin comunicación, pero
   puedes forzarlo pulsando el botón de localización en **Configuración → Inversor** (con el número
@@ -28,34 +28,34 @@ El equipo no recibe lecturas del inversor.
 
 Compara los totales del día con SolarmanPV. Pequeñas diferencias de décimas de kWh son normales (los
 totales del inversor se actualizan por su cuenta). Si la diferencia es grande, comprueba que el número
-de serie es el de **tu** inversor y que **Inv. máx W**, **Red máx W** y **Cap. bat. Wh** en
-[Configuración → Inversor](07-configuracion.md#inversor) son correctos (afectan a las escalas y a la
+de serie es el de **tu** inversor y que **Inversor (W)**, **Red (W)** y **Capacidad (Wh)** en
+[Configuración → Mi instalación](07-configuracion.md#mi-instalacion) son correctos (afectan a las escalas y a la
 estimación de autonomía, no a los totales).
 
 ## La hora o los días del historial no son correctos
 
-Comprueba la **zona horaria** en [Configuración → Red](07-configuracion.md#red) y que el equipo tiene
+Comprueba la **zona horaria** en [Configuración → WiFi y red](07-configuracion.md#wifi-y-red) y que el equipo tiene
 salida a internet (la hora se sincroniza por NTP). Un equipo sin internet puede arrancar con la hora
 en blanco hasta que la consigue.
 
 ## No consigo abrir la web
 
-- Si `http://inversor.local` no responde, prueba con la **IP** (en **Configuración → Red**): algunos
+- Si `http://inversor.local` no responde, prueba con la **IP** (en **Configuración → WiFi y red**): algunos
   móviles y ordenadores no resuelven los nombres `.local`.
 - Si la administración (`/admin`) o la actualización (`/update`) devuelven un **error 403**, es que
-  **no hay clave de administración definida**: defínela en **Configuración → Acceso web**.
+  **no hay clave de administración definida**: defínela en **Configuración → Seguridad**.
 - Si aparece un **error 429**, has fallado la clave varias veces seguidas: espera el tiempo
   indicado.
 - Comprueba que el dispositivo desde el que accedes está en **la misma red** que el equipo.
 
 ## Olvidé la clave de administración
 
-La clave se puede **cambiar** (no consultar) desde **Configuración → Acceso web** en la pantalla
+La clave se puede **cambiar** (no consultar) desde **Configuración → Seguridad** en la pantalla
 táctil, sin necesidad de conocer la anterior. Escribe una nueva y pulsa **Guardar**.
 
 ## No me llegan los avisos de Telegram
 
-1. En **Configuración → Telegram** pulsa **Probar**. Si no llega nada, revisa el **token** y el
+1. En **Configuración → Avisos** pulsa **Probar**. Si no llega nada, revisa el **token** y el
    **Chat ID** y que hayas pulsado *Iniciar* en la conversación con tu bot.
 2. Comprueba que no estén **silenciados** (`/activar` los reactiva).
 3. Comprueba que está marcado el tipo de aviso que esperabas (Solar, Red, Logger).
@@ -74,7 +74,7 @@ táctil, sin necesidad de conocer la anterior. Escribe una nueva y pulsa **Guard
 
 Solo se muestra cuando la batería se carga o descarga con más de 100 W durante un rato, y si el
 resultado es razonable (menos de 48 horas). Comprueba también la **capacidad de la batería** en
-Configuración → Inversor.
+Configuración → Mi instalación.
 
 ## Aparece «Poco espacio en la memoria flash»
 

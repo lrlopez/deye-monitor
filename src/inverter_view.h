@@ -1,12 +1,16 @@
 #pragma once
 #include <lvgl.h>
 
-// Contenido de Configuración → «Batería»: lo que el inversor tiene configurado (batería, modo de trabajo y
+// Contenido de Configuración → «Batería del inversor»: lo que el inversor tiene configurado (batería, modo de trabajo y
 // programación horaria) y el tramo vigente. Solo lectura (se cambia en la pantalla Control). Los datos los lee solarmanTask (g_inv_cfg).
 
-// Crea los widgets dentro de la tarjeta de la sección, por debajo de su título. Devuelve la altura que
-// necesita el contenido (sin contar el relleno de la tarjeta).
-int  inverter_view_build(lv_obj_t* section);
+// Alto de la fila de botones de arriba («Actualizar» a la derecha; Configuración pone «Cambiar en Control»
+// a la izquierda, con el mismo alto).
+#define INV_VIEW_BTN_H  (FONT_SMALL_SIZE + SY(12))
+
+// Crea los widgets dentro de `section` (posiciones absolutas), empezando en y0 con la fila de botones.
+// Devuelve la y final que ocupa el contenido.
+int  inverter_view_build(lv_obj_t* section, int y0);
 
 // Pide a solarmanTask una lectura nueva de la configuración. `user`: pulsado «Actualizar» (el pie dice
 // «Leyendo...» hasta que llega o se agota TUNE_INV_VIEW_READ_TIMEOUT_MS).

@@ -27,7 +27,7 @@ const char* inv_remote_err_text(InvRemoteErr e) {
     switch (e) {
         case IR_OK:       return "Pedido: se aplicar\xC3\xA1 en la pr\xC3\xB3xima conexi\xC3\xB3n con el inversor.";
         case IR_NOCHANGE: return "El inversor ya tiene los ajustes de este perfil.";
-        case IR_DISABLED: return "Los cambios en el inversor no est\xC3\xA1n permitidos (pantalla: Configuraci\xC3\xB3n > Inversor).";
+        case IR_DISABLED: return "Los cambios en el inversor no est\xC3\xA1n permitidos (pantalla: Configuraci\xC3\xB3n > Seguridad).";
         case IR_NOPROF:   return "Ese perfil no existe o est\xC3\xA1 da\xC3\xB1\x61\x64o.";
         case IR_NODATA:   return "A\xC3\xBAn no se ha le\xC3\xAD\x64o la configuraci\xC3\xB3n del inversor.";
         case IR_BUSY:     return "Hay otro cambio en curso. Int\xC3\xA9ntalo en un momento.";

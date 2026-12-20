@@ -28,9 +28,9 @@ cinco segundos.
 | **Carga** | Lo que consume tu casa en este momento. |
 
 !!! note "Cómo se calcula la estimación de la batería"
-    Usa la capacidad que indicaste en **Configuración → Inversor** y la potencia **media de los
+    Usa la capacidad que indicaste en **Configuración → Mi instalación** y la potencia **media de los
     últimos minutos** (así un pico puntual, como arrancar un horno, no la hace oscilar). Los límites
-    salen de la [configuración del inversor](07-configuracion.md#bateria):
+    salen de la [configuración del inversor](07-configuracion.md#bateria-del-inversor):
 
     - Al **descargar** cuenta hasta el objetivo del tramo horario vigente, que es donde el inversor deja
       de usar la batería. Si ya está por debajo, o no hay programación, cuenta hasta el nivel de apagado.

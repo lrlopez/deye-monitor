@@ -64,14 +64,12 @@ static void show(lv_obj_t* o, bool v) {
     if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-int inverter_view_build(lv_obj_t* sec) {
-    int y = FONT_SMALL_SIZE + SY(8);              // debajo del título de la sección
-
-    // «Actualizar», a la altura del título de la sección: vuelve a leer la configuración del inversor
+int inverter_view_build(lv_obj_t* sec, int y0) {
+    // «Actualizar», arriba a la derecha: vuelve a leer la configuración del inversor
     s_btn = lv_button_create(sec);
     lv_obj_set_style_pad_hor(s_btn, SX(10), 0);
-    lv_obj_set_size(s_btn, LV_SIZE_CONTENT, FONT_SMALL_SIZE + SY(10));
-    lv_obj_align(s_btn, LV_ALIGN_TOP_RIGHT, 0, -SY(4));
+    lv_obj_set_size(s_btn, LV_SIZE_CONTENT, INV_VIEW_BTN_H);
+    lv_obj_align(s_btn, LV_ALIGN_TOP_RIGHT, 0, y0);
     lv_obj_set_style_bg_color(s_btn, lv_color_hex(0x21262D), 0);
     lv_obj_set_style_border_color(s_btn, C_ACCENT, 0);
     lv_obj_set_style_border_width(s_btn, 1, 0);
@@ -82,6 +80,7 @@ int inverter_view_build(lv_obj_t* sec) {
     lv_obj_t* bl = mk_label(s_btn, 0, 0, &FONT_SMALL, C_ACCENT, LV_SYMBOL_REFRESH " Actualizar");
     lv_obj_center(bl);
 
+    int y = y0 + INV_VIEW_BTN_H + SY(8);
     s_head = mk_label(sec, 0, y, &FONT_NORMAL, C_WHITE);
     y += FONT_NORMAL_SIZE + SY(5);
     s_sub  = mk_label(sec, 0, y, &FONT_SMALL, C_MUTED);

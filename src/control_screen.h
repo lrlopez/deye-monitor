@@ -5,7 +5,7 @@
 // batería del inversor, el horario y perfiles guardados. Los cambios son un borrador; «Revisar» enseña la lista exacta (actual y nuevo) y
 // «Aplicar» la manda a solarmanTask (g_inv_write_*), que escribe, relee y publica el resultado. Tras
 // aplicar queda «Deshacer» con los valores de antes (en RAM: se pierde al reiniciar).
-// Sin «Permitir cambios en el inversor» (Configuración → Inversor) la pantalla es de solo consulta.
+// Sin «Permitir cambios en el inversor» (Configuración → Seguridad) la pantalla es de solo consulta.
 
 void control_screen_init(lv_obj_t* tile);
 void control_screen_tick();                  // desde loop(): barata si no hay nada nuevo

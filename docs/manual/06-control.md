@@ -16,7 +16,7 @@ cambios, y nada se da por aplicado hasta que el equipo lo vuelve a leer del inve
 
 Por defecto la pantalla es **de solo consulta**: muestra los valores, pero no deja tocarlos. Para
 poder cambiarlos, marca **Permitir cambios en el inversor** en
-[Configuración → Inversor](07-configuracion.md#inversor) y pulsa **Guardar**. Esta casilla solo se
+[Configuración → Seguridad](07-configuracion.md#seguridad) y pulsa **Guardar**. Esta casilla solo se
 puede cambiar desde la pantalla táctil.
 
 ![Pantalla Control en solo consulta](img/control-solo-consulta.png)
@@ -24,7 +24,7 @@ puede cambiar desde la pantalla táctil.
 ### PIN
 
 Si quieres que no cualquiera ante la pantalla pueda cambiar el inversor, pon un **PIN de 4 cifras** en
-[Configuración → Inversor](07-configuracion.md#inversor). Con PIN, la pantalla se sigue viendo, pero lo
+[Configuración → Seguridad](07-configuracion.md#seguridad). Con PIN, la pantalla se sigue viendo, pero lo
 pide antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles.
 
 ![Teclado del PIN](img/control-pin.png)

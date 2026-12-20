@@ -1,6 +1,7 @@
 #include "setup_wizard.h"
 #include <WiFi.h>
 #include "ui_constants.h"
+#include "ui_keyboard.h"
 #include "ui_toast.h"
 #include "ui_dialog.h"
 #include "storage.h"
@@ -484,6 +485,7 @@ void wizard_start() {
     // Teclado (encima de todo, oculto hasta que un campo toma el foco)
     s_kb = lv_keyboard_create(lv_layer_top());
     lv_obj_set_size(s_kb, SCREEN_WIDTH, SY(140));
+    ui_keyboard_style(s_kb);
     lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_kb, kb_event_cb, LV_EVENT_READY,  nullptr);

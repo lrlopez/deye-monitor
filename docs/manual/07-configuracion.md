@@ -5,28 +5,59 @@ configurar todo sin ordenador.
 
 ## El menú
 
-La pantalla se presenta como un **menú de diez tarjetas** (WiFi y red, Inversor, Batería, Gráfica,
-Telegram, Pantalla, Tiempo, Acceso web, Actualizaciones y Datos), cada una con su icono y un resumen de su
-estado actual («MiRed», «Objetivo 25%», «Autoescalado», «Sin clave», «Versión 4.6.0»…). Si una sección
-tiene un campo mal escrito, su tarjeta muestra «Revisar» en rojo. Toca una para abrir solo esa sección;
-el **título de la barra superior**, junto a la casa («‹ Inversor»), vuelve al menú.
+La pantalla se presenta como un **menú de nueve tarjetas** en tres filas, agrupadas por para qué sirven:
 
-La barra superior y la inferior quedan **siempre fijas**: si una sección no cabe en la pantalla, se
-desliza solo su contenido (con el dedo, arriba y abajo). Al escribir en un campo, el contenido sube
-solo para que el teclado no lo tape.
+| Fila | Tarjetas |
+|---|---|
+| Conectar el equipo | **WiFi y red**, **Inversor**, **Mi instalación** |
+| Lo que se ve y avisa | **Pantalla** (con la gráfica), **Tiempo**, **Avisos** (Telegram y Home Assistant) |
+| Mantenerlo | **Seguridad**, **Sistema** (versión, actualizaciones, reiniciar y borrar el historial), **Batería del inversor** |
+
+Cada tarjeta lleva un resumen que contesta a «¿está bien?»: el nombre de la red WiFi, «Conectado, hace
+5 s» o «Sin respuesta» en rojo para el inversor, «Telegram activo, 4 avisos», «Sin clave web» en
+amarillo, «Hay una versión nueva» en verde… Si una sección tiene un campo mal escrito, su tarjeta
+muestra «Revisar» en rojo. Toca una para abrir solo esa sección; el **título de la barra superior**,
+junto a la casa («‹ Inversor»), vuelve al menú.
 
 ![Menú de configuración](img/config-menu.png)
 
-En la barra inferior hay siempre dos botones, con el resultado del último guardado entre ellos:
+La barra superior queda **siempre fija**: si una sección no cabe en la pantalla, se desliza solo su
+contenido (con el dedo, arriba y abajo). Al escribir en un campo, el contenido sube solo para que el
+teclado no lo tape.
 
-- **Guardar** guarda **todos** los cambios hechos en cualquier sección, no solo la que tienes
-  abierta.
-- **Reiniciar sin guardar** reinicia el equipo descartando los cambios (pide confirmación).
+**Ayuda en la propia pantalla.** Bajo los ajustes menos obvios (la tensión nominal de la batería, el
+horario nocturno, los kWp de las placas, el PIN…) hay una línea gris que explica para qué sirven.
+
+**Valores con rueda.** Los brillos, la espera, los umbrales de Telegram y el máximo de la gráfica se
+pueden ajustar con su deslizador o **tocando el número**: se abre la misma rueda que en
+[Control](06-control.md), más precisa con el dedo. Las horas del horario nocturno se eligen igual.
+
+![Selector de rueda al tocar un valor](img/config-selector.png)
+
+## Guardar y descartar
+
+Los cambios no se aplican hasta que los guardas, y **se ven siempre**:
+
+- La tarjeta de cada sección con cambios sin guardar lleva un **punto ámbar** en la esquina.
+- Abajo aparece una barra con **Descartar**, las secciones con cambios («Sin guardar: Pantalla,
+  Tiempo») y **Guardar**. Sin cambios, la barra no está y el menú ocupa toda la pantalla.
+- **Guardar** guarda **todos** los cambios, de cualquier sección, no solo la que tienes abierta.
+- **Descartar** vuelve a los valores guardados, sin reiniciar (pide confirmación).
+
+![Cambios sin guardar en Pantalla](img/config-cambios.png)
 
 !!! note "¿Cuándo reinicia el equipo al guardar?"
     Solo cuando cambias algo que se aplica al arrancar: la **WiFi**, la **IP o el número de serie del
-    inversor**, el **nombre mDNS** o la **zona horaria**. El brillo, Telegram, la gráfica, el reloj y
-    el resto de ajustes se aplican al instante, sin reiniciar.
+    inversor**, el **nombre mDNS** o la **zona horaria**. Entonces el botón lo dice: **Guardar y
+    reiniciar**, en ámbar. El brillo, los avisos, la gráfica, el reloj y el resto de ajustes se
+    aplican al instante, sin reiniciar.
+
+![Guardar y reiniciar](img/config-guardar-reiniciar.png)
+
+Si sales de Configuración (deslizando o con la casa) con cambios sin guardar, un aviso te lo recuerda y
+te deja **Volver**, **Descartar** o **Guardar**.
+
+![Aviso al salir con cambios sin guardar](img/config-salir.png)
 
 ## Validación inmediata
 
@@ -47,35 +78,26 @@ Reúne todo lo relativo a la conexión del equipo:
 - **SSID** y **Contraseña** de tu red. El botón de **búsqueda** escanea las redes cercanas y te las
   lista por intensidad de señal; tocar una rellena el nombre.
 - La contraseña, vacía (red abierta) o de 8 a 63 caracteres.
-- **IP** del equipo e **intensidad de la señal WiFi** (solo lectura, se refrescan solas).
+- **IP del equipo** e **intensidad de la señal WiFi** (solo lectura, se refrescan solas).
 - **mDNS**: el nombre con el que se accede desde la red (`inversor` → `http://inversor.local`).
   Solo letras, números y guiones (máximo 31, sin guion al principio ni al final).
 - **Zona horaria**: un desplegable con las zonas más habituales (España y Europa central, Canarias,
   Portugal y Reino Unido, Europa oriental, UTC, México, Colombia y Perú, Argentina y Uruguay, Chile y
   Estados Unidos este, centro y Pacífico), cada una con sus reglas de cambio de hora de verano. Es
   importante que sea la correcta: de ella depende en qué momento empieza y termina cada día en el
-  historial. **Un cambio de zona reinicia el equipo.** Al tocar el desplegable, la sección sube para
-  que la lista se abra hacia abajo con sitio.
+  historial. Al tocar el desplegable, la sección sube para que la lista se abra hacia abajo con sitio.
 
 ## Inversor
 
 ![Sección Inversor](img/config-inversor.png)
 
+Cómo se conecta el equipo con el datalogger del inversor:
+
 | Campo | Qué es |
 |---|---|
-| **IP Logger** | La dirección del stick WiFi del inversor. El botón de **localización** junto al campo la **busca automáticamente** (ver más abajo). |
-| **Núm. Serie** | Número de serie del stick, en decimal (etiqueta del stick o app SolarmanPV). |
-| **Inv. máx W** | Potencia pico de tu inversor; determina el fondo de escala de los indicadores de solar. |
-| **Red máx W** | Potencia máxima de red contratada; fondo de escala del indicador de red. |
-| **Cap. bat. Wh** | Capacidad total de tu batería en Wh, a mano. Sirve para estimar la autonomía. Solo se usa si no se está usando la del inversor (siguiente fila) o si el inversor no la informa. |
-| **Usar la del inversor** | Si está marcada (por defecto), el equipo **lee del inversor la capacidad en Ah que configuró el instalador** (registro 204) y la usa en lugar de la manual. El texto de la casilla muestra lo leído («628 Ah»); mientras no se haya leído, o si el valor no es verosímil, se usa la capacidad manual. Se lee al arrancar y después cada unos 10 minutos. |
-| **Tensión nom. V** | Tensión nominal de tu batería, para pasar los Ah del inversor a Wh (Wh = Ah × V). 51,2 V por defecto, que es lo habitual en las baterías de litio de 16 celdas; pon 48 si la tuya es de 48 V. Por ejemplo, 628 Ah a 51,2 V son unos 32.150 Wh. |
-| **Permitir cambios en el inversor** | Sin marcar (por defecto), la pantalla [Control](06-control.md) es de solo consulta. Márcala y pulsa **Guardar** para poder cambiar desde ella el modo de trabajo, la batería y el horario del inversor, y aplicar perfiles. Solo se cambia desde la pantalla táctil. |
-| **Pedir PIN** y **PIN Control** | Opcional. Si marcas la casilla y escribes 4 cifras, la pantalla Control pide ese PIN antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles. El campo nunca muestra el PIN guardado: para cambiarlo, escribe otro; para quitarlo, desmarca la casilla. Pulsa **Guardar**. |
-
-Las últimas filas están al final de la sección: desliza el contenido hacia arriba para verlas.
-
-![Configuración, Inversor: permitir cambios y PIN](img/config-inversor-pin.png)
+| **IP del logger** | La dirección del stick WiFi del inversor. El botón de **localización** junto al campo la **busca automáticamente** (ver más abajo). |
+| **Núm. de serie** | Número de serie del stick, en decimal (etiqueta del stick o app SolarmanPV). |
+| **Estado** | Si el equipo recibe datos: «Conectado, hace 5 s» en verde o «Sin respuesta» en rojo, con el tiempo desde la última lectura. |
 
 **Búsqueda automática de la IP.** Escribe primero el número de serie y pulsa el botón de
 localización: el equipo busca el stick en tu red, **verifica** que el dispositivo encontrado responde
@@ -83,60 +105,19 @@ con ese número de serie y rellena la IP. Si hay varios candidatos, te deja eleg
 router cambia la IP del stick: además, el equipo **lo redescubre solo** cuando pierde la
 comunicación durante un rato, y actualiza la IP guardada.
 
-## Batería
+## Mi instalación
 
-![Sección Batería: tramo vigente y programación](img/config-bateria.png)
+![Sección Mi instalación](img/config-instalacion.png)
 
-Muestra cómo está configurado **el propio inversor**: la batería, el modo de trabajo y la programación
-horaria (*time of use*). Es **solo de consulta**: el modo, la batería y el horario se cambian en la pantalla [Control](06-control.md).
+Cómo es tu instalación, para las escalas del panel y la estimación de la batería:
 
-- Arriba, el **tramo vigente**: hasta qué nivel de batería se carga o descarga ahora (el **objetivo**),
-  hasta qué hora y si se carga desde la red.
-- La **línea temporal** resume el día. Cada columna es un tramo y su altura, el objetivo. Las **verdes**
-  cargan desde la red; las **azules**, no. La línea blanca marca la hora actual.
-- **Días activos**: en azul, los días en que se aplica la programación; hoy va rodeado de blanco. El
-  inversor tiene un único programa de seis tramos para todos los días marcados.
-- La **tabla** detalla cada tramo, con el vigente resaltado.
-
-![Sección Batería: ajustes de la batería](img/config-bateria-detalle.png)
-
-Más abajo están la **capacidad**, las intensidades máximas de **carga** y **descarga**, la **carga de red**,
-los niveles de **apagado, batería baja y reinicio** y el **modo** (con el nombre que usa el inversor:
-*Selling first*, *Zero export to load* o *Zero export to CT*), y el **límite de red**: la potencia máxima
-que el inversor toma de la red entre la carga de la batería y la casa (*Grid Peak Shaving*), que se
-cambia en la pestaña Modo de [Control](06-control.md).
-
-El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; mientras la tienes
-abierta, la vuelve a leer **cada minuto** y justo después de **aplicar un cambio o un perfil** (desde
-Control, la web, Telegram o Home Assistant), así que lo que ves se actualiza solo. El botón
-**Actualizar**, arriba a la derecha, la lee en ese momento: la última línea dice «Leyendo del
-inversor...» hasta que llega (unos segundos). Esa línea indica cuándo se leyó, en amarillo si hace
-demasiado. Si aparece «Sin datos del inversor» de forma permanente, puede que tu modelo guarde estos
-ajustes de otra manera: está comprobado en un **SUN-6K-SG05**.
-
-Estos datos se usan también en la [estimación de la batería](02-panel-principal.md) del panel.
-
-## Gráfica
-
-![Sección Gráfica](img/config-grafica.png)
-
-- **Autoescalado**: la escala vertical de la [gráfica](04-grafica.md) se adapta a los valores del
-  día.
-- **Máximo (kW)**: con el autoescalado desactivado, fija el máximo del eje.
-
-## Telegram
-
-![Sección Telegram](img/config-telegram.png)
-
-Para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegram.md)):
-
-- **Bot Token** y **Chat ID**: los datos de tu bot y tu conversación.
-- **Aviso bat.** y **Crítico**: los niveles de batería (en %) que disparan el aviso amarillo y el
-  crítico. Por defecto, 25 % y 20 %.
-- **Solar**, **Red**, **Logger**: qué tipos de aviso quieres recibir (inicio y fin de la producción
-  solar, cortes de red y pérdida de comunicación con el inversor).
-- **Informe diario**: si lo marcas, recibirás cada día a las 21:00 un resumen con los totales.
-- **Probar**: envía un mensaje de prueba para comprobar que todo funciona.
+| Campo | Qué es |
+|---|---|
+| **Inversor (W)** | Potencia pico de tu inversor; determina el fondo de escala de los indicadores de solar. |
+| **Red (W)** | Potencia máxima de red contratada; fondo de escala del indicador de red. |
+| **Capacidad (Wh)** | Capacidad total de tu batería en Wh, a mano. Sirve para estimar la autonomía. Solo se usa si no se está usando la del inversor (siguiente fila) o si el inversor no la informa. |
+| **Usar la del inversor** | Si está marcada (por defecto), el equipo **lee del inversor la capacidad en Ah que configuró el instalador** (registro 204) y la usa en lugar de la manual. El texto de la casilla muestra lo leído («628 Ah»); mientras no se haya leído, o si el valor no es verosímil, se usa la capacidad manual. Se lee al arrancar y después cada unos 10 minutos. |
+| **Tensión nom. (V)** | Tensión nominal de tu batería, para pasar los Ah del inversor a Wh (Wh = Ah × V). 51,2 V por defecto, que es lo habitual en las baterías de litio de 16 celdas; pon 48 si la tuya es de 48 V. Por ejemplo, 628 Ah a 51,2 V son unos 32.150 Wh. |
 
 ## Pantalla
 
@@ -144,14 +125,16 @@ Para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegra
 
 | Ajuste | Para qué sirve |
 |---|---|
-| **Brillo operación** | Brillo mientras usas la pantalla (10–100 %). |
-| **Brillo diurno** | Brillo en reposo durante el día. |
-| **Brillo reducido** | Brillo en reposo por la noche. |
-| **Reducir con inactividad** y **Espera** | Tras ese tiempo sin tocar (de 10 a 180 segundos), la pantalla baja al brillo de reposo. |
-| **Horario nocturno** | Franja horaria (con los dos extremos ajustables) en la que se usa el brillo reducido. |
-| **Reloj en reposo** | Al entrar en reposo, muestra un reloj grande en lugar del panel (ver [Panel principal](02-panel-principal.md#reloj-en-reposo)). |
+| **Al tocarla** | Brillo mientras usas la pantalla (10–100 %). |
+| **En reposo** | Brillo en reposo durante el día. |
+| **Reducido** | Brillo en reposo por la noche (o tras la espera). |
+| **Reducir el brillo si no se toca** y **Espera** | Tras ese tiempo sin tocar (de 10 a 180 segundos), la pantalla baja al brillo de reposo. |
+| **Horario nocturno** y **De noche** | Franja horaria en la que se usa el brillo reducido. Toca cada hora para elegirla con la rueda, o mueve los extremos del deslizador. |
+| **Reloj grande en reposo** | Al entrar en reposo, muestra un reloj grande en lugar del panel (ver [Panel principal](02-panel-principal.md#reloj-en-reposo)). |
+| **Gráfica: Escala automática** | La escala vertical de la [gráfica](04-grafica.md) se adapta a los valores del día. |
+| **Gráfica: Máximo** | Con la escala automática desactivada, fija el máximo del eje (en kW). |
 
-El brillo sube a *Brillo operación* en cuanto tocas la pantalla, aunque sea de noche.
+El brillo sube al de **Al tocarla** en cuanto tocas la pantalla, aunque sea de noche.
 
 ## Tiempo
 
@@ -174,31 +157,68 @@ Pulsa **Guardar** para usar la localidad elegida. Si marcas *Mostrar el tiempo* 
 coordenadas, se guarda igualmente pero un aviso te recuerda que faltan. Para buscar hace falta que el
 equipo tenga conexión a Internet.
 
-## Acceso web
+## Avisos
 
-![Sección Acceso web](img/config-acceso-web.png)
+![Sección Avisos](img/config-avisos.png)
 
-Aquí se define la **clave de la web de administración** (mínimo 8 caracteres). Es el **único sitio**
-donde se puede cambiar: deliberadamente no se puede hacer desde la web, para que nadie que acceda a
-tu red pueda bloquearte el acceso. Mientras no haya clave, la administración web y las
-actualizaciones desde el navegador están **bloqueadas** (el resumen de la sección lo recuerda en
-amarillo).
+**Telegram**, para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegram.md)):
 
-## Actualizaciones
+- **Token del bot** y **Chat ID**: los datos de tu bot y tu conversación.
+- **Aviso batería** y **Crítico**: los niveles de batería (en %) que disparan el aviso amarillo y el
+  crítico. Por defecto, 25 % y 20 %.
+- **Solar**, **Red**, **Logger**: qué otros avisos quieres recibir (inicio y fin de la producción
+  solar, cortes de red y pérdida de comunicación con el inversor). Los de batería llegan siempre.
+- **Informe diario**: si lo marcas, recibirás cada día a las 21:00 un resumen con los totales.
+- **Probar**: envía un mensaje de prueba para comprobar que todo funciona.
 
-![Sección Actualizaciones](img/config-actualizaciones.png)
+**Home Assistant (MQTT)**, lo mismo que en la [web](08-interfaz-web.md) (ver
+[Home Assistant](10-home-assistant.md)):
 
-Información del sistema y actualización del firmware **desde la propia pantalla**, sin ordenador:
+- **Publicar los datos por MQTT** lo activa.
+- **Servidor**, **Puerto** (1883 por defecto), **Usuario** y **Contraseña** del broker. La contraseña
+  nunca se muestra: déjala vacía para conservar la guardada.
+- **Prefijo** de los temas propios (`deye` por defecto).
+- **Home Assistant puede cambiar el perfil del inversor**: permite elegir el perfil desde Home
+  Assistant (apagado por defecto).
 
-- **Versión** instalada, **Placa** (de qué modelo es este equipo), **Modelo datos** (ver más abajo),
-  tiempo **En marcha**, **RAM libre** (y el mayor bloque contiguo, que es lo que necesita la conexión
-  cifrada con GitHub) y **Almacenam.** usado del historial.
+## Seguridad
+
+![Sección Seguridad](img/config-seguridad.png)
+
+**Acceso web.** Aquí se define la **clave de la web de administración** (mínimo 8 caracteres; el
+usuario es `admin`). Es el **único sitio** donde se puede cambiar: deliberadamente no se puede hacer
+desde la web, para que nadie que acceda a tu red pueda bloquearte el acceso. Mientras no haya clave, la
+administración web y las actualizaciones desde el navegador están **bloqueadas** (la tarjeta del menú lo
+recuerda en amarillo).
+
+**Pantalla Control.**
+
+- **Permitir cambios en el inversor**: sin marcar (por defecto), la pantalla [Control](06-control.md)
+  es de solo consulta. Márcala y pulsa **Guardar** para poder cambiar desde ella el modo de trabajo,
+  la batería y el horario del inversor, y aplicar perfiles. Solo se cambia desde la pantalla táctil.
+- **Pedir PIN** y **PIN**: opcional. Si marcas la casilla y escribes 4 cifras, la pantalla Control
+  pide ese PIN antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles. El campo
+  nunca muestra el PIN guardado: para cambiarlo, escribe otro; para quitarlo, desmarca la casilla.
+  Pulsa **Guardar**.
+
+## Sistema
+
+![Sección Sistema](img/config-sistema.png)
+
+Información del equipo, actualización del firmware **desde la propia pantalla** y mantenimiento:
+
 - **Buscar** consulta GitHub. A su derecha se ve el estado («Consultando…», «Hay una versión nueva:
   v4.5.0», «Al día»…).
 - Tras una consulta correcta aparece un **desplegable con las últimas versiones publicadas**, no solo
   la más nueva: puedes elegir cualquiera (cada una indica si es la **instalada** o una **anterior**). El
   botón **Instalar** cambia según la elegida («Instalar v4.5.0», «Volver a v4.4.1», «Reinstalar
   v4.4.2») y pide **confirmación** antes de empezar.
+- **Equipo**: **Versión** instalada, **Placa** (de qué modelo es este equipo), **Modelo datos** (ver
+  más abajo), tiempo **En marcha**, **RAM libre** (y el mayor bloque contiguo, que es lo que necesita la
+  conexión cifrada con GitHub) y **Almacenam.** usado del historial.
+- **Reiniciar el equipo** (pide confirmación y avisa si hay cambios sin guardar).
+- **Borrar todo el historial** guardado (medidas de 5 minutos, horarias y diarias). Es irreversible,
+  así que pide **dos confirmaciones seguidas**. Tu configuración no se toca.
 
 ![Elegir la versión a instalar](img/config-actualizaciones-version.png)
 
@@ -217,9 +237,36 @@ rechaza antes de instalar nada. Esta protección vale también para la subida ma
     En la pantalla no se pide la clave de administración: quien tiene el equipo delante ya puede
     cambiar cualquier ajuste (la clave web solo se define aquí). La web, en cambio, sí la exige.
 
-## Datos
+## Batería del inversor
 
-![Sección Datos](img/config-datos.png)
+![Sección Batería del inversor: tramo vigente y programación](img/config-bateria.png)
 
-Permite **borrar todo el historial** guardado (medidas de 5 minutos, horarias y diarias). Es
-irreversible, así que pide **dos confirmaciones seguidas**. Tu configuración no se toca.
+Muestra cómo está configurado **el propio inversor**: la batería, el modo de trabajo y la programación
+horaria (*time of use*). Es **solo de consulta**: el botón **Cambiar en Control** lleva a la pantalla
+[Control](06-control.md), donde se cambian el modo, la batería y el horario.
+
+- Arriba, el **tramo vigente**: hasta qué nivel de batería se carga o descarga ahora (el **objetivo**),
+  hasta qué hora y si se carga desde la red.
+- La **línea temporal** resume el día. Cada columna es un tramo y su altura, el objetivo. Las **verdes**
+  cargan desde la red; las **azules**, no. La línea blanca marca la hora actual.
+- **Días activos**: en azul, los días en que se aplica la programación; hoy va rodeado de blanco. El
+  inversor tiene un único programa de seis tramos para todos los días marcados.
+- La **tabla** detalla cada tramo, con el vigente resaltado.
+
+![Sección Batería del inversor: ajustes de la batería](img/config-bateria-detalle.png)
+
+Más abajo están la **capacidad**, las intensidades máximas de **carga** y **descarga**, la **carga de red**,
+los niveles de **apagado, batería baja y reinicio** y el **modo** (con el nombre que usa el inversor:
+*Selling first*, *Zero export to load* o *Zero export to CT*), y el **límite de red**: la potencia máxima
+que el inversor toma de la red entre la carga de la batería y la casa (*Grid Peak Shaving*), que se
+cambia en la pestaña Modo de [Control](06-control.md).
+
+El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; mientras la tienes
+abierta, la vuelve a leer **cada minuto** y justo después de **aplicar un cambio o un perfil** (desde
+Control, la web, Telegram o Home Assistant), así que lo que ves se actualiza solo. El botón
+**Actualizar**, arriba a la derecha, la lee en ese momento: la última línea dice «Leyendo del
+inversor...» hasta que llega (unos segundos). Esa línea indica cuándo se leyó, en amarillo si hace
+demasiado. Si aparece «Sin datos del inversor» de forma permanente, puede que tu modelo guarde estos
+ajustes de otra manera: está comprobado en un **SUN-6K-SG05**.
+
+Estos datos se usan también en la [estimación de la batería](02-panel-principal.md) del panel.

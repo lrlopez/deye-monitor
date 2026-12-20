@@ -912,7 +912,7 @@ async function load(){
 }
 function draw(){
   const s=D.state||{};
-  if(!D.writable) msg('Los cambios en el inversor no están permitidos. Actívalos en la pantalla: Configuración > Inversor.','warn');
+  if(!D.writable) msg('Los cambios en el inversor no están permitidos. Actívalos en la pantalla: Configuración > Seguridad.','warn');
   else if(!D.cfg_valid) msg('Aún no se ha leído la configuración del inversor.','warn');
   else if(s.pending) msg('Aplicando «'+s.name+'»: esperando al inversor…');
   else if(s.id&&s.result) msg('Último cambio remoto, «'+s.name+'»: '+s.result,s.ok?'ok':'warn');

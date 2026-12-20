@@ -11,7 +11,8 @@ ficheros de configuración.
 
 ## Activar MQTT
 
-MQTT se configura desde la **web de administración** (`/admin`, ver [Interfaz web](08-interfaz-web.md#administracion)),
+MQTT se configura en la pantalla, en **Configuración → Avisos** (ver [Configuración](07-configuracion.md#avisos)),
+o desde la **web de administración** (`/admin`, ver [Interfaz web](08-interfaz-web.md#administracion)),
 en la tarjeta **MQTT / Home Assistant**:
 
 | Campo | Qué poner |

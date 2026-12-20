@@ -9,8 +9,8 @@ instalar nada.
 Abre el navegador y escribe:
 
 - `http://inversor.local` (el nombre `inversor` es el **mDNS** configurable en
-  [Configuración → Red](07-configuracion.md#red)), o
-- `http://` seguido de la **IP** del equipo, que figura en **Configuración → Red**.
+  [Configuración → WiFi y red](07-configuracion.md#wifi-y-red)), o
+- `http://` seguido de la **IP** del equipo, que figura en **Configuración → WiFi y red**.
 
 !!! note "Solo desde tu red"
     La web no está pensada para publicarse en internet y no cifra el tráfico (HTTP). Úsala desde tu
@@ -112,7 +112,7 @@ protegidas:
 - Las peticiones que modifican algo se rechazan si no se originan en la propia página del equipo
   (protección contra páginas maliciosas que intenten usar tu sesión).
 
-La clave **solo se define desde la pantalla táctil** (**Configuración → Acceso web**) o desde el
+La clave **solo se define desde la pantalla táctil** (**Configuración → Seguridad**) o desde el
 asistente de primer arranque, nunca desde la web.
 
 ## Control del inversor {#control-del-inversor}

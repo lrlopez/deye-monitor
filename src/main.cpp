@@ -636,7 +636,11 @@ void setup() {
         stats_screen_set_active(tile == g_tile_stats);
         energy_profile_set_active(tile == g_tile_energy);
         control_screen_set_active(tile == g_tile_control);
+        config_screen_set_active(tile == g_tile_config);   // al salir con cambios sin guardar, avisa
     }, LV_EVENT_VALUE_CHANGED, nullptr);
+    config_screen_set_nav(
+        []() { if (g_tileview && g_tile_config)  lv_tileview_set_tile(g_tileview, g_tile_config,  LV_ANIM_ON); },
+        []() { if (g_tileview && g_tile_control) lv_tileview_set_tile(g_tileview, g_tile_control, LV_ANIM_ON); });
 
     print_mem_stats("pantallas construidas");
     // ── Servidor web ──────────────────────────────────────────────────────
