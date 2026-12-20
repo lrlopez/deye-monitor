@@ -18,6 +18,7 @@
 #include "period_totals.h"
 #include "mqtt_ha.h"
 #include "weather_parse.h"
+#include "weather_geo_parse.h"
 #include "bat_capacity.h"
 #include "inv_config.h"
 #include "inv_profile.h"
@@ -754,6 +755,42 @@ void test_weather_helpers() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 21.6f, wx_pv_estimate_kwh(9.72f, 10.0f));   // 2,7 kWh/m² × 10 kWp × 0,8
     TEST_ASSERT_TRUE(wx_pv_estimate_kwh(9.72f, 0) < 0);
     TEST_ASSERT_TRUE(wx_pv_estimate_kwh(-1, 5) < 0);
+}
+
+// Búsqueda de localidad (geocodificador de Open-Meteo)
+void test_weather_geo() {
+    char p[200];
+    TEST_ASSERT_TRUE(wx_geo_build_path(p, sizeof p, "  A Coru\xC3\xB1\x61 ") > 0);
+    TEST_ASSERT_NOT_NULL(strstr(p, "&name=A%20Coru%C3%B1a"));             // espacios fuera; UTF-8 codificado
+    TEST_ASSERT_NOT_NULL(strstr(p, "/v1/search?count=6&language=es"));
+    TEST_ASSERT_EQUAL_INT(-1, wx_geo_build_path(p, sizeof p, "   "));
+    TEST_ASSERT_EQUAL_INT(-1, wx_geo_build_path(p, 30, "Vigo"));            // no cabe
+    TEST_ASSERT_TRUE(wx_geo_build_path(p, sizeof p, "Sant&Joan=1") > 0);
+    TEST_ASSERT_NOT_NULL(strstr(p, "name=Sant%26Joan%3D1"));
+
+    const char* j = "{\"results\":["
+        "{\"id\":1,\"name\":\"Vigo\",\"latitude\":42.23282,\"longitude\":-8.72264,\"country\":\"Espa\xC3\xB1\x61\","
+        "\"admin1\":\"Galicia\",\"admin2\":\"Pontevedra\",\"postcodes\":[\"36201\",\"36202\"]},"
+        "{\"name\":\"Madrid\",\"latitude\":40.4165,\"longitude\":-3.70256,\"country\":\"Espa\xC3\xB1\x61\",\"admin1\":\"Madrid\"},"
+        "{\"name\":\"Sin coordenadas\"},"
+        "{\"name\":\"Null Island\",\"latitude\":0,\"longitude\":0}],\"generationtime_ms\":0.5}";
+    WxPlace r[WX_GEO_MAX];
+    TEST_ASSERT_EQUAL_INT(2, wx_geo_parse(j, strlen(j), r, WX_GEO_MAX));
+    TEST_ASSERT_EQUAL_STRING("Vigo, Pontevedra, Espa\xC3\xB1\x61", r[0].name);    // provincia antes que región
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 42.23282f, r[0].lat);
+    TEST_ASSERT_EQUAL_STRING("Madrid, Espa\xC3\xB1\x61", r[1].name);              // sin «Madrid, Madrid»
+    TEST_ASSERT_EQUAL_INT(1, wx_geo_parse(j, strlen(j), r, 1));             // respeta el máximo
+    TEST_ASSERT_EQUAL_INT(0, wx_geo_parse("{\"generationtime_ms\":0.3}", 26, r, WX_GEO_MAX));   // sin resultados
+    TEST_ASSERT_EQUAL_INT(-1, wx_geo_parse("<html>", 6, r, WX_GEO_MAX));
+
+    // Nombre largo: se recorta sin partir una letra de dos bytes
+    char n[8];
+    wx_utf8_copy(n, sizeof n, "Coru\xC3\xB1\x61s");                              // C o r u ñ(2) a s
+    TEST_ASSERT_EQUAL_STRING("Coru\xC3\xB1\x61", n);
+    wx_utf8_copy(n, 6, "Coru\xC3\xB1\x61");                                      // cabrían 5 bytes: «Coru» + medio «ñ»
+    TEST_ASSERT_EQUAL_STRING("Coru", n);
+    wx_utf8_copy(n, sizeof n, nullptr);
+    TEST_ASSERT_EQUAL_STRING("", n);
 }
 
 // DEYE-71: sobretemperatura con histéresis e informe diario
@@ -1969,6 +2006,7 @@ int main(int, char**) {
     RUN_TEST(test_mqtt_profile_select);
     RUN_TEST(test_weather_parse);
     RUN_TEST(test_weather_helpers);
+    RUN_TEST(test_weather_geo);
     RUN_TEST(test_temp_monitor);
     RUN_TEST(test_daily_report_due);
     RUN_TEST(test_battery_eta);

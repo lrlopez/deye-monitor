@@ -91,7 +91,7 @@ ajustes que su equivalente en [Configuración](07-configuracion.md):
 | **Telegram** | Token, chat, umbrales de batería, tipos de aviso e informe diario. |
 | **MQTT / Home Assistant** | Broker, puerto, usuario, contraseña y prefijo, y si Home Assistant puede cambiar el perfil del inversor (ver [MQTT](10-home-assistant-mqtt.md)). |
 | **Pantalla** | Brillos, inactividad, horario nocturno y reloj en reposo. |
-| **Tiempo** | Mostrar el tiempo, latitud, longitud y kWp de las placas. **Buscar ciudad** consulta el buscador de Open-Meteo desde tu navegador y, al elegir un resultado, rellena las coordenadas. |
+| **Tiempo** | Mostrar el tiempo, latitud, longitud y kWp de las placas. **Buscar ciudad** consulta el buscador de Open-Meteo desde tu navegador y, al elegir un resultado, rellena las coordenadas y recuerda el nombre de la localidad (el mismo que se ve en Configuración → Tiempo, en la pantalla). |
 | **Copia de seguridad** | Descargar y restaurar la configuración (ver [Datos y copias](11-datos-y-copias.md)). |
 | **Copia de seguridad de datos históricos** | Descargar y restaurar el historial. |
 | **Borrar historial** | Vacía el historial (con doble confirmación). |

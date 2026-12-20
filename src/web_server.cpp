@@ -2255,11 +2255,18 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
             "<input type='text' id='wx_q' placeholder='Madrid' style='flex:1'>"
             "<button type='button' class='btn btn-save' style='flex:0' onclick='wxFind()'>Buscar</button></div>"
             "<div id='wx_res' style='display:flex;flex-wrap:wrap'></div>"
+            "<p class='info' id='wx_pl'>");
+        // Localidad elegida (aquí o en la pantalla); al cambiar las coordenadas a mano se olvida
+        server.sendContent(wc.place[0] ? "Localidad: " : (have ? "Coordenadas escritas a mano" : ""));
+        if (wc.place[0]) server.sendContent(html_escape(wc.place));
+        server.sendContent("</p><input type='hidden' name='wx_place' id='wx_place' value='");
+        server.sendContent(html_escape(wc.place));
+        server.sendContent("'>"
             "<div class='row'><span class='lbl'>Latitud</span>"
-            "<input type='text' name='wx_lat' id='wx_lat' maxlength='9' placeholder='40.4168' value='");
+            "<input type='text' name='wx_lat' id='wx_lat' maxlength='9' placeholder='40.4168' oninput='wxHand()' value='");
         if (have) { snprintf(b, sizeof(b), "%.4f", (double)wc.lat); server.sendContent(b); }
         server.sendContent("'></div><div class='row'><span class='lbl'>Longitud</span>"
-            "<input type='text' name='wx_lon' id='wx_lon' maxlength='9' placeholder='-3.7038' value='");
+            "<input type='text' name='wx_lon' id='wx_lon' maxlength='9' placeholder='-3.7038' oninput='wxHand()' value='");
         if (have) { snprintf(b, sizeof(b), "%.4f", (double)wc.lon); server.sendContent(b); }
         server.sendContent("'></div><div class='row'><span class='lbl'>Placas (kWp)</span>"
             "<input type='text' name='wx_kwp' maxlength='5' placeholder='0' value='");
@@ -2268,6 +2275,8 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
             "<p class='info'>Con la potencia pico de las placas se estima la producci&oacute;n "
             "del d&iacute;a a partir de la radiaci&oacute;n prevista (0: no estimar).</p></div>"
             "<script>"
+            "function wxHand(){document.getElementById('wx_place').value='';"
+            "document.getElementById('wx_pl').textContent='Coordenadas escritas a mano';}"
             "function wxFind(){var q=document.getElementById('wx_q').value.trim();"
             "var r=document.getElementById('wx_res');if(!q)return;r.textContent='Buscando...';"
             "fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=es&name='+encodeURIComponent(q))"
@@ -2277,7 +2286,10 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
             "a.className='btn btn-rst';a.style.margin='0 6px 6px 0';a.style.flex='0 0 auto';"
             "a.textContent=c.name+(c.admin1?', '+c.admin1:'')+(c.country?' ('+c.country+')':'');"
             "a.onclick=function(){document.getElementById('wx_lat').value=c.latitude.toFixed(4);"
-            "document.getElementById('wx_lon').value=c.longitude.toFixed(4);r.textContent='';};"
+            "document.getElementById('wx_lon').value=c.longitude.toFixed(4);r.textContent='';"
+            "var n=c.name+((c.admin2||c.admin1)&&(c.admin2||c.admin1)!=c.name?', '+(c.admin2||c.admin1):'')+(c.country?', '+c.country:'');"
+            "document.getElementById('wx_place').value=n.substring(0,47);"
+            "document.getElementById('wx_pl').textContent='Localidad: '+n;};"
             "r.appendChild(a);});})"
             ".catch(function(){r.textContent='No se pudo buscar (sin Internet en el navegador)';});}"
             "</script>");
@@ -2503,6 +2515,7 @@ static void handle_admin_post() {
         wc.lat = wx_parse_coord(server.arg("wx_lat").c_str(), -90.f, 90.f, &v)   ? v : 0.f;
         wc.lon = wx_parse_coord(server.arg("wx_lon").c_str(), -180.f, 180.f, &v) ? v : 0.f;
         wc.kwp = wx_parse_coord(server.arg("wx_kwp").c_str(), 0.f, 100.f, &v)    ? v : 0.f;
+        wx_utf8_copy(wc.place, sizeof wc.place, server.arg("wx_place").c_str());
         Storage.saveWeatherConfig(wc);
     }
 
@@ -2563,6 +2576,7 @@ static void handle_config_export() {
         doc["wx_lat"] = wc.lat;
         doc["wx_lon"] = wc.lon;
         doc["wx_kwp"] = wc.kwp;
+        doc["wx_place"] = wc.place;
     }
 
     // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
@@ -2690,7 +2704,10 @@ static void handle_config_import() {
         if (doc["wx_on"].is<bool>()) wc.enabled = doc["wx_on"];
         if (doc["wx_lat"].is<float>() && doc["wx_lon"].is<float>()) {
             const float la = doc["wx_lat"], lo = doc["wx_lon"];
-            if (la >= -90.f && la <= 90.f && lo >= -180.f && lo <= 180.f) { wc.lat = la; wc.lon = lo; }
+            if (la >= -90.f && la <= 90.f && lo >= -180.f && lo <= 180.f) {
+                wc.lat = la; wc.lon = lo;
+                wx_utf8_copy(wc.place, sizeof wc.place, doc["wx_place"] | "");   // copias anteriores: sin nombre
+            }
         }
         if (doc["wx_kwp"].is<float>()) {
             const float k = doc["wx_kwp"];

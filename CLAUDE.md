@@ -321,8 +321,8 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - **Fix scroll accidental:** `lv_obj_remove_flag(chart, LV_OBJ_FLAG_GESTURE_BUBBLE)`
 
 ### Config screen (tile 0)
-- Scroll vertical habilitado (contenido total ~600px)
-- Menú de 9 tarjetas en 3 columnas, estilo EduBell (enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, **Batería** (`inverter_view.cpp`: configuración leída del inversor y tramo vigente, solo consulta), Gráfica, Telegram, Pantalla, Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
+- Disposición fija (desde la 4.10): barra superior (`CFG_TOP_H` = `NAV_H`, título «‹ Sección» a la izquierda junto a la casa de `main.cpp`, hace de «volver»), área desplazable `s_body` (menú y secciones son hijos suyos; la pantalla ya no se desplaza) y barra inferior fija (`CFG_BOT_H`: Reiniciar sin guardar · estado · Guardar, encima de los puntos de página). Con el teclado abierto `s_body` gana un relleno inferior de su altura y el campo enfocado sube (`kb_show_for()`); usar siempre `kb_hide()`. La lista de SSID se crea dentro de `s_body`, bajo el campo. La zona horaria sube al tope al pulsarla (PRESSED, antes de abrir) y deja `TZ_ROOM` debajo.
+- Menú de 10 tarjetas en 3 columnas × 4 filas (icono y título en una línea, resumen debajo; un título que no cabe pasa a `FONT_SMALL`), estilo EduBell (enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red (WiFi + el antiguo «Estado red»: IP, señal, mDNS, zona horaria), Inversor, **Batería** (`inverter_view.cpp`: configuración leída del inversor y tramo vigente, solo consulta; botón Actualizar y relectura tras cada escritura y cada `TUNE_INV_VIEW_REREAD_MS` con la sección abierta, `inverter_view_tick()`), Gráfica, Telegram, Pantalla, **Tiempo** (activar, búsqueda de localidad en el equipo con `weather_geo.cpp`, lat/lon/kWp; sección en columna flex), Acceso web, **Actualizaciones** (info del sistema + `fw_update_*`: Buscar, desplegable de versiones, Instalar con confirmación; se repinta cada 0,5 s desde `config_screen_tick()` solo con la sección abierta) y Datos. `show_section()` llama a `lv_obj_update_layout()` antes de medir la sección (una sección oculta no tiene coordenadas calculadas).
 - **Fix secciones:** `lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE)` para propagar gestos al padre
 - **Teclado en `lv_layer_top()`** (NO en `lv_scr_act()` — causa crash al eliminar splash)
 - Escáner WiFi: `WiFi.scanNetworks(async=true)` + `lv_timer` de 300ms para poll
@@ -338,7 +338,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - Tarea `weather` (núcleo 0, `TUNE_WX_STACK` = 6 KB): Open-Meteo por **HTTP** (`api.open-meteo.com:80`, sin TLS a propósito: RAM de la Sunton) cada `TUNE_WX_PERIOD_MS`; caduca a `TUNE_WX_STALE_MS`. Recarga al cambiar `Storage.weatherConfigVersion()`. **Nada en RAM interna por consulta**: el cuerpo se lee del socket (HTTP/1.0) a un búfer fijo en PSRAM y ArduinoJson usa un asignador de PSRAM (con String y el asignador por defecto fragmentaba la RAM interna cada 30 min). No consulta mientras `g_fw_tls_busy`/`g_ota_request`/`g_ota_active`. El log de cada consulta da la pila libre.
 - Lógica pura y probada: `weather_logic.h` (iconos WMO, colores, textos, estimación kWh = MJ/3,6 × kWp × 0,8) y `weather_parse.h` (ArduinoJson; aparte para que la UI y el simulador no dependan de ella).
 - UI: insignia en la barra del panel (al tocarla, `weather_popup_open()` en `lv_layer_top()`; la hora de la muestra pasa a «Act. HH:MM» tras el reloj y se oculta si no cabe) y en el reloj en reposo. Fuentes `lv_font_wx_<N>` (iconos Font Awesome 5 + «°», el resto por `fallback` a Montserrat N; la de 72 lleva sus cifras) generadas con `tools/fonts/gen_weather_fonts.sh`.
-- Ajustes: Configuración → Pantalla y `/admin` (búsqueda de ciudad en el navegador contra el geocodificador de Open-Meteo); van en la copia de configuración.
+- Ajustes: Configuración → Tiempo y `/admin`; van en la copia de configuración, con el nombre de la localidad (`WeatherConfig::place`, NVS `wx_place`; se borra al escribir las coordenadas a mano). Búsqueda de localidad: en la web la hace el navegador; en la pantalla, `weather_geo.cpp` (tarea breve `wx_geo`, `TUNE_WX_GEO_STACK`, HTTP a `geocoding-api.open-meteo.com:80`, cuerpo y JSON en PSRAM; `wx_geo_parse()` en `weather_geo_parse.h` y ruta/nombres en `weather_logic.h`, probados en nativo).
 
 ### Calendar popup
 - Creado sobre `lv_layer_top()` con overlay semitransparente
@@ -435,6 +435,7 @@ Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 | `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
 | `mq_prof` | Bool | Home Assistant puede cambiar el perfil del inversor (MQTT) |
 | `wx_on`, `wx_lat`, `wx_lon`, `wx_kwp` | Bool/Float | Tiempo: activado, coordenadas y kWp de las placas |
+| `wx_place` | String | Localidad elegida en la búsqueda (vacía o ausente: coordenadas a mano) |
 
 ---
 

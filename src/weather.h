@@ -4,7 +4,7 @@
 
 // Tiempo actual y previsión de hoy y mañana (Open-Meteo), para la barra superior del inicio,
 // su panel de previsión y el reloj en reposo. Una tarea propia (núcleo 0) consulta cada
-// TUNE_WX_PERIOD_MS si está activado (Configuración → Pantalla o /admin) y hay ubicación.
+// TUNE_WX_PERIOD_MS si está activado (Configuración → Tiempo o /admin) y hay ubicación.
 
 void weather_start();
 

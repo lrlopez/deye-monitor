@@ -137,3 +137,63 @@ inline int wx_round_temp(float t) {
     const long r = lroundf(t);
     return r == 0 ? 0 : (int)r;
 }
+
+// ── Búsqueda de localidades (geocodificador de Open-Meteo; ver weather_geo.h y weather_geo_parse.h) ──
+#define WX_GEO_MAX      6       // resultados que se piden y se muestran
+#define WX_PLACE_LEN    48      // nombre guardado (con el terminador), igual que WeatherConfig::place
+
+struct WxPlace {
+    char  name[WX_PLACE_LEN];   // «Vigo, Pontevedra, España»
+    float lat;
+    float lon;
+};
+
+// Copia `src` en `dst` (capacidad `n`) sin partir un carácter UTF-8 por la mitad
+inline void wx_utf8_copy(char* dst, size_t n, const char* src) {
+    if (!n) return;
+    size_t i = 0;
+    if (src) {
+        while (src[i] && i < n - 1) i++;
+        if (src[i]) while (i > 0 && ((unsigned char)src[i] & 0xC0) == 0x80) i--;   // no dejar media letra
+        memcpy(dst, src, i);
+    }
+    dst[i] = '\0';
+}
+
+// Ruta de la consulta con el texto codificado para URL. Devuelve la longitud, o -1 si no cabe o
+// el texto está vacío (solo espacios).
+inline int wx_geo_build_path(char* out, size_t n, const char* query) {
+    while (query && *query == ' ') query++;
+    if (!query || !*query) return -1;
+    size_t len = strlen(query);
+    while (len && query[len - 1] == ' ') len--;
+    int w = snprintf(out, n, "/v1/search?count=%d&language=es&format=json&name=", WX_GEO_MAX);
+    if (w < 0 || (size_t)w >= n) return -1;
+    static const char kHexDigits[] = "0123456789ABCDEF";   // («HEX» es una macro de Arduino)
+    for (size_t i = 0; i < len; i++) {
+        const unsigned char c = (unsigned char)query[i];
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                           c == '-' || c == '_' || c == '.' || c == '~';
+        if (plain) {
+            if ((size_t)w + 1 >= n) return -1;
+            out[w++] = (char)c;
+        } else {
+            if ((size_t)w + 3 >= n) return -1;
+            out[w++] = '%'; out[w++] = kHexDigits[c >> 4]; out[w++] = kHexDigits[c & 15];
+        }
+    }
+    out[w] = '\0';
+    return w;
+}
+
+// Nombre para la lista: «localidad, provincia (o región), país», recortado a WX_PLACE_LEN
+inline void wx_geo_label(char* out, size_t n, const char* name, const char* admin2, const char* admin1,
+                         const char* country) {
+    const char* region = (admin2 && *admin2) ? admin2 : admin1;
+    if (region && name && !strcmp(region, name)) region = nullptr;   // «Madrid, Madrid» no aporta nada
+    char b[160];
+    snprintf(b, sizeof b, "%s%s%s%s%s", name ? name : "",
+             (region && *region) ? ", " : "", (region && *region) ? region : "",
+             (country && *country) ? ", " : "", (country && *country) ? country : "");
+    wx_utf8_copy(out, n, b);
+}

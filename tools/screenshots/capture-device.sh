@@ -37,7 +37,7 @@ shot stats pantalla-estadisticas;       shot chart pantalla-grafica
 shot chart_week pantalla-grafica-semana; shot chart_hidden pantalla-grafica-leyenda
 shot profile pantalla-perfil
 shot config_menu config-menu;           shot config_inv_bad config-validacion
-i=0; for n in wifi inversor bateria grafica telegram pantalla acceso-web actualizaciones datos; do shot cfgs$i config-$n; i=$((i+1)); done
+i=0; for n in wifi inversor bateria grafica telegram pantalla tiempo acceso-web actualizaciones datos; do shot cfgs$i config-$n; i=$((i+1)); done
 shot batt_info config-bateria-detalle
 shot upd_pick config-actualizaciones-version
 shot ctl_mode control-modo;            shot ctl_batt control-bateria
@@ -53,6 +53,6 @@ shot ctl_pin control-pin;                shot cfg_inv_pin config-inversor-pin
 shot ctl_peak control-limite-red;       shot ctl_peak_review control-limite-red-revision
 shot ctl_pick_w control-selector
 shot wx_dash pantalla-tiempo;            shot wx_popup pantalla-prevision
-shot wx_clock pantalla-reloj-tiempo;     shot wx_cfg config-tiempo
+shot wx_clock pantalla-reloj-tiempo;     shot wx_search config-tiempo-busqueda
 for n in 0 1 2 3 4 5 7 9 10; do shot wiz$n asistente-$n; done
 echo "Hecho: $IMG"

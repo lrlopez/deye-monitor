@@ -8,6 +8,14 @@
 // necesita el contenido (sin contar el relleno de la tarjeta).
 int  inverter_view_build(lv_obj_t* section);
 
+// Pide a solarmanTask una lectura nueva de la configuración. `user`: pulsado «Actualizar» (el pie dice
+// «Leyendo...» hasta que llega o se agota TUNE_INV_VIEW_READ_TIMEOUT_MS).
+void inverter_view_request_read(bool user);
+
+// Cada segundo con la sección abierta: relee tras una escritura (Control, perfiles, remoto) y cada
+// TUNE_INV_VIEW_REREAD_MS, sigue la lectura pedida y repinta.
+void inverter_view_tick();
+
 // Repinta si ha cambiado algo (datos nuevos, minuto, antigüedad). Barata: se puede llamar cada segundo.
 void inverter_view_refresh();
 
