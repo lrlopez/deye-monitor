@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.11.0] - 2026-12-20
+
 ### Cambiado
 
 - **Configuración reorganizada en 9 tarjetas (3×3), agrupadas por para qué sirven**: conectar el equipo (**WiFi y red**, **Inversor**, **Mi instalación**), lo que se ve y avisa (**Pantalla**, **Tiempo**, **Avisos**) y mantenerlo (**Seguridad**, **Sistema**, **Batería del inversor**). «Inversor» se parte en la conexión con el datalogger (con el estado de la conexión) y **Mi instalación** (potencias, capacidad y tensión de la batería); **Pantalla** incluye la gráfica; **Avisos** reúne Telegram y **MQTT/Home Assistant, que ya se puede configurar desde la pantalla**; **Seguridad** reúne la clave web, el permiso de cambios en el inversor y el PIN de Control; **Sistema** reúne versión, actualizaciones, reiniciar y borrar el historial. **Batería del inversor** tiene un botón **Cambiar en Control**. El menú cabe sin desplazar y las secciones ya no repiten su título.
