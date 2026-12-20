@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.10.0] - 2026-12-20
+
 ### Añadido
 
 - **Configuración → Tiempo**, una tarjeta propia (antes estaba dentro de Pantalla) con **búsqueda de la localidad desde la pantalla táctil**: se escribe el nombre, se pulsa **Buscar** y se elige entre hasta seis resultados (localidad, provincia o región y país) del geocodificador de Open-Meteo, que rellenan latitud y longitud. El nombre elegido se guarda (NVS `wx_place`), se ve en la tarjeta del menú y en la web de administración, y va en la copia de configuración; al escribir las coordenadas a mano se olvida.
