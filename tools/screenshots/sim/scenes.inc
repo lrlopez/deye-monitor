@@ -43,6 +43,14 @@ lv_obj_t* find_dropdown(lv_obj_t* o) {
     for (uint32_t i = 0; i < n; i++) { lv_obj_t* r = find_dropdown(lv_obj_get_child(o, i)); if (r) return r; }
     return nullptr;
 }
+// Área desplazable de Configuración (el primer hijo desplazable de la pantalla)
+static lv_obj_t* cfg_body(lv_obj_t* scr) {
+    for (uint32_t i = 0; i < lv_obj_get_child_count(scr); i++) {
+        lv_obj_t* c = lv_obj_get_child(scr, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_SCROLLABLE) && !lv_obj_check_type(c, &lv_label_class)) return c;
+    }
+    return scr;
+}
 static EnergyData sample(int pv, int grid, int batt, int soc, int load) {
     EnergyData e{}; e.pv1_power = pv * 6 / 10; e.pv2_power = pv - e.pv1_power; e.pv_power = pv;
     e.grid_power = grid; e.batt_power = batt; e.batt_soc = soc; e.load_power = load; e.valid = true; return e;
@@ -117,9 +125,13 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     }
     else if (!strncmp(name, "wx_", 3)) {                // tiempo: wx_dash / wx_popup / wx_clock / wx_cfg
         extern bool g_wx_on; g_wx_on = true;
-        if (!strcmp(name, "wx_cfg")) {
-            config_screen_init(scr); click_label(scr, "Pantalla"); run(300);
-            lv_obj_scroll_to_y(scr, 10000, LV_ANIM_OFF); run(300);
+        if (!strcmp(name, "wx_cfg") || !strcmp(name, "wx_search")) {   // wx_search: con resultados de búsqueda
+            config_screen_init(scr); click_label(scr, "Tiempo"); run(300);
+            if (!strcmp(name, "wx_search")) {
+                lv_obj_t* q = find_ph(scr, "Ej.: Vigo"); if (q) lv_textarea_set_text(q, "Vigo");
+                click_label(scr, "Buscar"); run(100);
+                g_now_ms += 400; config_screen_tick(); run(300);
+            }
         } else {
             dashboard_init(scr);
             dashboard_update(sample(3200, -1100, -900, 78, 1200));
@@ -182,8 +194,13 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         if (!strcmp(name, "cfg_net_open")) {
             lv_obj_t* dd = lv_obj_get_child(lv_obj_get_child(scr, 0), 0);   // se localiza abajo
             extern lv_obj_t* find_dropdown(lv_obj_t*); dd = find_dropdown(scr);
-            if (dd) { lv_dropdown_open(dd); run(300); }
+            if (dd) { lv_obj_send_event(dd, LV_EVENT_PRESSED, nullptr); lv_dropdown_open(dd); run(300); }
         }
+    }
+    else if (!strcmp(name, "cfg_kb")) {                 // teclado abierto: el campo enfocado sube por encima
+        config_screen_init(scr); click_label(scr, "Tiempo"); run(300);
+        lv_obj_t* ta = find_ph(scr, "0"); if (ta) { lv_obj_send_event(ta, LV_EVENT_FOCUSED, nullptr); lv_obj_add_state(ta, LV_STATE_FOCUSED); }
+        run(600);
     }
     else if (!strcmp(name, "cfg_inv_pin")) {            // Inversor, parte inferior: permitir cambios y PIN
         config_screen_init(scr);
@@ -194,7 +211,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     }
     else if (!strncmp(name, "cfgs", 4)) {               // cfgs0..cfgs8 = secciones de Configuración (orden de SEC_*)
         static const char* ti[] = { "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla",
-                                    "Acceso web", "Actualizaciones", "Datos" };
+                                    "Tiempo", "Acceso web", "Actualizaciones", "Datos" };
         config_screen_init(scr);
         click_label(scr, ti[atoi(name + 4)]);
         run(300);
@@ -205,7 +222,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         if (!strcmp(name, "batt_none"))   { g_inv_cfg = InvConfig(); g_inv_cfg_ms = 0; }
         if (!strcmp(name, "batt_dayoff")) { g_inv_cfg.days = 0x60; g_inv_cfg.slot[0].start_min = 90; }   // fin de semana; un tramo cruza medianoche
         config_screen_init(scr); click_label(scr, "Bater\xC3\xAD\x61"); run(300);
-        if (!strcmp(name, "batt_info")) { lv_obj_scroll_to_y(scr, 10000, LV_ANIM_OFF); run(300); }
+        if (!strcmp(name, "batt_info")) { lv_obj_scroll_to_y(cfg_body(scr), 10000, LV_ANIM_OFF); run(300); }
     }
     else if (!strncmp(name, "upd_", 4)) {               // «Actualizaciones»: upd_idle / upd_list / upd_busy / upd_error / upd_pick
         extern int g_fw_mock;
@@ -392,7 +409,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     // Las pantallas que no son el dashboard llevan el botón «inicio» (como en main.cpp)
-    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_" };
+    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_", "batt_", "upd_", "wx_cfg", "wx_search" };
     for (const char* p : with_home)
         if (!strncmp(name, p, strlen(p))) {
             home_button_init(scr, []() {}); home_button_set_dashboard(false); run(100);

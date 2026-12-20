@@ -66,8 +66,8 @@ Cuando vuelve a llegar un dato, todo recupera su aspecto normal.
 
 Opcionalmente, la barra superior muestra el **tiempo actual**: un icono en color (sol, nubes, lluvia,
 niebla, nieve o tormenta; de noche, con luna) y la temperatura. Se activa en
-**Configuración → Pantalla → Mostrar el tiempo**, indicando la latitud y la longitud de tu casa (en la
-[web de administración](08-interfaz-web.md) puedes buscarlas por el nombre de la ciudad).
+**Configuración → Tiempo → Mostrar el tiempo**, buscando tu localidad por su nombre (o escribiendo la
+latitud y la longitud de tu casa); también desde la [web de administración](08-interfaz-web.md).
 
 ![Tiempo en la barra superior](img/pantalla-tiempo.png)
 

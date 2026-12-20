@@ -18,14 +18,22 @@
 #include "control_screen.h"
 #include "weather.h"
 #include "weather_logic.h"
+#include "weather_geo.h"
 
-// Posición absoluta del campo SSID en pantalla (para anclar el dropdown)
-// sec_wifi está en y=28, campo SSID en y=18 dentro de la sección
-// 28 (sec y) + CFG_SEC_PAD(10) + 18 (row y) + CFG_FIELD_H(36) + 2 = 94
-#define SSID_DROPDOWN_Y  94
-#define SSID_DROPDOWN_X  (10 + CFG_SEC_PAD + CFG_LBL_W)   // ≈ 150
+// Lista de redes WiFi: se ancla bajo el campo SSID (posición calculada al abrirla, dentro del área desplazable)
 #define SSID_DROPDOWN_W  (CFG_FIELD_W + CFG_SCAN_BTN_W + 4)
-#define SSID_DROPDOWN_H  120
+#define SSID_DROPDOWN_H  SY(120)
+
+// ── Disposición fija de la pantalla ───────────────────────────────────────
+// [casa] ‹ título                         ← barra superior fija (la casa es la de main.cpp)
+// ┌──────────────────────────────────────┐
+// │ menú o sección abierta (desplazable) │
+// └──────────────────────────────────────┘
+// [Reiniciar sin guardar]  estado  [Guardar]  ← barra inferior fija (los puntos de página, debajo del estado)
+#define CFG_TOP_H        NAV_H
+#define CFG_BTN_H        (FONT_SMALL_SIZE + SY(14))
+#define CFG_BOT_H        (CFG_BTN_H + SY(8))
+#define CFG_BODY_H       (SCREEN_HEIGHT - CFG_TOP_H - CFG_BOT_H)
 
 // ── Widgets formulario ────────────────────────────────────────────────────
 static lv_obj_t* ta_ssid;
@@ -155,23 +163,24 @@ static const FieldRule* first_invalid_rule() {
 // «WiFi y red» reúne lo que antes eran dos secciones (WiFi y Red); «Actualizaciones» da información del
 // sistema y permite instalar una versión desde GitHub; «Batería» (inverter_view.cpp) es solo de consulta.
 // El orden es también el de las escenas cfgsN de tools/screenshots.
-enum { SEC_WIFI = 0, SEC_INV, SEC_BATT, SEC_CHART, SEC_TG, SEC_PANT, SEC_ADMIN, SEC_UPD, SEC_DATA, SEC_N };
+enum { SEC_WIFI = 0, SEC_INV, SEC_BATT, SEC_CHART, SEC_TG, SEC_PANT, SEC_WX, SEC_ADMIN, SEC_UPD, SEC_DATA, SEC_N };
 static lv_obj_t*  s_sec[SEC_N]      = {};     // la tarjeta de cada sección
 static lv_obj_t*  s_menu_btn[SEC_N] = {};     // su tarjeta del menú
 static lv_obj_t*  s_menu_sum[SEC_N] = {};     // línea de resumen de la tarjeta
 static const char* SEC_TITLE[SEC_N] = {
-    "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla", "Acceso web",
-    "Actualizaciones", "Datos"
+    "WiFi y red", "Inversor", "Bater\xC3\xAD\x61", "Gr\xC3\xA1\x66ica", "Telegram", "Pantalla", "Tiempo",
+    "Acceso web", "Actualizaciones", "Datos"
 };
 static const char* SEC_ICON[SEC_N] = {
     LV_SYMBOL_WIFI, LV_SYMBOL_EDIT, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHART, LV_SYMBOL_BELL,
-    LV_SYMBOL_EYE_OPEN, LV_SYMBOL_WARNING, LV_SYMBOL_DOWNLOAD, LV_SYMBOL_TRASH
+    LV_SYMBOL_EYE_OPEN, LV_SYMBOL_SUN, LV_SYMBOL_WARNING, LV_SYMBOL_DOWNLOAD, LV_SYMBOL_TRASH
 };
 static const uint32_t SEC_COLOR[SEC_N] = {    // color del icono
-    0x4A9EFF, 0xF5C518, 0x2ECC71, 0x4A9EFF, 0xF5C518, 0x8B96A8, 0xF59E0B, 0x2ECC71, 0xE74C3C
+    0x4A9EFF, 0xF5C518, 0x2ECC71, 0x4A9EFF, 0xF5C518, 0x8B96A8, 0xFFB300, 0xF59E0B, 0x2ECC71, 0xE74C3C
 };
 static int        s_cur_sec = -1;             // -1 = menú
 static lv_obj_t*  s_title_lbl   = nullptr;    // título superior; en una subpágina hace de "volver"
+static lv_obj_t*  s_body        = nullptr;    // área desplazable entre las dos barras fijas
 static lv_obj_t*  s_btn_save    = nullptr;
 static lv_obj_t*  s_btn_restart = nullptr;
 static lv_obj_t*  s_cfg_parent  = nullptr;
@@ -181,6 +190,13 @@ static lv_obj_t*  s_cb_wx       = nullptr;    // "Mostrar el tiempo"
 static lv_obj_t*  s_ta_wx_lat   = nullptr;
 static lv_obj_t*  s_ta_wx_lon   = nullptr;
 static lv_obj_t*  s_ta_wx_kwp   = nullptr;
+static lv_obj_t*  s_ta_wx_q     = nullptr;    // localidad a buscar
+static lv_obj_t*  s_btn_wx_q    = nullptr;
+static lv_obj_t*  s_lbl_wx_st   = nullptr;    // «Buscando...», «Sin resultados», localidad elegida
+static lv_obj_t*  s_wx_list     = nullptr;    // resultados (botones)
+static char       s_wx_place[WX_PLACE_LEN] = {};   // localidad elegida ("" = coordenadas a mano)
+static bool       s_wx_setting  = false;      // escribiendo lat/lon desde la búsqueda (no es una edición a mano)
+static uint32_t   s_wx_seq      = 0;          // última búsqueda ya pintada
 // Campos del tiempo: vacíos (sin configurar) o un número en su rango
 static bool valid_wx_lat(const char* s) { float v; return !*s || wx_parse_coord(s, -90.f, 90.f, &v); }
 static bool valid_wx_lon(const char* s) { float v; return !*s || wx_parse_coord(s, -180.f, 180.f, &v); }
@@ -347,9 +363,13 @@ static void build_ssid_list(lv_obj_t* parent_screen) {
         for (int j = i+1; j < n; j++)
             if (WiFi.RSSI(idx[j]) > WiFi.RSSI(idx[i])) { int t=idx[i]; idx[i]=idx[j]; idx[j]=t; }
 
-    // Contenedor flotante anclado a la pantalla raíz
-    ssid_list = lv_list_create(parent_screen);
-    lv_obj_set_pos(ssid_list, SSID_DROPDOWN_X, SSID_DROPDOWN_Y);
+    // Contenedor flotante bajo el campo SSID, dentro del área desplazable (se mueve con ella)
+    (void)parent_screen;
+    lv_area_t a, b;
+    lv_obj_get_coords(ta_ssid, &a);
+    lv_obj_get_coords(s_body, &b);
+    ssid_list = lv_list_create(s_body);
+    lv_obj_set_pos(ssid_list, a.x1 - b.x1, a.y2 - b.y1 + lv_obj_get_scroll_y(s_body) + 2);   // (sin relleno arriba ni a la izquierda)
     lv_obj_set_size(ssid_list, SSID_DROPDOWN_W, SSID_DROPDOWN_H);
     lv_obj_set_style_bg_color(ssid_list, C_LIST, 0);
     lv_obj_set_style_bg_opa(ssid_list, LV_OPA_COVER, 0);
@@ -453,22 +473,44 @@ static void scan_btn_cb(lv_event_t* /*e*/) {
 // ═════════════════════════════════════════════════════════════════════════
 // Teclado
 // ═════════════════════════════════════════════════════════════════════════
+// El teclado tapa la parte de abajo: mientras está abierto, el área desplazable gana un margen inferior
+// de su altura, para que el campo con el foco se pueda llevar por encima.
+static void kb_hide() {
+    if (!kb) return;
+    lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    if (s_body) lv_obj_set_style_pad_bottom(s_body, SY(8), 0);
+}
+
+static void kb_show_for(lv_obj_t* ta) {
+    lv_keyboard_set_textarea(kb, ta);
+    lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    if (!s_body) return;
+    lv_obj_set_style_pad_bottom(s_body, lv_obj_get_height(kb), 0);
+    lv_obj_update_layout(s_body);
+    // Campo justo por encima del teclado (o arriba del todo si no cabe de otra forma)
+    lv_area_t a; lv_obj_get_coords(ta, &a);
+    const int kb_top = SCREEN_HEIGHT - lv_obj_get_height(kb);
+    int d = 0;                                     // cuánto subir el contenido (negativo: bajarlo)
+    if (a.y2 + SY(6) > kb_top) d = a.y2 + SY(6) - kb_top;
+    if (a.y1 - d < CFG_TOP_H)  d = a.y1 - CFG_TOP_H - SY(4);
+    if (d) lv_obj_scroll_to_y(s_body, lv_obj_get_scroll_y(s_body) + d, LV_ANIM_ON);
+}
+
 static void kb_event_cb(lv_event_t* e) {
     if (lv_event_get_code(e) == LV_EVENT_READY ||
         lv_event_get_code(e) == LV_EVENT_CANCEL)
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        kb_hide();
 }
 
 static void ta_event_cb(lv_event_t* e) {
     lv_event_code_t code = lv_event_get_code(e);
     lv_obj_t* ta = (lv_obj_t*)lv_event_get_target(e);
     if (code == LV_EVENT_FOCUSED) {
-        lv_keyboard_set_textarea(kb, ta);
-        lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        kb_show_for(ta);
         if (ta == ta_ssid) close_ssid_list();  // cerrar lista al escribir
     }
     if (code == LV_EVENT_DEFOCUSED)
-        lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+        kb_hide();
 }
 
 static void bl_pct_cb(lv_event_t* e) {
@@ -693,6 +735,7 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         wc.lat = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &v)   ? v : 0.f;
         wc.lon = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lon), -180.f, 180.f, &v) ? v : 0.f;
         wc.kwp = wx_parse_coord(lv_textarea_get_text(s_ta_wx_kwp), 0.f, 100.f, &v)    ? v : 0.f;
+        strlcpy(wc.place, s_wx_place, sizeof wc.place);
         wx_no_coords = wc.enabled && !wx_valid_coords(wc.lat, wc.lon);
         Storage.saveWeatherConfig(wc);   // no escribe si no cambia; el hilo del tiempo ve la versión nueva
     }
@@ -728,10 +771,12 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         delay(1200);
         ESP.restart();
     } else {
-        lv_label_set_text(lbl_status, pin_missing  ? LV_SYMBOL_WARNING " Guardado, pero sin PIN: escribe 4 cifras"
-                                    : wx_no_coords ? LV_SYMBOL_WARNING " Guardado, pero el tiempo necesita latitud y longitud"
-                                                   : LV_SYMBOL_OK " Guardado");
+        lv_label_set_text(lbl_status, (pin_missing || wx_no_coords) ? LV_SYMBOL_WARNING " Guardado, con avisos"
+                                                                    : LV_SYMBOL_OK " Guardado");
         lv_obj_set_style_text_color(lbl_status, (pin_missing || wx_no_coords) ? C_WARN : C_OK, 0);
+        // El motivo, en un aviso: no cabe entero entre los dos botones
+        if (pin_missing)       ui_toast_error("Sin PIN: escribe 4 cifras para activarlo");
+        else if (wx_no_coords) ui_toast_error("El tiempo necesita una localidad (o latitud y longitud)");
     }
 }
 
@@ -874,22 +919,12 @@ static void upd_install_cb(lv_event_t*) {
 // ═════════════════════════════════════════════════════════════════════════
 // Menú y navegación entre subpáginas (DEYE-57)
 // ═════════════════════════════════════════════════════════════════════════
-#define SEC_TOP        SY(30)             // y de la sección abierta (= la del bloque WiFi, que ancla el desplegable de SSID)
+#define SEC_TOP        SY(4)              // y de la sección abierta dentro del área desplazable
 #define MENU_COLS      3
 #define MENU_GAP       SX(6)
 #define MENU_PAD       SX(7)               // con más relleno, «Actualizaciones» no cabe a 800×480
-#define MENU_CELL_H    SY(60)              // tres filas + botones caben sin desplazar la pantalla
-#define MENU_Y0        SY(30)
-
-static int s_menu_bottom = 0;             // y inferior de la rejilla del menú
-
-// Botones Guardar / Reiniciar y la línea de estado, 8 px por debajo de `bottom_y`
-static void layout_actions(int bottom_y) {
-    const int y = bottom_y + SY(8);
-    lv_obj_set_pos(s_btn_restart, SX(10), y);
-    lv_obj_set_pos(s_btn_save, SCREEN_WIDTH - SX(140), y);
-    lv_obj_set_pos(lbl_status, SX(10), y + CFG_FIELD_H + SY(4));
-}
+#define MENU_CELL_H    ((CFG_BODY_H - SY(8) - 3 * MENU_GAP) / 4)   // cuatro filas caben sin desplazar
+#define MENU_Y0        SY(4)
 
 // Sección (índice) a la que pertenece un widget, subiendo por sus padres; -1 si ninguna
 static int section_of(lv_obj_t* obj) {
@@ -931,6 +966,14 @@ static void menu_update_summaries() {
     menu_set_summary(SEC_TG, tg ? "Activo" : "Sin configurar", tg ? C_OK : C_MUTED);
     snprintf(b, sizeof(b), "Brillo %d%%", (int)lv_slider_get_value(s_slider_bl_op));
     menu_set_summary(SEC_PANT, b, C_MUTED);
+    if (!lv_obj_has_state(s_cb_wx, LV_STATE_CHECKED)) menu_set_summary(SEC_WX, "Desactivado", C_MUTED);
+    else if (s_wx_place[0])                           menu_set_summary(SEC_WX, s_wx_place, C_MUTED);
+    else {
+        float la, lo;
+        const bool ok = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &la) &&
+                        wx_parse_coord(lv_textarea_get_text(s_ta_wx_lon), -180.f, 180.f, &lo) && wx_valid_coords(la, lo);
+        menu_set_summary(SEC_WX, ok ? "Coordenadas a mano" : "Falta la localidad", ok ? C_MUTED : C_WARN);
+    }
     const bool pw = !Storage.loadAdminPassword().isEmpty();
     menu_set_summary(SEC_ADMIN, pw ? "Con clave" : "Sin clave", pw ? C_OK : C_WARN);
     menu_set_summary(SEC_DATA, "Borrar historial", C_MUTED);
@@ -943,7 +986,7 @@ static void menu_update_summaries() {
 static void show_menu() {
     s_cur_sec = -1;
     close_ssid_list();
-    if (kb) lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    kb_hide();
     for (int i = 0; i < SEC_N; i++) {
         lv_obj_add_flag(s_sec[i], LV_OBJ_FLAG_HIDDEN);
         lv_obj_remove_flag(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
@@ -951,16 +994,18 @@ static void show_menu() {
     menu_update_summaries();
     lv_label_set_text(s_title_lbl, LV_SYMBOL_SETTINGS "  Configuraci\xC3\xB3n");
     lv_obj_set_style_text_color(s_title_lbl, C_MUTED, 0);
-    layout_actions(s_menu_bottom);
-    lv_obj_scroll_to_y(s_cfg_parent, 0, LV_ANIM_OFF);
+    lv_obj_remove_flag(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
 }
+
+static void wx_show_results();            // sección «Tiempo» (más abajo)
 
 static void show_section(int idx) {
     if (idx < 0 || idx >= SEC_N) return;
     s_cur_sec = idx;
-    if (idx == SEC_BATT) { g_inv_cfg_req = true; inverter_view_refresh(); }   // al abrirla, datos recientes
+    if (idx == SEC_BATT) { inverter_view_request_read(false); inverter_view_refresh(); }   // al abrirla, datos recientes
     close_ssid_list();
-    if (kb) lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    kb_hide();
     for (int i = 0; i < SEC_N; i++) {
         lv_obj_add_flag(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
         if (i != idx) lv_obj_add_flag(s_sec[i], LV_OBJ_FLAG_HIDDEN);
@@ -971,10 +1016,11 @@ static void show_section(int idx) {
     snprintf(t, sizeof(t), LV_SYMBOL_LEFT "  %s", SEC_TITLE[idx]);
     lv_label_set_text(s_title_lbl, t);
     lv_obj_set_style_text_color(s_title_lbl, C_ACCENT, 0);
+    lv_obj_add_flag(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_update_layout(s_sec[idx]);   // las coordenadas de una sección oculta no se calculan hasta mostrarla
-    layout_actions(SEC_TOP + lv_obj_get_height(s_sec[idx]));
-    lv_obj_scroll_to_y(s_cfg_parent, 0, LV_ANIM_OFF);
+    lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
     if (idx == SEC_UPD) { s_upd_last = millis(); upd_refresh(); }
+    if (idx == SEC_WX) wx_show_results();
 }
 
 static void menu_btn_cb(lv_event_t* e) {
@@ -983,6 +1029,9 @@ static void menu_btn_cb(lv_event_t* e) {
 
 static void build_menu(lv_obj_t* parent) {
     const int cell_w = (SCREEN_WIDTH - 2 * SX(10) - (MENU_COLS - 1) * MENU_GAP) / MENU_COLS;
+    const int icon_w = FONT_NORMAL_SIZE + SX(8);
+    const int line_n = lv_font_get_line_height(&FONT_NORMAL), line_s = lv_font_get_line_height(&FONT_SMALL);
+    const int y_top  = (MENU_CELL_H - line_n - line_s) / 2;   // las dos líneas, centradas en la tarjeta
     for (int i = 0; i < SEC_N; i++) {
         const int col = i % MENU_COLS, row = i / MENU_COLS;
         lv_obj_t* b = lv_obj_create(parent);
@@ -1000,12 +1049,12 @@ static void build_menu(lv_obj_t* parent) {
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, menu_btn_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
 
-        // Icono, título y resumen, uno debajo de otro. Los tres son hijos directos de la tarjeta
+        // [icono] título / resumen debajo. Los tres son hijos directos de la tarjeta
         // (los simuladores de capturas la localizan por el texto del título).
-        auto line = [&](int y, const lv_font_t* f, lv_color_t c, const char* txt) {
+        auto line = [&](int x, int y, int w, const lv_font_t* f, lv_color_t c, const char* txt) {
             lv_obj_t* l = lv_label_create(b);
-            lv_obj_set_pos(l, 0, y);
-            lv_obj_set_width(l, cell_w - 2 * MENU_PAD);
+            lv_obj_set_pos(l, x, y);
+            lv_obj_set_width(l, w);
             lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
             lv_obj_set_height(l, lv_font_get_line_height(f));   // una línea: si no cabe, acaba en «...»
             lv_obj_set_style_text_font(l, f, 0);
@@ -1013,11 +1062,219 @@ static void build_menu(lv_obj_t* parent) {
             lv_label_set_text(l, txt);
             return l;
         };
-        line(SY(5),  &FONT_NORMAL, lv_color_hex(SEC_COLOR[i]), SEC_ICON[i]);
-        line(SY(23), &FONT_NORMAL, C_WHITE, SEC_TITLE[i]);
-        s_menu_sum[i] = line(SY(42), &FONT_SMALL, C_MUTED, "");
+        const int inner = cell_w - 2 * MENU_PAD;
+        line(0, y_top, icon_w, &FONT_NORMAL, lv_color_hex(SEC_COLOR[i]), SEC_ICON[i]);
+        // Un título que no cabe junto al icono («Actualizaciones» a 800×480) pasa a la fuente pequeña
+        lv_point_t ts;
+        lv_text_get_size(&ts, SEC_TITLE[i], &FONT_NORMAL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        const bool fits = ts.x <= inner - icon_w;
+        lv_obj_t* tl = line(icon_w, y_top, inner - icon_w, fits ? &FONT_NORMAL : &FONT_SMALL, C_WHITE, SEC_TITLE[i]);
+        if (!fits) lv_obj_set_y(tl, y_top + (line_n - line_s) / 2);
+        s_menu_sum[i] = line(icon_w, y_top + line_n, inner - icon_w, &FONT_SMALL, C_MUTED, "");
     }
-    s_menu_bottom = MENU_Y0 + ((SEC_N + MENU_COLS - 1) / MENU_COLS) * (MENU_CELL_H + MENU_GAP);
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Sección «Tiempo»: activar, buscar la localidad y potencia de las placas
+// ═════════════════════════════════════════════════════════════════════════
+// La búsqueda va al geocodificador de Open-Meteo desde el equipo (weather_geo.cpp, en su tarea); aquí
+// se lanza y se pintan los resultados. Elegir uno rellena latitud y longitud, que siguen editables a mano.
+static void wx_set_status(const char* txt, lv_color_t col) {
+    lv_label_set_text(s_lbl_wx_st, txt);
+    lv_obj_set_style_text_color(s_lbl_wx_st, col, 0);
+}
+
+// Estado sin búsqueda en curso: la localidad elegida, coordenadas a mano o nada
+static void wx_status_idle() {
+    char b[80];
+    float la, lo;
+    const bool coords = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &la) &&
+                        wx_parse_coord(lv_textarea_get_text(s_ta_wx_lon), -180.f, 180.f, &lo) && wx_valid_coords(la, lo);
+    if (s_wx_place[0]) { snprintf(b, sizeof b, LV_SYMBOL_GPS " %s", s_wx_place); wx_set_status(b, C_OK); }
+    else if (coords)   wx_set_status("Coordenadas escritas a mano", C_MUTED);
+    else               wx_set_status("Escribe tu localidad y pulsa Buscar", C_MUTED);
+}
+
+static void wx_pick_cb(lv_event_t* e) {
+    const WxPlace* p = (const WxPlace*)lv_event_get_user_data(e);
+    char b[16];
+    s_wx_setting = true;
+    snprintf(b, sizeof b, "%.4f", (double)p->lat); lv_textarea_set_text(s_ta_wx_lat, b);
+    snprintf(b, sizeof b, "%.4f", (double)p->lon); lv_textarea_set_text(s_ta_wx_lon, b);
+    s_wx_setting = false;
+    strlcpy(s_wx_place, p->name, sizeof s_wx_place);
+    lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);          // quien busca su localidad quiere ver el tiempo
+    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);       // (sin borrar: este botón está dentro; se vacía en la próxima búsqueda)
+    wx_status_idle();
+    lv_label_set_text(lbl_status, "Pulsa Guardar para usar esta localidad");
+    lv_obj_set_style_text_color(lbl_status, C_WARN, 0);
+}
+
+// Pinta el estado de la búsqueda; los resultados, solo cuando termina una nueva
+static void wx_show_results() {
+    static WxPlace res[WX_GEO_MAX];                       // los botones apuntan aquí
+    int n = 0; uint32_t seq = 0;
+    const WxGeoState st = wx_geo_status(res, WX_GEO_MAX, &n, &seq);
+    if (st == WxGeoState::BUSY) {
+        wx_set_status(LV_SYMBOL_LOOP " Buscando...", C_WARN);
+        lv_obj_add_state(s_btn_wx_q, LV_STATE_DISABLED);
+        return;
+    }
+    lv_obj_remove_state(s_btn_wx_q, LV_STATE_DISABLED);
+    if (seq == s_wx_seq) {
+        if (lv_obj_has_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN)) wx_status_idle();
+        return;
+    }
+    s_wx_seq = seq;
+    lv_obj_clean(s_wx_list);
+    if (st == WxGeoState::FAILED) {
+        lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+        wx_set_status(LV_SYMBOL_WARNING " No se pudo buscar (\xC2\xBFsin Internet?)", C_ERR);
+        return;
+    }
+    if (n == 0) {
+        lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+        wx_set_status("Sin resultados: prueba con otro nombre", C_WARN);
+        return;
+    }
+    wx_set_status("Elige tu localidad:", C_WHITE);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t* b = lv_button_create(s_wx_list);
+        lv_obj_set_size(b, lv_pct(100), FONT_SMALL_SIZE + SY(14));
+        lv_obj_set_style_bg_color(b, lv_color_hex(0x21262D), 0);
+        lv_obj_set_style_bg_color(b, C_TILE_PRESS, LV_STATE_PRESSED);
+        lv_obj_set_style_border_color(b, C_ACCENT, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_opa(b, LV_OPA_40, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_radius(b, 6, 0);
+        lv_obj_set_style_pad_hor(b, SX(8), 0);
+        lv_obj_t* l = lv_label_create(b);
+        lv_obj_set_width(l, lv_pct(100));
+        lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(l, &FONT_SMALL, 0);
+        lv_label_set_text(l, res[i].name);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_add_event_cb(b, wx_pick_cb, LV_EVENT_CLICKED, &res[i]);
+    }
+    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void wx_search() {
+    const char* q = lv_textarea_get_text(s_ta_wx_q);
+    while (*q == ' ') q++;
+    kb_hide();
+    if (!*q) { ui_toast_error("Escribe el nombre de tu localidad"); return; }
+    if (WiFi.status() != WL_CONNECTED) { ui_toast_error("Sin conexi\xC3\xB3n WiFi: no se puede buscar"); return; }
+    if (!wx_geo_search(q)) { ui_toast_error("Ya hay una b\xC3\xBAsqueda en curso"); return; }
+    lv_obj_clean(s_wx_list);
+    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+    wx_show_results();
+}
+
+// Latitud o longitud editadas a mano: la localidad guardada deja de corresponder
+static void wx_coord_edit_cb(lv_event_t*) {
+    if (s_wx_setting || !s_wx_place[0]) return;
+    s_wx_place[0] = '\0';
+    wx_status_idle();
+}
+
+// Fila de altura fija con hijos en posiciones absolutas, dentro de una sección en columna
+static lv_obj_t* wx_row(lv_obj_t* sec, int h) {
+    lv_obj_t* r = lv_obj_create(sec);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_size(r, lv_pct(100), h);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    return r;
+}
+
+static void build_weather_section(lv_obj_t* body, int y) {
+    const WeatherConfig wc = Storage.loadWeatherConfig();
+    strlcpy(s_wx_place, wc.place, sizeof s_wx_place);
+
+    lv_obj_t* sec = make_section(body, LV_SYMBOL_SUN " TIEMPO (OPEN-METEO)", y, 100);
+    s_sec[SEC_WX] = sec;
+    lv_obj_set_height(sec, LV_SIZE_CONTENT);              // crece con la lista de resultados
+    lv_obj_set_flex_flow(sec, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(sec, SY(6), 0);
+
+    s_cb_wx = lv_checkbox_create(sec);
+    lv_checkbox_set_text(s_cb_wx, "Mostrar el tiempo (inicio y reloj)");
+    lv_obj_set_style_text_font(s_cb_wx, &FONT_SMALL, 0);
+    lv_obj_set_style_text_color(s_cb_wx, C_WHITE, 0);
+    if (wc.enabled) lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);
+
+    // Localidad [campo][Buscar]
+    const int IW = CFG_SECTION_W - CFG_SEC_PAD * 2, BTN_W = SX(80);
+    lv_obj_t* row = wx_row(sec, CFG_FIELD_H);
+    make_row_label(row, 0, "Localidad");
+    s_ta_wx_q = make_field(row, CFG_LBL_W, 0, IW - CFG_LBL_W - BTN_W - SX(6), false, "Ej.: Vigo");
+    lv_textarea_set_max_length(s_ta_wx_q, 40);
+    lv_obj_add_event_cb(s_ta_wx_q, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
+    lv_obj_add_event_cb(s_ta_wx_q, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
+    lv_obj_add_event_cb(s_ta_wx_q, [](lv_event_t*) { wx_search(); }, LV_EVENT_READY, nullptr);   // «OK» del teclado
+    s_btn_wx_q = lv_button_create(row);
+    lv_obj_set_pos(s_btn_wx_q, IW - BTN_W, 0);
+    lv_obj_set_size(s_btn_wx_q, BTN_W, CFG_FIELD_H);
+    lv_obj_set_style_bg_color(s_btn_wx_q, C_BTN, 0);
+    lv_obj_set_style_bg_opa(s_btn_wx_q, LV_OPA_50, LV_STATE_DISABLED);
+    lv_obj_set_style_radius(s_btn_wx_q, 6, 0);
+    lv_obj_set_style_shadow_width(s_btn_wx_q, 0, 0);
+    lv_obj_add_event_cb(s_btn_wx_q, [](lv_event_t*) { wx_search(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* bl = lv_label_create(s_btn_wx_q);
+    lv_label_set_text(bl, "Buscar");
+    lv_obj_set_style_text_font(bl, &FONT_SMALL, 0);
+    lv_obj_center(bl);
+
+    s_lbl_wx_st = lv_label_create(sec);
+    lv_obj_set_width(s_lbl_wx_st, lv_pct(100));
+    lv_label_set_long_mode(s_lbl_wx_st, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(s_lbl_wx_st, &FONT_SMALL, 0);
+
+    s_wx_list = lv_obj_create(sec);
+    lv_obj_remove_style_all(s_wx_list);
+    lv_obj_set_size(s_wx_list, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_wx_list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_wx_list, SY(4), 0);
+    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+
+    // Latitud, longitud y potencia pico (con la que se estima la producción del día)
+    const int FW = SX(110);
+    struct { lv_obj_t** ta; const char* lbl; const char* ph; float val; bool set;
+             bool (*ok)(const char*); const char* hint; const char* chars; } rows[3] = {
+        { &s_ta_wx_lat, "Latitud",  "40.4168", wc.lat, wx_valid_coords(wc.lat, wc.lon), valid_wx_lat,
+          "Latitud: entre -90 y 90, con punto (ej. 40.4168)", "-0123456789." },
+        { &s_ta_wx_lon, "Longitud", "-3.7038", wc.lon, wx_valid_coords(wc.lat, wc.lon), valid_wx_lon,
+          "Longitud: entre -180 y 180, con punto (ej. -3.7038)", "-0123456789." },
+        { &s_ta_wx_kwp, "Placas kWp", "0", wc.kwp, wc.kwp > 0, valid_wx_kwp,
+          "kWp: potencia pico de las placas, entre 0 y 100 (ej. 6.5)", "0123456789." },
+    };
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t* r = wx_row(sec, CFG_FIELD_H);
+        make_row_label(r, 0, rows[i].lbl);
+        lv_obj_t* ta = make_field(r, CFG_LBL_W, 0, FW, false, rows[i].ph);
+        if (rows[i].set) {
+            char b[16]; snprintf(b, sizeof(b), i < 2 ? "%.4f" : "%.1f", (double)rows[i].val);
+            lv_textarea_set_text(ta, b);
+        }
+        lv_textarea_set_max_length(ta, 9);
+        lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
+        lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
+        add_rule(ta, rows[i].ok, rows[i].hint, rows[i].chars);
+        if (i < 2) lv_obj_add_event_cb(ta, wx_coord_edit_cb, LV_EVENT_VALUE_CHANGED, nullptr);
+        *rows[i].ta = ta;
+    }
+    lv_obj_t* note = lv_label_create(sec);
+    lv_obj_set_width(note, lv_pct(100));
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(note, &FONT_SMALL, 0);
+    lv_obj_set_style_text_color(note, C_MUTED, 0);
+    lv_label_set_text(note, "Con los kWp de las placas se estima la producci\xC3\xB3n solar del d\xC3\xAD\x61 "
+                            "(0: no estimar).");
+    wx_status_idle();
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -1029,10 +1286,21 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_bg_color(parent, C_BG, 0);
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
 
-    // ── Scroll vertical habilitado ────────────────────────────────────────
-    lv_obj_set_scrollbar_mode(parent, LV_SCROLLBAR_MODE_ACTIVE);
-    lv_obj_set_scroll_dir(parent, LV_DIR_VER);
-    lv_obj_set_style_pad_bottom(parent, 12, 0);
+    // ── Barras fijas arriba y abajo; en medio, el área desplazable ────────
+    lv_obj_remove_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
+    s_body = lv_obj_create(parent);
+    lv_obj_remove_style_all(s_body);
+    lv_obj_set_pos(s_body, 0, CFG_TOP_H);
+    lv_obj_set_size(s_body, SCREEN_WIDTH, CFG_BODY_H);
+    lv_obj_set_style_pad_bottom(s_body, SY(8), 0);
+    lv_obj_set_scroll_dir(s_body, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(s_body, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_bg_color(s_body, C_MUTED, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_body, LV_OPA_60, LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(s_body, SS(3), LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(s_body, SS(2), LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(s_body, SS(2), LV_PART_SCROLLBAR);
+    lv_obj_t* const body = s_body;
 
     AppConfig   cfg  = {}; Storage.loadConfig(cfg);
     ChartConfig ccfg = Storage.loadChartConfig();
@@ -1043,7 +1311,10 @@ void config_screen_init(lv_obj_t* parent) {
     const int NET_OFF      = CFG_FIELD_H*2 + SY(8);                  // bajo la fila de la clave (y = 62 + campo)
     const int SEC_WIFI_Y   = SY(30);
     const int SEC_WIFI_BASE_H = CFG_FIELD_H*2 + CFG_SEC_PAD*2 + SY(20);   // altura del antiguo bloque WiFi
-    const int SEC_WIFI_H   = NET_OFF + SY(106) + CFG_FIELD_H + CFG_SEC_PAD;   // +106: hasta la fila «Zona horaria» (DEYE-74)
+    // +106: hasta la fila «Zona horaria» (DEYE-74); +TZ_ROOM: hueco debajo para que, al desplazar, su lista
+    // se abra hacia abajo sin quedarse corta
+    const int TZ_ROOM      = SY(90);
+    const int SEC_WIFI_H   = NET_OFF + SY(106) + CFG_FIELD_H + CFG_SEC_PAD + TZ_ROOM;
     const int SEC_INV_Y    = SEC_WIFI_Y  + SEC_WIFI_H  + SY(4);
     const int SEC_INV_H    = SEC_WIFI_BASE_H + SY(44) * 8;   // + «Usar la del inversor», «Tensión nominal», «Permitir cambios» y el PIN
     const int SEC_CHART_Y  = SEC_INV_Y  + SEC_INV_H   + SY(4);
@@ -1052,22 +1323,24 @@ void config_screen_init(lv_obj_t* parent) {
     const int SEC_TG_H     = CFG_FIELD_H*2 + SS(16) + CFG_SEC_PAD*2 + SY(76) + SY(20) + SY(30);   // +30: «Informe diario»
 
 
-    // ── Título ────────────────────────────────────────────────────────────
+    // ── Título (barra superior fija, junto a la casa) ─────────────────────
+    // En una subpágina es «‹ Sección» y hace de «volver al menú»: zona amplia, fácil de acertar
     lv_obj_t* title = lv_label_create(parent);
     s_title_lbl = title;
-    lv_obj_set_pos(title, 0, SY(6)); lv_obj_set_width(title, SCREEN_WIDTH);
-    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    const int title_x = NAV_HOME_X + NAV_BTN_W + SX(8);
+    lv_obj_set_pos(title, title_x, (CFG_TOP_H - lv_font_get_line_height(&FONT_NORMAL)) / 2);
+    lv_obj_set_width(title, SCREEN_WIDTH - title_x - SX(10));
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_font(title, &FONT_NORMAL, 0);
     lv_obj_set_style_text_color(title, C_MUTED, 0);
+    lv_obj_set_style_text_opa(title, LV_OPA_60, LV_STATE_PRESSED);
     lv_label_set_text(title, LV_SYMBOL_SETTINGS "  Configuraci\xC3\xB3n");
-    // En una subpágina el título hace de "volver al menú" (barra entera, fácil de acertar)
-    lv_obj_add_flag(title, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(title, SY(8));
     lv_obj_add_event_cb(title, [](lv_event_t*) { if (s_cur_sec >= 0) show_menu(); },
                         LV_EVENT_CLICKED, nullptr);
 
     // ── Sección WiFi ──────────────────────────────────────────────────────
-    lv_obj_t* sec_wifi = make_section(parent, LV_SYMBOL_WIFI " WiFi Y RED", SEC_WIFI_Y, SEC_WIFI_H);
+    lv_obj_t* sec_wifi = make_section(body, LV_SYMBOL_WIFI " WiFi Y RED", SEC_WIFI_Y, SEC_WIFI_H);
     s_sec[SEC_WIFI] = sec_wifi;
 
     make_row_label(sec_wifi, SY(18), "SSID");
@@ -1102,7 +1375,7 @@ void config_screen_init(lv_obj_t* parent) {
     add_rule(ta_pass, valid_wifi_pass, "Clave WiFi: vac\xC3\xAD\x61 (red abierta) o de 8 a 63 caracteres");
 
     // ── Sección Inversor ──────────────────────────────────────────────────
-    lv_obj_t* sec_inv = make_section(parent, LV_SYMBOL_EDIT " INVERSOR / DATALOGGER", SEC_INV_Y, SEC_INV_H);
+    lv_obj_t* sec_inv = make_section(body, LV_SYMBOL_EDIT " INVERSOR / DATALOGGER", SEC_INV_Y, SEC_INV_H);
     s_sec[SEC_INV] = sec_inv;
 
     make_row_label(sec_inv, SY(18), "IP Logger");
@@ -1205,7 +1478,7 @@ void config_screen_init(lv_obj_t* parent) {
 
     // ── Sección Batería: configuración leída del inversor (solo consulta) ─────
     {
-        lv_obj_t* sec_batt = make_section(parent, LV_SYMBOL_BATTERY_FULL " BATER\xC3\x8D\x41 Y PROGRAMACI\xC3\x93N",
+        lv_obj_t* sec_batt = make_section(body, LV_SYMBOL_BATTERY_FULL " BATER\xC3\x8D\x41 Y PROGRAMACI\xC3\x93N",
                                           SEC_INV_Y, SY(100));
         s_sec[SEC_BATT] = sec_batt;
         lv_obj_set_height(sec_batt, inverter_view_build(sec_batt) + CFG_SEC_PAD * 2);
@@ -1213,7 +1486,7 @@ void config_screen_init(lv_obj_t* parent) {
 
     // ── Sección Gráfica ───────────────────────────────────────────────────────
     // h=100: fila checkbox(16+10) + fila label/valor(20) + fila slider(24) + padding
-    lv_obj_t* sec_chart = make_section(parent, LV_SYMBOL_CHART " GR\xC3\x81\x46ICA", SEC_CHART_Y, SEC_CHART_H);
+    lv_obj_t* sec_chart = make_section(body, LV_SYMBOL_CHART " GR\xC3\x81\x46ICA", SEC_CHART_Y, SEC_CHART_H);
     s_sec[SEC_CHART] = sec_chart;
 
     // Fila 1: checkbox autoescalado  (y=16)
@@ -1299,11 +1572,22 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_text_color(tz_list, C_WHITE, 0);
     lv_obj_set_style_text_font(tz_list, &FONT_SMALL, 0);
     lv_obj_set_style_border_color(tz_list, C_ACCENT, 0);
+    // Al tocarlo, antes de abrirse, se sube hasta arriba del área desplazable: así la lista cabe
+    // hacia abajo (el hueco TZ_ROOM bajo la fila permite subirla también en las pantallas pequeñas)
+    lv_obj_add_event_cb(s_dd_tz, [](lv_event_t* e) {
+        lv_obj_t* dd = (lv_obj_t*)lv_event_get_target(e);
+        if (lv_dropdown_is_open(dd)) return;
+        lv_area_t a, b;
+        lv_obj_get_coords(dd, &a);
+        lv_obj_get_coords(s_body, &b);
+        lv_obj_scroll_to_y(s_body, lv_obj_get_scroll_y(s_body) + (a.y1 - b.y1) - SY(4), LV_ANIM_OFF);
+        lv_obj_update_layout(s_body);
+    }, LV_EVENT_PRESSED, nullptr);
 
     // ── Sección Telegram ──────────────────────────────────────────────────
     TelegramConfig tgcfg = Storage.loadTelegramConfig();
 
-    lv_obj_t* sec_tg = make_section(parent, LV_SYMBOL_BELL " TELEGRAM", SEC_TG_Y, SEC_TG_H);
+    lv_obj_t* sec_tg = make_section(body, LV_SYMBOL_BELL " TELEGRAM", SEC_TG_Y, SEC_TG_H);
     s_sec[SEC_TG] = sec_tg;
 
     // Token
@@ -1449,13 +1733,13 @@ void config_screen_init(lv_obj_t* parent) {
 
     // Altura: igual que antes + 1 fila extra (SS16 + 10) para brillo operación
     const int SEC_BL_Y    = SEC_TG_Y + SEC_TG_H + SY(4);
-    const int SEC_BL_H    = SY(252) + SY(30) + 3 * SY(44) + SY(44);   // + tiempo: casilla, 3 campos y nota (2 líneas)
+    const int SEC_BL_H    = SY(256);
     const int SEC_ADMIN_Y = SEC_BL_Y + SEC_BL_H + SY(4);
     const int SEC_ADMIN_H = CFG_FIELD_H + CFG_SEC_PAD*2 + SY(50);
     const int SEC_DATA_Y  = SEC_ADMIN_Y + SEC_ADMIN_H + SY(4);
     const int SEC_DATA_H  = CFG_FIELD_H + CFG_SEC_PAD*2 + SY(50);
 
-    lv_obj_t* sec_bl = make_section(parent,
+    lv_obj_t* sec_bl = make_section(body,
                         LV_SYMBOL_EYE_OPEN " PANTALLA", SEC_BL_Y, SEC_BL_H);
     s_sec[SEC_PANT] = sec_bl;
 
@@ -1550,49 +1834,9 @@ void config_screen_init(lv_obj_t* parent) {
         lv_obj_set_style_text_color(s_cb_clock, C_WHITE, 0);
         if (clock_mode_enabled()) lv_obj_add_state(s_cb_clock, LV_STATE_CHECKED);
 
-        // Tiempo (Open-Meteo): en la barra del inicio y en el reloj en reposo
-        const WeatherConfig wc = Storage.loadWeatherConfig();
-        const int R7 = R6 + SY(30);
-        s_cb_wx = lv_checkbox_create(sec_bl);
-        lv_obj_set_pos(s_cb_wx, 0, R7);
-        lv_checkbox_set_text(s_cb_wx, "Mostrar el tiempo (inicio y reloj)");
-        lv_obj_set_style_text_font(s_cb_wx, &FONT_SMALL, 0);
-        lv_obj_set_style_text_color(s_cb_wx, C_WHITE, 0);
-        if (wc.enabled) lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);
-
-        const int FW = SX(110);
-        struct { lv_obj_t** ta; const char* lbl; const char* ph; float val; bool set;
-                 bool (*ok)(const char*); const char* hint; const char* chars; } rows[3] = {
-            { &s_ta_wx_lat, "Latitud",  "40.4168", wc.lat, wx_valid_coords(wc.lat, wc.lon), valid_wx_lat,
-              "Latitud: entre -90 y 90, con punto (ej. 40.4168)", "-0123456789." },
-            { &s_ta_wx_lon, "Longitud", "-3.7038", wc.lon, wx_valid_coords(wc.lat, wc.lon), valid_wx_lon,
-              "Longitud: entre -180 y 180, con punto (ej. -3.7038)", "-0123456789." },
-            { &s_ta_wx_kwp, "Placas kWp", "0", wc.kwp, wc.kwp > 0, valid_wx_kwp,
-              "kWp: potencia pico de las placas, entre 0 y 100 (ej. 6.5)", "0123456789." },
-        };
-        for (int i = 0; i < 3; i++) {
-            const int y = R7 + SY(28) + i * SY(44);
-            make_row_label(sec_bl, y, rows[i].lbl);
-            lv_obj_t* ta = make_field(sec_bl, CFG_LBL_W, y, FW, false, rows[i].ph);
-            if (rows[i].set) {
-                char b[16]; snprintf(b, sizeof(b), i < 2 ? "%.4f" : "%.1f", (double)rows[i].val);
-                lv_textarea_set_text(ta, b);
-            }
-            lv_textarea_set_max_length(ta, 9);
-            lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_FOCUSED,   nullptr);
-            lv_obj_add_event_cb(ta, ta_event_cb, LV_EVENT_DEFOCUSED, nullptr);
-            add_rule(ta, rows[i].ok, rows[i].hint, rows[i].chars);
-            *rows[i].ta = ta;
-        }
-        lv_obj_t* note = lv_label_create(sec_bl);
-        lv_obj_set_pos(note, 0, R7 + SY(28) + 3 * SY(44));
-        lv_obj_set_width(note, CFG_SECTION_W - CFG_SEC_PAD * 2);
-        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(note, &FONT_SMALL, 0);
-        lv_obj_set_style_text_color(note, C_MUTED, 0);
-        lv_label_set_text(note, "Con kWp se estima la producci\xC3\xB3n solar del d\xC3\xAD\x61. "
-                                "En la web (Configuraci\xC3\xB3n) puedes buscar la ciudad.");
     }
+
+    build_weather_section(body, SEC_BL_Y);
 
     // ── Sección Acceso Web ────────────────────────────────────────────────────
     {
@@ -1600,7 +1844,7 @@ void config_screen_init(lv_obj_t* parent) {
             ? "Sin clave: web admin/OTA bloqueadas"
             : "Contrase\xC3\xB1\x61 configurada";
 
-        lv_obj_t* sec_admin = make_section(parent,
+        lv_obj_t* sec_admin = make_section(body,
             LV_SYMBOL_WARNING " ACCESO WEB", SEC_ADMIN_Y, SEC_ADMIN_H);
         s_sec[SEC_ADMIN] = sec_admin;
 
@@ -1622,7 +1866,7 @@ void config_screen_init(lv_obj_t* parent) {
 
     // ── Sección Datos históricos ─────────────────────────────────────────────
     {
-        lv_obj_t* sec_data = make_section(parent,
+        lv_obj_t* sec_data = make_section(body,
             LV_SYMBOL_TRASH " DATOS HIST\xC3\x93RICOS", SEC_DATA_Y, SEC_DATA_H);
         s_sec[SEC_DATA] = sec_data;
 
@@ -1655,7 +1899,7 @@ void config_screen_init(lv_obj_t* parent) {
         const int Y_INFO = Y_TOP + CFG_FIELD_H + SY(8);
         const int Y_DD   = Y_INFO + 6*ROW + SY(8);
         const int SEC_UPD_H = Y_DD + CFG_FIELD_H + CFG_SEC_PAD*2;
-        lv_obj_t* sec_upd = make_section(parent, LV_SYMBOL_DOWNLOAD " ACTUALIZACIONES", SEC_BL_Y, SEC_UPD_H);
+        lv_obj_t* sec_upd = make_section(body, LV_SYMBOL_DOWNLOAD " ACTUALIZACIONES", SEC_BL_Y, SEC_UPD_H);
         s_sec[SEC_UPD] = sec_upd;
 
         s_upd_ver   = make_info_row(sec_upd, Y_INFO + 0*ROW, "Versi\xC3\xB3n");
@@ -1719,13 +1963,18 @@ void config_screen_init(lv_obj_t* parent) {
         lv_obj_add_flag(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
     }
 
-    // ── Botones acción + status ────────────────────────────────────────────────
-    // (su posición la fija layout_actions() según se esté en el menú o en una subpágina)
+    // ── Barra inferior fija: Reiniciar sin guardar · estado · Guardar ──────
+    // Siempre a la vista, también con una sección larga desplazada. El estado va entre los dos botones,
+    // por encima de los puntos de página.
+    const int bot_y = SCREEN_HEIGHT - CFG_BOT_H + SY(2);
     lv_obj_t* btn_rst = lv_btn_create(parent);
     s_btn_restart = btn_rst;
-    lv_obj_set_size(btn_rst, SX(200), CFG_FIELD_H);
+    lv_obj_set_style_pad_hor(btn_rst, SX(10), 0);
+    lv_obj_set_size(btn_rst, LV_SIZE_CONTENT, CFG_BTN_H);
+    lv_obj_set_pos(btn_rst, SX(10), bot_y);
     lv_obj_set_style_bg_color(btn_rst, lv_color_hex(0x7D2020), 0);
     lv_obj_set_style_radius(btn_rst, 6, 0);
+    lv_obj_set_style_shadow_width(btn_rst, 0, 0);
     lv_obj_add_event_cb(btn_rst, restart_btn_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* rst_lbl = lv_label_create(btn_rst);
     lv_label_set_text(rst_lbl, LV_SYMBOL_LOOP " Reiniciar sin guardar");
@@ -1734,17 +1983,26 @@ void config_screen_init(lv_obj_t* parent) {
 
     lv_obj_t* btn = lv_btn_create(parent);
     s_btn_save = btn;
-    lv_obj_set_size(btn, SX(130), CFG_FIELD_H);
+    lv_obj_set_style_pad_hor(btn, SX(16), 0);
+    lv_obj_set_size(btn, LV_SIZE_CONTENT, CFG_BTN_H);
+    lv_obj_align(btn, LV_ALIGN_TOP_RIGHT, -SX(10), bot_y);
     lv_obj_set_style_bg_color(btn, C_BTN, 0);
     lv_obj_set_style_radius(btn, 6, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
     lv_obj_add_event_cb(btn, save_btn_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* blbl = lv_label_create(btn);
     lv_label_set_text(blbl, LV_SYMBOL_SAVE " Guardar");
-    lv_obj_set_style_text_font(blbl, &FONT_NORMAL, 0);
+    lv_obj_set_style_text_font(blbl, &FONT_SMALL, 0);
     lv_obj_center(blbl);
 
+    lv_obj_update_layout(parent);
+    const int st_x = lv_obj_get_x(btn_rst) + lv_obj_get_width(btn_rst) + SX(8);
+    const int st_w = lv_obj_get_x(btn) - SX(8) - st_x;
     lbl_status = lv_label_create(parent);
-    lv_obj_set_width(lbl_status, SCREEN_WIDTH - SX(20));
+    lv_obj_set_pos(lbl_status, st_x, bot_y + SY(1));
+    lv_obj_set_width(lbl_status, st_w > 0 ? st_w : SX(100));
+    lv_label_set_long_mode(lbl_status, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(lbl_status, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(lbl_status, &FONT_SMALL, 0);
     lv_obj_set_style_text_color(lbl_status, C_MUTED, 0);
     lv_label_set_text(lbl_status, "");
@@ -1757,10 +2015,11 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY,  nullptr);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_CANCEL, nullptr);
+    kb_hide();
 
     // ── Menú de subpáginas (DEYE-57) ──────────────────────────────────────
     s_cfg_parent = parent;
-    build_menu(parent);
+    build_menu(body);
     show_menu();
 }
 
@@ -1771,7 +2030,8 @@ void config_screen_tick() {
     // «Actualizaciones» abierta: estado de la consulta/instalación al instante (cada 0,5 s)
     if (s_cur_sec == SEC_UPD && millis() - s_upd_last >= 500) { s_upd_last = millis(); upd_refresh(); }
     if (s_cur_sec == SEC_INV && millis() - s_upd_last >= 1000) { s_upd_last = millis(); bat_auto_refresh_text(); }
-    if (s_cur_sec == SEC_BATT && millis() - s_upd_last >= 1000) { s_upd_last = millis(); inverter_view_refresh(); }
+    if (s_cur_sec == SEC_BATT && millis() - s_upd_last >= 1000) { s_upd_last = millis(); inverter_view_tick(); }
+    if (s_cur_sec == SEC_WX && millis() - s_upd_last >= 300) { s_upd_last = millis(); wx_show_results(); }
     if (millis() - s_last_net_refresh < 5000) return;
     s_last_net_refresh = millis();
     if (s_cur_sec < 0) menu_update_summaries();   // objetivo de la batería, conexión WiFi…

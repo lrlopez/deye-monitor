@@ -64,6 +64,7 @@ struct WeatherConfig {
     bool  enabled = false;
     float lat = 0, lon = 0;   // 0,0 = sin ubicación
     float kwp = 0;            // potencia pico de los paneles, para la producción prevista; 0 = no mostrarla
+    char  place[48] = {};     // localidad elegida en la búsqueda («Vigo, Pontevedra, España»); "" = coordenadas a mano
 };
 
 struct MqttConfig {

@@ -5,15 +5,19 @@ configurar todo sin ordenador.
 
 ## El menú
 
-La pantalla se presenta como un **menú de nueve tarjetas** (WiFi y red, Inversor, Batería, Gráfica,
-Telegram, Pantalla, Acceso web, Actualizaciones y Datos), cada una con su icono y un resumen de su
+La pantalla se presenta como un **menú de diez tarjetas** (WiFi y red, Inversor, Batería, Gráfica,
+Telegram, Pantalla, Tiempo, Acceso web, Actualizaciones y Datos), cada una con su icono y un resumen de su
 estado actual («MiRed», «Objetivo 25%», «Autoescalado», «Sin clave», «Versión 4.6.0»…). Si una sección
 tiene un campo mal escrito, su tarjeta muestra «Revisar» en rojo. Toca una para abrir solo esa sección;
-el **título de la parte superior** («‹ Inversor») vuelve al menú.
+el **título de la barra superior**, junto a la casa («‹ Inversor»), vuelve al menú.
+
+La barra superior y la inferior quedan **siempre fijas**: si una sección no cabe en la pantalla, se
+desliza solo su contenido (con el dedo, arriba y abajo). Al escribir en un campo, el contenido sube
+solo para que el teclado no lo tape.
 
 ![Menú de configuración](img/config-menu.png)
 
-En la parte inferior hay siempre dos botones:
+En la barra inferior hay siempre dos botones, con el resultado del último guardado entre ellos:
 
 - **Guardar** guarda **todos** los cambios hechos en cualquier sección, no solo la que tienes
   abierta.
@@ -50,7 +54,8 @@ Reúne todo lo relativo a la conexión del equipo:
   Portugal y Reino Unido, Europa oriental, UTC, México, Colombia y Perú, Argentina y Uruguay, Chile y
   Estados Unidos este, centro y Pacífico), cada una con sus reglas de cambio de hora de verano. Es
   importante que sea la correcta: de ella depende en qué momento empieza y termina cada día en el
-  historial. **Un cambio de zona reinicia el equipo.**
+  historial. **Un cambio de zona reinicia el equipo.** Al tocar el desplegable, la sección sube para
+  que la lista se abra hacia abajo con sitio.
 
 ## Inversor
 
@@ -68,7 +73,7 @@ Reúne todo lo relativo a la conexión del equipo:
 | **Permitir cambios en el inversor** | Sin marcar (por defecto), la pantalla [Control](06-control.md) es de solo consulta. Márcala y pulsa **Guardar** para poder cambiar desde ella el modo de trabajo, la batería y el horario del inversor, y aplicar perfiles. Solo se cambia desde la pantalla táctil. |
 | **Pedir PIN** y **PIN Control** | Opcional. Si marcas la casilla y escribes 4 cifras, la pantalla Control pide ese PIN antes de **Aplicar** un cambio y antes de crear, cambiar o borrar perfiles. El campo nunca muestra el PIN guardado: para cambiarlo, escribe otro; para quitarlo, desmarca la casilla. Pulsa **Guardar**. |
 
-Las últimas filas están al final de la sección: desliza hacia arriba para verlas.
+Las últimas filas están al final de la sección: desliza el contenido hacia arriba para verlas.
 
 ![Configuración, Inversor: permitir cambios y PIN](img/config-inversor-pin.png)
 
@@ -101,8 +106,11 @@ los niveles de **apagado, batería baja y reinicio** y el **modo** (con el nombr
 que el inversor toma de la red entre la carga de la batería y la casa (*Grid Peak Shaving*), que se
 cambia en la pestaña Modo de [Control](06-control.md).
 
-El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; un cambio hecho en
-el inversor tarda unos segundos en verse. La última línea indica cuándo se leyó, en amarillo si hace
+El equipo lee esta configuración al arrancar, cada 10 minutos y al abrir la sección; mientras la tienes
+abierta, la vuelve a leer **cada minuto** y justo después de **aplicar un cambio o un perfil** (desde
+Control, la web, Telegram o Home Assistant), así que lo que ves se actualiza solo. El botón
+**Actualizar**, arriba a la derecha, la lee en ese momento: la última línea dice «Leyendo del
+inversor...» hasta que llega (unos segundos). Esa línea indica cuándo se leyó, en amarillo si hace
 demasiado. Si aparece «Sin datos del inversor» de forma permanente, puede que tu modelo guarde estos
 ajustes de otra manera: está comprobado en un **SUN-6K-SG05**.
 
@@ -142,14 +150,29 @@ Para recibir avisos y consultar datos desde el móvil (ver [Telegram](09-telegra
 | **Reducir con inactividad** y **Espera** | Tras ese tiempo sin tocar (de 10 a 180 segundos), la pantalla baja al brillo de reposo. |
 | **Horario nocturno** | Franja horaria (con los dos extremos ajustables) en la que se usa el brillo reducido. |
 | **Reloj en reposo** | Al entrar en reposo, muestra un reloj grande en lugar del panel (ver [Panel principal](02-panel-principal.md#reloj-en-reposo)). |
-| **Mostrar el tiempo** | Icono y temperatura en la barra del panel y en el reloj en reposo, con la previsión al tocarlos (ver [Tiempo](02-panel-principal.md#tiempo)). |
-| **Latitud** y **Longitud** | Dónde consultar el tiempo, en grados con punto decimal (p. ej. 40.4168 y -3.7038). En la web de administración se pueden buscar por el nombre de la ciudad. |
+
+El brillo sube a *Brillo operación* en cuanto tocas la pantalla, aunque sea de noche.
+
+## Tiempo
+
+![Sección Tiempo](img/config-tiempo.png)
+
+Icono y temperatura en la barra del panel y en el reloj en reposo, con la previsión al tocarlos (ver
+[Tiempo](02-panel-principal.md#tiempo)). Los datos son de [Open-Meteo](https://open-meteo.com/), gratis y
+sin registro.
+
+| Ajuste | Para qué sirve |
+|---|---|
+| **Mostrar el tiempo** | Activa o desactiva el tiempo en la pantalla. |
+| **Localidad** y **Buscar** | Escribe el nombre de tu pueblo o ciudad y pulsa **Buscar** (o la tecla ✓ del teclado). El equipo consulta el buscador de Open-Meteo y muestra hasta seis resultados con su provincia o región y su país; **toca el tuyo** para rellenar la latitud y la longitud (también marca *Mostrar el tiempo*). La localidad elegida queda indicada en verde. |
+| **Latitud** y **Longitud** | Dónde consultar el tiempo, en grados con punto decimal (p. ej. 40.4168 y -3.7038). Las rellena la búsqueda, pero también se pueden escribir a mano; en ese caso la sección indica «Coordenadas escritas a mano». |
 | **Placas kWp** | Potencia pico de tus placas, para estimar la producción del día. Con 0 no se estima. |
 
-![Ajustes del tiempo](img/config-tiempo.png)
+![Resultados de la búsqueda de localidad](img/config-tiempo-busqueda.png)
 
-El brillo sube a *Brillo operación* en cuanto tocas la pantalla, aunque sea de noche. Si marcas
-*Mostrar el tiempo* sin latitud ni longitud, se guarda igualmente pero el aviso te recuerda que faltan.
+Pulsa **Guardar** para usar la localidad elegida. Si marcas *Mostrar el tiempo* sin localidad ni
+coordenadas, se guarda igualmente pero un aviso te recuerda que faltan. Para buscar hace falta que el
+equipo tenga conexión a Internet.
 
 ## Acceso web
 

@@ -142,7 +142,7 @@ int fw_update_releases(FwReleaseInfo* out, int max) {
 // ── Tiempo (weather.h): datos de ejemplo, solo en las escenas wx_* ────────
 #include "weather.h"
 bool g_wx_on = false;
-static WeatherConfig g_wx_cfg = { false, 40.4168f, -3.7038f, 6.0f };
+static WeatherConfig g_wx_cfg = { false, 40.4168f, -3.7038f, 6.0f, "Madrid, Comunidad de Madrid, Espa\xC3\xB1\x61" };
 WeatherConfig StorageManager::loadWeatherConfig() { WeatherConfig c = g_wx_cfg; c.enabled = g_wx_on; return c; }
 void StorageManager::saveWeatherConfig(const WeatherConfig& c) { g_wx_cfg = c; }
 bool weather_get(WxData& w, uint32_t* age_s) {
@@ -158,3 +158,21 @@ bool weather_get(WxData& w, uint32_t* age_s) {
 }
 uint32_t weather_seq() { return g_wx_on ? 2 : 1; }
 void weather_refresh() {}
+
+// ── Búsqueda de localidad (weather_geo.h): escena wx_cfg con resultados de ejemplo ──
+#include "weather_geo.h"
+int g_wx_geo_mock = 0;                    // 1 = búsqueda terminada con resultados
+bool wx_geo_search(const char*) { g_wx_geo_mock = 1; return true; }
+WxGeoState wx_geo_status(WxPlace* out, int max, int* n, uint32_t* seq) {
+    static const WxPlace R[] = {
+        { "Vigo, Pontevedra, Espa\xC3\xB1\x61", 42.2328f, -8.7226f },
+        { "Vigo de Sanabria, Zamora, Espa\xC3\xB1\x61", 42.0640f, -6.6170f },
+        { "Vigo, Asturias, Espa\xC3\xB1\x61", 43.4870f, -5.8630f },
+    };
+    *n = 0; if (seq) *seq = (uint32_t)g_wx_geo_mock;
+    if (!g_wx_geo_mock) return WxGeoState::IDLE;
+    const int k = max < 3 ? max : 3;
+    for (int i = 0; i < k; i++) out[i] = R[i];
+    *n = k;
+    return WxGeoState::DONE;
+}

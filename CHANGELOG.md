@@ -6,6 +6,16 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Añadido
+
+- **Configuración → Tiempo**, una tarjeta propia (antes estaba dentro de Pantalla) con **búsqueda de la localidad desde la pantalla táctil**: se escribe el nombre, se pulsa **Buscar** y se elige entre hasta seis resultados (localidad, provincia o región y país) del geocodificador de Open-Meteo, que rellenan latitud y longitud. El nombre elegido se guarda (NVS `wx_place`), se ve en la tarjeta del menú y en la web de administración, y va en la copia de configuración; al escribir las coordenadas a mano se olvida.
+- **Configuración → Batería: botón «Actualizar»** para releer al momento la configuración del inversor («Leyendo del inversor...» hasta que llega). Con la sección abierta se relee sola cada minuto y justo después de aplicar un cambio o un perfil (desde Control, la web, Telegram o Home Assistant).
+
+### Cambiado
+
+- **Configuración: barras superior e inferior fijas.** El título («‹ Sección») va a la izquierda, junto a la casa, y no se desplaza; **Reiniciar sin guardar** y **Guardar**, algo más pequeños, quedan siempre a la vista con el resultado del guardado entre ellos. Solo se desplaza el contenido de la sección, y al escribir en un campo este sube por encima del teclado. El menú pasa a diez tarjetas más compactas (icono y título en una línea) que caben sin desplazar.
+- **Zona horaria con sitio para su lista**: al tocar el desplegable, la sección sube para que la lista se abra hacia abajo sin cortarse (hay hueco debajo de la fila para poder subirla).
+
 ## [v4.9.1] - 2026-12-20
 
 ### Añadido

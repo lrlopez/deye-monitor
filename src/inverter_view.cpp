@@ -5,6 +5,7 @@
 #include "inv_config.h"
 #include "ui_constants.h"
 #include "config.h"
+#include "tuning.h"
 
 // Sin caracteres fuera de las fuentes del proyecto (ASCII + acentos españoles + iconos): nada de «·» ni «…».
 
@@ -30,6 +31,12 @@ static lv_obj_t* s_cell[INV_TOU_SLOTS][4] = {};
 static lv_obj_t* s_info[INFO_N] = {};
 static lv_obj_t* s_foot  = nullptr;
 static uint32_t  s_sig   = 0;                     // firma de lo pintado, para no repintar sin cambios
+static lv_obj_t* s_btn   = nullptr;               // «Actualizar»
+static uint32_t  s_req_ms     = 0;                // millis() de la última lectura pedida (0 = ninguna)
+static uint32_t  s_req_cfg_ms = 0;                // g_inv_cfg_ms cuando se pidió
+static bool      s_user_wait  = false;            // pedida con el botón: se indica en el pie hasta que llega
+static bool      s_user_fail  = false;            // no llegó a tiempo
+static uint32_t  s_wr_seq     = 0;                // última escritura vista (g_inv_write_seq)
 
 static lv_obj_t* mk_label(lv_obj_t* p, int x, int y, const lv_font_t* f, lv_color_t col, const char* txt = "") {
     lv_obj_t* l = lv_label_create(p);
@@ -59,6 +66,21 @@ static void show(lv_obj_t* o, bool v) {
 
 int inverter_view_build(lv_obj_t* sec) {
     int y = FONT_SMALL_SIZE + SY(8);              // debajo del título de la sección
+
+    // «Actualizar», a la altura del título de la sección: vuelve a leer la configuración del inversor
+    s_btn = lv_button_create(sec);
+    lv_obj_set_style_pad_hor(s_btn, SX(10), 0);
+    lv_obj_set_size(s_btn, LV_SIZE_CONTENT, FONT_SMALL_SIZE + SY(10));
+    lv_obj_align(s_btn, LV_ALIGN_TOP_RIGHT, 0, -SY(4));
+    lv_obj_set_style_bg_color(s_btn, lv_color_hex(0x21262D), 0);
+    lv_obj_set_style_border_color(s_btn, C_ACCENT, 0);
+    lv_obj_set_style_border_width(s_btn, 1, 0);
+    lv_obj_set_style_shadow_width(s_btn, 0, 0);
+    lv_obj_set_style_radius(s_btn, 6, 0);
+    lv_obj_set_style_bg_opa(s_btn, LV_OPA_50, LV_STATE_DISABLED);
+    lv_obj_add_event_cb(s_btn, [](lv_event_t*) { inverter_view_request_read(true); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* bl = mk_label(s_btn, 0, 0, &FONT_SMALL, C_ACCENT, LV_SYMBOL_REFRESH " Actualizar");
+    lv_obj_center(bl);
 
     s_head = mk_label(sec, 0, y, &FONT_NORMAL, C_WHITE);
     y += FONT_NORMAL_SIZE + SY(5);
@@ -257,6 +279,64 @@ void inverter_view_refresh() {
     lv_label_set_text(s_foot, b);
     // Más del doble del periodo sin una lectura buena: los datos pueden estar anticuados
     lv_obj_set_style_text_color(s_foot, age_min > 2 * TUNE_INV_CFG_PERIOD_MS / 60000UL ? C_WARN : C_MUTED, 0);
+    if (s_user_wait) {
+        lv_label_set_text(s_foot, LV_SYMBOL_LOOP " Leyendo del inversor...");
+        lv_obj_set_style_text_color(s_foot, C_WARN, 0);
+    } else if (s_user_fail) {
+        lv_label_set_text(s_foot, LV_SYMBOL_WARNING " No se pudo leer ahora: se muestra la \xC3\xBAltima lectura.");
+        lv_obj_set_style_text_color(s_foot, C_ERR, 0);
+    }
+}
+
+void inverter_view_request_read(bool user) {
+    uint32_t cfg_ms = 0;
+    if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+        cfg_ms = g_inv_cfg_ms;
+        s_wr_seq = g_inv_write_seq;
+        xSemaphoreGive(g_mutex);
+    }
+    g_inv_cfg_req = true;                         // solarmanTask la lee en su próxima conexión (≤ 5 s)
+    s_req_ms = millis() | 1;
+    s_req_cfg_ms = cfg_ms;
+    if (user) {
+        s_user_wait = true;
+        s_user_fail = false;
+        if (s_btn) lv_obj_add_state(s_btn, LV_STATE_DISABLED);
+        s_sig = 0;                                // repintar el pie ya
+        inverter_view_refresh();
+    }
+}
+
+void inverter_view_tick() {
+    uint32_t cfg_ms = 0, wr_seq = 0;
+    InvWriteStatus wr = INV_WR_IDLE;
+    if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+        cfg_ms = g_inv_cfg_ms; wr_seq = g_inv_write_seq; wr = g_inv_write_result.status;
+        xSemaphoreGive(g_mutex);
+    } else {
+        return;
+    }
+    // Lectura pedida con el botón: llegó (otra lectura buena) o se agotó el tiempo
+    if (s_user_wait) {
+        const bool arrived = cfg_ms != s_req_cfg_ms;
+        const bool late    = millis() - s_req_ms > TUNE_INV_VIEW_READ_TIMEOUT_MS;
+        if (arrived || late) {
+            s_user_wait = false;
+            s_user_fail = !arrived;
+            if (s_btn) lv_obj_remove_state(s_btn, LV_STATE_DISABLED);
+            s_sig = 0;
+        }
+    }
+    if (s_user_fail && cfg_ms != s_req_cfg_ms) { s_user_fail = false; s_sig = 0; }   // llegó más tarde
+    // Se acaba de aplicar algo (Control, un perfil, la web, Telegram o Home Assistant): la escritura ya
+    // relee, pero se pide otra lectura para mostrar lo que el inversor tiene de verdad tras guardarlo
+    if (wr_seq != s_wr_seq) {
+        s_wr_seq = wr_seq;
+        if (wr != INV_WR_PENDING && wr != INV_WR_IDLE) inverter_view_request_read(false);
+    }
+    // Abierta mucho rato: relectura periódica (cambios hechos en el panel del inversor)
+    if (s_req_ms && millis() - s_req_ms > TUNE_INV_VIEW_REREAD_MS) inverter_view_request_read(false);
+    inverter_view_refresh();
 }
 
 bool inverter_view_summary(char* out, size_t n) {

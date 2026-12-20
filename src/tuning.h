@@ -147,3 +147,15 @@
 #ifndef TUNE_STALE_LOST_MS
   #define TUNE_STALE_LOST_MS     30000     // ms sin datos: valores atenuados y aviso persistente
 #endif
+#ifndef TUNE_WX_GEO_BODY_MAX
+  #define TUNE_WX_GEO_BODY_MAX     12288   // B máximos de la respuesta del geocodificador (PSRAM; ~2,5 KB con 6 resultados)
+#endif
+#ifndef TUNE_WX_GEO_STACK
+  #define TUNE_WX_GEO_STACK         6144   // B de pila de la tarea de la búsqueda de localidad (solo mientras busca)
+#endif
+#ifndef TUNE_INV_VIEW_REREAD_MS
+  #define TUNE_INV_VIEW_REREAD_MS  60000UL // Configuración → Batería abierta: releer la configuración del inversor cada minuto
+#endif
+#ifndef TUNE_INV_VIEW_READ_TIMEOUT_MS
+  #define TUNE_INV_VIEW_READ_TIMEOUT_MS 20000UL // botón Actualizar: sin lectura nueva en este tiempo, se avisa
+#endif
