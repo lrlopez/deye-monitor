@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [v4.12.0] - 2026-12-22
+
 ### Añadido
 
 - **Temperatura y humedad interiores con una sonda SHT40 opcional**: se detecta sola, sin ajustes, y se ve en el reloj en reposo, el panel de previsión, la barra superior (si el tiempo está desactivado), Configuración → Sistema, la web (`indoor` en `/api/data`), `/estado` de Telegram y Home Assistant. Va en un bus I2C aparte del táctil: pines 3, 5, 7 y 9 de JP1 en las Guition y conector P4 en la Sunton (cableado en el manual).
