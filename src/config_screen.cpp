@@ -260,10 +260,10 @@ static lv_obj_t* make_section(lv_obj_t* parent) {
     lv_obj_set_style_radius(card, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(card, CFG_SEC_PAD, 0);
     lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);   // el gesto de desplazamiento llega al área de abajo
+    ui_flag_off(card, LV_OBJ_FLAG_SCROLLABLE);   // el gesto de desplazamiento llega al área de abajo
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(card, SY(6), 0);
-    lv_obj_add_flag(card, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(card, LV_OBJ_FLAG_HIDDEN);
     return card;
 }
 
@@ -272,8 +272,8 @@ static lv_obj_t* sec_row(lv_obj_t* sec, int h) {
     lv_obj_t* r = lv_obj_create(sec);
     lv_obj_remove_style_all(r);
     lv_obj_set_size(r, lv_pct(100), h);
-    lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(r, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(r, LV_OBJ_FLAG_CLICKABLE);
     return r;
 }
 
@@ -614,13 +614,13 @@ static void scan_btn_cb(lv_event_t* /*e*/) {
 // de su altura, para que el campo con el foco se pueda llevar por encima.
 static void kb_hide() {
     if (!kb) return;
-    lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(kb, LV_OBJ_FLAG_HIDDEN);
     if (s_body) lv_obj_set_style_pad_bottom(s_body, SY(8), 0);
 }
 
 static void kb_show_for(lv_obj_t* ta) {
     lv_keyboard_set_textarea(kb, ta);
-    lv_obj_remove_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(kb, LV_OBJ_FLAG_HIDDEN);
     if (!s_body) return;
     lv_obj_set_style_pad_bottom(s_body, lv_obj_get_height(kb), 0);
     lv_obj_update_layout(s_body);
@@ -852,7 +852,7 @@ static void populate() {
     lv_textarea_set_text(s_ta_wx_kwp, b);
     s_wx_setting = false;
     strlcpy(s_wx_place, wc.place, sizeof s_wx_place);
-    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
     wx_status_idle();
 
     // Avisos: Telegram y MQTT
@@ -904,7 +904,7 @@ static uint32_t fnv(uint32_t h, const void* p, size_t n) {
 }
 
 static uint32_t hash_obj(lv_obj_t* o, uint32_t h) {
-    if (lv_obj_has_flag(o, CFG_NOT_SETTING)) return h;
+    if (ui_flag_is(o, CFG_NOT_SETTING)) return h;
     if (lv_obj_check_type(o, &lv_textarea_class)) {
         const char* t = lv_textarea_get_text(o);
         return fnv(h, t, strlen(t) + 1);
@@ -961,11 +961,11 @@ static void dirty_list(uint32_t m, char* out, size_t n) {
 static void dirty_apply() {
     for (int i = 0; i < SEC_N; i++)
         if (s_menu_dot[i]) {
-            if (s_dirty & (1u << i)) lv_obj_remove_flag(s_menu_dot[i], LV_OBJ_FLAG_HIDDEN);
-            else                     lv_obj_add_flag(s_menu_dot[i], LV_OBJ_FLAG_HIDDEN);
+            if (s_dirty & (1u << i)) ui_flag_off(s_menu_dot[i], LV_OBJ_FLAG_HIDDEN);
+            else                     ui_flag_on(s_menu_dot[i], LV_OBJ_FLAG_HIDDEN);
         }
     const bool show = s_dirty != 0;
-    if (show) lv_obj_remove_flag(s_bar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
+    if (show) ui_flag_off(s_bar, LV_OBJ_FLAG_HIDDEN); else ui_flag_on(s_bar, LV_OBJ_FLAG_HIDDEN);
     const int body_h = show ? CFG_BODY_H : CFG_BODY_FULL_H;
     if (lv_obj_get_height(s_body) != body_h) {
         lv_obj_set_height(s_body, body_h);
@@ -1285,9 +1285,9 @@ static void upd_refresh() {
     // ── Lista de versiones (tras una consulta correcta) ───────────────────
     s_upd_nrel = busy ? 0 : fw_update_releases(s_upd_rel, FW_MAX_RELEASES);
     if (s_upd_nrel == 0) {
-        lv_obj_add_flag(lv_obj_get_parent(s_upd_dd), LV_OBJ_FLAG_HIDDEN);   // su fila no ocupa sitio
-        lv_obj_add_flag(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(lv_obj_get_parent(s_upd_dd), LV_OBJ_FLAG_HIDDEN);   // su fila no ocupa sitio
+        ui_flag_on(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
         s_upd_opts = "";
         return;
     }
@@ -1307,9 +1307,9 @@ static void upd_refresh() {
         lv_dropdown_set_options(s_upd_dd, opts.c_str());
         lv_dropdown_set_selected(s_upd_dd, latest_i);
     }
-    lv_obj_remove_flag(lv_obj_get_parent(s_upd_dd), LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_remove_flag(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(lv_obj_get_parent(s_upd_dd), LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
     upd_update_install_label();
 }
 
@@ -1467,13 +1467,13 @@ static void show_menu() {
     close_ssid_list();
     kb_hide();
     for (int i = 0; i < SEC_N; i++) {
-        lv_obj_add_flag(s_sec[i], LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_sec[i], LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
     }
     menu_update_summaries();
     lv_label_set_text(s_title_lbl, LV_SYMBOL_SETTINGS "  Configuraci\xC3\xB3n");
     lv_obj_set_style_text_color(s_title_lbl, C_MUTED, 0);
-    lv_obj_remove_flag(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
 }
 
@@ -1487,15 +1487,15 @@ static void show_section(int idx) {
     close_ssid_list();
     kb_hide();
     for (int i = 0; i < SEC_N; i++) {
-        lv_obj_add_flag(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
-        if (i != idx) lv_obj_add_flag(s_sec[i], LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
+        if (i != idx) ui_flag_on(s_sec[i], LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_remove_flag(s_sec[idx], LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_sec[idx], LV_OBJ_FLAG_HIDDEN);
     char t[48];
     snprintf(t, sizeof(t), LV_SYMBOL_LEFT "  %s", SEC_TITLE[idx]);
     lv_label_set_text(s_title_lbl, t);
     lv_obj_set_style_text_color(s_title_lbl, C_ACCENT, 0);
-    lv_obj_add_flag(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_title_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_update_layout(s_sec[idx]);   // las coordenadas de una sección oculta no se calculan hasta mostrarla
     lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
     if (idx == SEC_SYS) { upd_refresh(); }
@@ -1558,8 +1558,8 @@ static void build_menu(lv_obj_t* parent) {
         lv_obj_set_style_radius(b, UI_RADIUS, 0);
         lv_obj_set_style_pad_hor(b, MENU_PAD, 0);
         lv_obj_set_style_pad_ver(b, 0, 0);
-        lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(b, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_on(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, menu_btn_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
 
         // [icono] título / resumen debajo. Son hijos directos de la tarjeta (los simuladores de capturas
@@ -1578,10 +1578,10 @@ static void build_menu(lv_obj_t* parent) {
         lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(d, lv_color_hex(0xF59E0B), 0);
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        lv_obj_add_flag(d, LV_OBJ_FLAG_IGNORE_LAYOUT);
+        ui_flag_on(d, LV_OBJ_FLAG_IGNORE_LAYOUT);
         lv_obj_align(d, LV_ALIGN_TOP_RIGHT, MENU_PAD - SS(6), SS(5));
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(d, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_on(d, LV_OBJ_FLAG_HIDDEN);
         s_menu_dot[i] = d;
     }
     layout_menu(CFG_BODY_FULL_H);
@@ -1617,7 +1617,7 @@ static void wx_pick_cb(lv_event_t* e) {
     s_wx_setting = false;
     strlcpy(s_wx_place, p->name, sizeof s_wx_place);
     lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);          // quien busca su localidad quiere ver el tiempo
-    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);       // (sin borrar: este botón está dentro; se vacía en la próxima búsqueda)
+    ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);       // (sin borrar: este botón está dentro; se vacía en la próxima búsqueda)
     wx_status_idle();
 }
 
@@ -1633,18 +1633,18 @@ static void wx_show_results() {
     }
     lv_obj_remove_state(s_btn_wx_q, LV_STATE_DISABLED);
     if (seq == s_wx_seq) {
-        if (lv_obj_has_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN)) wx_status_idle();
+        if (ui_flag_is(s_wx_list, LV_OBJ_FLAG_HIDDEN)) wx_status_idle();
         return;
     }
     s_wx_seq = seq;
     lv_obj_clean(s_wx_list);
     if (st == WxGeoState::FAILED) {
-        lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
         wx_set_status(LV_SYMBOL_WARNING " No se pudo buscar (\xC2\xBFsin Internet?)", C_ERR);
         return;
     }
     if (n == 0) {
-        lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
         wx_set_status("Sin resultados: prueba con otro nombre", C_WARN);
         return;
     }
@@ -1668,7 +1668,7 @@ static void wx_show_results() {
         lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
         lv_obj_add_event_cb(b, wx_pick_cb, LV_EVENT_CLICKED, &res[i]);
     }
-    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_wx_list, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void wx_search() {
@@ -1679,7 +1679,7 @@ static void wx_search() {
     if (WiFi.status() != WL_CONNECTED) { ui_toast_error("Sin conexi\xC3\xB3n WiFi: no se puede buscar"); return; }
     if (!wx_geo_search(q)) { ui_toast_error("Ya hay una b\xC3\xBAsqueda en curso"); return; }
     lv_obj_clean(s_wx_list);
-    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
     wx_show_results();
 }
 
@@ -1700,7 +1700,7 @@ static void build_weather_section(lv_obj_t* body) {
     const int BTN_W = SX(80);
     lv_obj_t* row;
     s_ta_wx_q = field_row(sec, "Localidad", CFG_FW - BTN_W - SX(6), false, "Ej.: Vigo", 40, &row);
-    lv_obj_add_flag(s_ta_wx_q, CFG_NOT_SETTING);
+    ui_flag_on(s_ta_wx_q, CFG_NOT_SETTING);
     lv_obj_add_event_cb(s_ta_wx_q, [](lv_event_t*) { wx_search(); }, LV_EVENT_READY, nullptr);   // «OK» del teclado
     s_btn_wx_q = mk_button(row, "Buscar", C_BTN, [](lv_event_t*) { wx_search(); });
     lv_obj_set_pos(s_btn_wx_q, CFG_IW - BTN_W, 0);
@@ -1715,9 +1715,9 @@ static void build_weather_section(lv_obj_t* body) {
     lv_obj_set_size(s_wx_list, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s_wx_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(s_wx_list, SY(4), 0);
-    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_wx_list, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_wx_list, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_wx_list, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_wx_list, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
 
     // Latitud, longitud y potencia pico (con la que se estima la producción del día)
     s_ta_wx_lat = field_row(sec, "Latitud", SX(110), false, "40.4168", 9);
@@ -2021,16 +2021,16 @@ static void build_system_section(lv_obj_t* body) {
     // [versión a instalar | Instalar] (aparece tras una consulta correcta); se abre hacia arriba
     r = sec_row(sec, CFG_FIELD_H);
     s_upd_dd = style_dropdown(lv_dropdown_create(r));
-    lv_obj_add_flag(s_upd_dd, CFG_NOT_SETTING);
+    ui_flag_on(s_upd_dd, CFG_NOT_SETTING);
     lv_dropdown_set_options(s_upd_dd, " ");
     lv_dropdown_set_dir(s_upd_dd, LV_DIR_TOP);
     lv_obj_set_size(s_upd_dd, CFG_IW - BW - SX(8), CFG_FIELD_H);
     lv_obj_add_event_cb(s_upd_dd, upd_dd_cb, LV_EVENT_VALUE_CHANGED, nullptr);
-    lv_obj_add_flag(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_upd_dd, LV_OBJ_FLAG_HIDDEN);
     s_upd_btn_inst = mk_button(r, LV_SYMBOL_DOWNLOAD " Instalar", lv_color_hex(0x2D7D46), upd_install_cb, &s_upd_inst_lbl);
     lv_obj_set_pos(s_upd_btn_inst, CFG_IW - BW, 0);
     lv_obj_set_size(s_upd_btn_inst, BW, CFG_FIELD_H);
-    lv_obj_add_flag(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_upd_btn_inst, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t* r_dd = r;
 
     heading(sec, "Equipo");
@@ -2041,7 +2041,7 @@ static void build_system_section(lv_obj_t* body) {
     s_upd_mem   = info_row(sec, "RAM libre");
     s_upd_fs    = info_row(sec, "Almacenam.");
     // La fila de la versión a instalar solo ocupa sitio cuando hay lista
-    lv_obj_add_flag(r_dd, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(r_dd, LV_OBJ_FLAG_HIDDEN);
 
     heading(sec, "Mantenimiento");
     r = sec_row(sec, CFG_FIELD_H);
@@ -2075,7 +2075,7 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
 
     // ── Barras fijas arriba y abajo; en medio, el área desplazable ────────
-    lv_obj_remove_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(parent, LV_OBJ_FLAG_SCROLLABLE);
     s_body = lv_obj_create(parent);
     lv_obj_remove_style_all(s_body);
     lv_obj_set_pos(s_body, 0, CFG_TOP_H);
@@ -2123,7 +2123,7 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_remove_style_all(s_bar);
     lv_obj_set_pos(s_bar, 0, SCREEN_HEIGHT - CFG_BOT_H + SY(2));
     lv_obj_set_size(s_bar, SCREEN_WIDTH, CFG_BTN_H);
-    lv_obj_remove_flag(s_bar, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_bar, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t* disc = mk_button(s_bar, LV_SYMBOL_CLOSE " Descartar", lv_color_hex(0x30363D), discard_btn_cb);
     lv_obj_set_style_pad_hor(disc, SX(10), 0);
     lv_obj_set_size(disc, LV_SIZE_CONTENT, CFG_BTN_H);
@@ -2136,7 +2136,7 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_y(lbl_status, (CFG_BTN_H - lv_font_get_line_height(&FONT_SMALL)) / 2);
     lv_label_set_long_mode(lbl_status, LV_LABEL_LONG_DOT);
     lv_obj_set_style_text_align(lbl_status, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_bar, LV_OBJ_FLAG_HIDDEN);
 
     // ── Teclado ────────────────────────────────────────────────────────────
     // Anclado a la capa superior para no desplazarse con el área desplazable
@@ -2144,7 +2144,7 @@ void config_screen_init(lv_obj_t* parent) {
     lv_obj_set_size(kb, SCREEN_WIDTH, SY(140));
     ui_keyboard_style(kb);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_READY,  nullptr);
     lv_obj_add_event_cb(kb, kb_event_cb, LV_EVENT_CANCEL, nullptr);
     kb_hide();

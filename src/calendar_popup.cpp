@@ -91,7 +91,7 @@ static void render_month() {
             // Celda vacía
             lv_label_set_text(lbl, "");
             lv_obj_set_style_bg_opa(s_cells[ci], LV_OPA_TRANSP, 0);
-            lv_obj_remove_flag(s_cells[ci], LV_OBJ_FLAG_CLICKABLE);
+            ui_flag_off(s_cells[ci], LV_OBJ_FLAG_CLICKABLE);
             s_epochs[ci] = 0;
             continue;
         }
@@ -131,8 +131,8 @@ static void render_month() {
         lv_obj_set_style_text_color(lbl, tc, 0);
 
         // Clickable
-        if (is_disabled) lv_obj_remove_flag(s_cells[ci], LV_OBJ_FLAG_CLICKABLE);
-        else             lv_obj_add_flag(s_cells[ci],    LV_OBJ_FLAG_CLICKABLE);
+        if (is_disabled) ui_flag_off(s_cells[ci], LV_OBJ_FLAG_CLICKABLE);
+        else             ui_flag_on(s_cells[ci],    LV_OBJ_FLAG_CLICKABLE);
     }
 }
 
@@ -194,7 +194,7 @@ void calendar_show(uint32_t sel_epoch,
     lv_obj_set_style_bg_color(s_overlay, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_60, 0);
     lv_obj_set_style_border_width(s_overlay, 0, 0);
-    lv_obj_add_flag(s_overlay, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_overlay, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_overlay, [](lv_event_t*){ calendar_hide(); },
                         LV_EVENT_CLICKED, nullptr);
     lv_obj_move_foreground(s_overlay);
@@ -210,7 +210,7 @@ void calendar_show(uint32_t sel_epoch,
     lv_obj_set_style_radius(s_popup, SS(10), 0);
     lv_obj_set_style_pad_all(s_popup, 0, 0);
     lv_obj_set_scrollbar_mode(s_popup, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_popup, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_popup, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_move_foreground(s_popup);
 
     // ── Header ────────────────────────────────────────────────────────────
@@ -222,7 +222,7 @@ void calendar_show(uint32_t sel_epoch,
     lv_obj_set_style_border_width(hdr, 0, 0);
     lv_obj_set_style_radius(hdr, 0, 0);
     lv_obj_set_style_pad_all(hdr, 0, 0);
-    lv_obj_remove_flag(hdr, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(hdr, LV_OBJ_FLAG_SCROLLABLE);
 
     hdr_btn(hdr, SX(4), LV_SYMBOL_LEFT, prev_mon_cb);
 
@@ -269,7 +269,7 @@ void calendar_show(uint32_t sel_epoch,
         lv_obj_set_style_radius(cell, SS(4), 0);
         lv_obj_set_style_bg_color(cell, C_PRESS, LV_STATE_PRESSED);
         lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, LV_STATE_PRESSED);
-        lv_obj_remove_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(cell, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_event_cb(cell, cell_cb, LV_EVENT_CLICKED, nullptr);
 
         // Label centrado

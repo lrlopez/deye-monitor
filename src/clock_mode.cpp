@@ -47,9 +47,9 @@ static void create_overlay()
     lv_obj_set_style_border_width(s_ov, 0, 0);
     lv_obj_set_style_radius(s_ov, 0, 0);
     lv_obj_set_style_pad_all(s_ov, 0, 0);
-    lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_ov, LV_OBJ_FLAG_SCROLLABLE);
     // Clicable a propósito: es lo que impide que el toque de "despertar" llegue a la UI de debajo
-    lv_obj_add_flag(s_ov, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_ov, LV_OBJ_FLAG_CLICKABLE);
 
     s_lbl_time = lv_label_create(s_ov);
     lv_obj_set_style_text_font(s_lbl_time, &FONT_CLOCK, 0);
@@ -70,7 +70,7 @@ static void create_overlay()
     lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(row, 0, 0);
     lv_obj_set_style_pad_all(row, 0, 0);
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -SY(14));
@@ -124,7 +124,7 @@ void clock_mode_tick(bool active)
     if (active) {
         if (!s_visible) {
             if (!s_ov) create_overlay();
-            lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_HIDDEN);
+            ui_flag_off(s_ov, LV_OBJ_FLAG_HIDDEN);
             s_visible = true;
             refresh();
             s_last_ms = millis();
@@ -136,7 +136,7 @@ void clock_mode_tick(bool active)
             refresh();
         }
     } else if (s_visible) {
-        lv_obj_add_flag(s_ov, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_ov, LV_OBJ_FLAG_HIDDEN);
         s_visible = false;
     }
 }

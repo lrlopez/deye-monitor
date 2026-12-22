@@ -76,7 +76,7 @@ static lv_obj_t* mk_btn(lv_obj_t* p, int x, int y, int w, lv_color_t bg, const c
 
 static void kb_event_cb(lv_event_t* e) {
     const lv_event_code_t c = lv_event_get_code(e);
-    if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+    if (c == LV_EVENT_READY || c == LV_EVENT_CANCEL) ui_flag_on(s_kb, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Foco: el teclado se ancla al campo (numérico para IP y serie) y se muestra
@@ -86,10 +86,10 @@ static void ta_event_cb(lv_event_t* e) {
         const bool numeric = ((intptr_t)lv_event_get_user_data(e) != 0);
         lv_keyboard_set_mode(s_kb, numeric ? LV_KEYBOARD_MODE_NUMBER : LV_KEYBOARD_MODE_TEXT_LOWER);
         lv_keyboard_set_textarea(s_kb, ta);
-        lv_obj_remove_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(s_kb, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_kb);
     } else if (lv_event_get_code(e) == LV_EVENT_DEFOCUSED) {
-        lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_kb, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -153,7 +153,7 @@ static void net_modal_open() {
     lv_obj_set_style_border_width(s_net_modal, 0, 0);
     lv_obj_set_style_radius(s_net_modal, 0, 0);
     lv_obj_set_style_pad_all(s_net_modal, 0, 0);
-    lv_obj_remove_flag(s_net_modal, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_net_modal, LV_OBJ_FLAG_SCROLLABLE);
 
     mk_label(s_net_modal, 0, SY(8), SCREEN_WIDTH, "Elige tu red WiFi", &FONT_NORMAL, C_WHITE);
     lv_obj_set_style_text_align(lv_obj_get_child(s_net_modal, 0), LV_TEXT_ALIGN_CENTER, 0);
@@ -239,16 +239,16 @@ static void update_summary() {
 
 static void show_step(int n) {
     s_step = n;
-    lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_kb, LV_OBJ_FLAG_HIDDEN);
     for (int i = 0; i < ST_N; i++) {
-        if (i == n) lv_obj_remove_flag(s_panel[i], LV_OBJ_FLAG_HIDDEN);
-        else        lv_obj_add_flag(s_panel[i], LV_OBJ_FLAG_HIDDEN);
+        if (i == n) ui_flag_off(s_panel[i], LV_OBJ_FLAG_HIDDEN);
+        else        ui_flag_on(s_panel[i], LV_OBJ_FLAG_HIDDEN);
     }
     if (n == ST_WELCOME) lv_label_set_text(s_lbl_step, "");
     else lv_label_set_text_fmt(s_lbl_step, "Paso %d de %d", n, STEPS_SHOWN);
 
-    if (n == ST_WELCOME) lv_obj_add_flag(s_btn_back, LV_OBJ_FLAG_HIDDEN);
-    else                 lv_obj_remove_flag(s_btn_back, LV_OBJ_FLAG_HIDDEN);
+    if (n == ST_WELCOME) ui_flag_on(s_btn_back, LV_OBJ_FLAG_HIDDEN);
+    else                 ui_flag_off(s_btn_back, LV_OBJ_FLAG_HIDDEN);
 
     lv_label_set_text(s_lbl_next,
         n == ST_WELCOME ? "Empezar " LV_SYMBOL_RIGHT :
@@ -357,8 +357,8 @@ static lv_obj_t* make_panel(lv_obj_t* parent) {
     lv_obj_set_style_bg_opa(p, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(p, 0, 0);
     lv_obj_set_style_pad_all(p, 0, 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(p, LV_OBJ_FLAG_HIDDEN);
     return p;
 }
 
@@ -375,7 +375,7 @@ void wizard_start() {
     lv_obj_set_style_border_width(s_ov, 0, 0);
     lv_obj_set_style_radius(s_ov, 0, 0);
     lv_obj_set_style_pad_all(s_ov, 0, 0);
-    lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_ov, LV_OBJ_FLAG_SCROLLABLE);
 
     // Cabecera
     mk_label(s_ov, WZ_MARGIN, SY(7), 0, LV_SYMBOL_SETTINGS "  Asistente de configuraci\xC3\xB3n",
@@ -387,7 +387,7 @@ void wizard_start() {
     lv_obj_t* skip = mk_label(s_ov, SCREEN_WIDTH - WZ_MARGIN - SX(70), SY(9), SX(70), "Omitir",
                               &FONT_SMALL, C_RUN);
     lv_obj_set_style_text_align(skip, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_add_flag(skip, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(skip, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(skip, SY(10));
     lv_obj_add_event_cb(skip, skip_cb, LV_EVENT_CLICKED, nullptr);
 
@@ -487,7 +487,7 @@ void wizard_start() {
     lv_obj_set_size(s_kb, SCREEN_WIDTH, SY(140));
     ui_keyboard_style(s_kb);
     lv_obj_align(s_kb, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_add_flag(s_kb, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_kb, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_kb, kb_event_cb, LV_EVENT_READY,  nullptr);
     lv_obj_add_event_cb(s_kb, kb_event_cb, LV_EVENT_CANCEL, nullptr);
 

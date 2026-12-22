@@ -263,19 +263,19 @@ static void update_charts() {
     }
 
     if (has_any) {
-        lv_obj_add_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_no_data, LV_OBJ_FLAG_HIDDEN);
         apply_range();
     } else {
-        lv_obj_remove_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(s_no_data, LV_OBJ_FLAG_HIDDEN);
     }
-    lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
     s_chart_updating = false;
 }
 
 static void load_range() {
     s_selected = -1;
-    if (s_popup) lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-    if (s_vline)  lv_obj_add_flag(s_vline,  LV_OBJ_FLAG_HIDDEN);
+    if (s_popup) ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+    if (s_vline)  ui_flag_on(s_vline,  LV_OBJ_FLAG_HIDDEN);
 
     s_npts = s_week ? PTS_WEEK : PTS_DAY;
     s_day_epoch_loaded = day_epoch_from_offset(s_offset);
@@ -307,14 +307,14 @@ static void load_range() {
 // ── Popup con valores del instante clicado ────────────────────────────────
 static void show_popup(int32_t idx) {
     if (idx < 0 || idx >= s_npts || !s_hours[idx].valid) {
-        lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
         s_selected = -1;
         return;
     }
     if (idx == s_selected) {
-        lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
         s_selected = -1;
         return;
     }
@@ -326,7 +326,7 @@ static void show_popup(int32_t idx) {
     int line_x = idx_to_x((int)idx);
     lv_obj_set_pos(s_vline, line_x, CHART_PWR_Y);
     lv_obj_set_size(s_vline, 1, MERGED_H);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_vline);
 
     // Título: "HH:00 - HH:00" en la vista diaria; "Dia dd, HH:00" en la semanal
@@ -369,7 +369,7 @@ static void show_popup(int32_t idx) {
     if (px < SX(2)) px = SX(2);
     lv_obj_set_pos(s_popup, px, PWR_Y + SY(4));
     lv_obj_set_size(s_popup, POPUP_CHART_W, POPUP_CHART_H);
-    lv_obj_remove_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_popup, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_popup);
 }
 
@@ -405,8 +405,8 @@ static void chart_click_cb(lv_event_t* e) {
 }
 
 static void popup_click_cb(lv_event_t*) {
-    lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(s_vline,  LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_vline,  LV_OBJ_FLAG_HIDDEN);
     s_selected = -1;
 }
 
@@ -448,8 +448,8 @@ static void legend_item(lv_obj_t* p, int x, int y, lv_color_t c, const char* txt
     lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(box, 0, 0);
     lv_obj_set_style_pad_all(box, 0, 0);
-    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(box, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(box, SY(4));
     lv_obj_add_event_cb(box, legend_toggle_cb, LV_EVENT_CLICKED, (void*)(intptr_t)idx);
 
@@ -457,7 +457,7 @@ static void legend_item(lv_obj_t* p, int x, int y, lv_color_t c, const char* txt
     lv_obj_set_pos(dot, SX(3), SY(3) + 4); lv_obj_set_size(dot, 8, 8);
     lv_obj_set_style_bg_color(dot, c, 0); lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(dot, 4, 0);   lv_obj_set_style_border_width(dot, 0, 0);
-    lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(dot, LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t* lbl = lv_label_create(box);
     lv_obj_set_pos(lbl, SX(3) + 11, SY(3) + 1);
@@ -487,7 +487,7 @@ static lv_obj_t* make_chart(lv_obj_t* parent, int y, int h, int y_lo, int y_hi, 
     lv_obj_set_style_line_width(c, SS(2), LV_PART_ITEMS);
     lv_obj_set_style_width(c,  0, LV_PART_INDICATOR);
     lv_obj_set_style_height(c, 0, LV_PART_INDICATOR);
-    lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(c, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Línea de cero destacada ───────────────────────────────────────────
     // Se dibuja como un objeto separado sobre el chart
@@ -541,7 +541,7 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_text_font(s_lbl_date, &FONT_NORMAL, 0);
     lv_obj_set_style_text_color(s_lbl_date, C_WHITE, 0);
     lv_label_set_text(s_lbl_date, "---");
-    lv_obj_add_flag(s_lbl_date, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_lbl_date, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_lbl_date, [](lv_event_t*) {
         if (s_offset == 0) return;
         s_offset = 0;
@@ -562,8 +562,8 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_pad_all(s_ylabels_container, 0, 0);
     lv_obj_set_style_clip_corner(s_ylabels_container, false, 0);
     lv_obj_set_scrollbar_mode(s_ylabels_container, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_ylabels_container, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_ylabels_container, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    ui_flag_off(s_ylabels_container, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_ylabels_container, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     add_y_labels(s_ylabels_container, 0, MERGED_H, -6000, 6000, 4, YAXIS_UNIT_PWR);
 
     // Etiquetas eje Y derecha (SOC %)
@@ -575,8 +575,8 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_pad_all(s_ylabels_right, 0, 0);
     lv_obj_set_style_clip_corner(s_ylabels_right, false, 0);
     lv_obj_set_scrollbar_mode(s_ylabels_right, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_ylabels_right, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_ylabels_right, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    ui_flag_off(s_ylabels_right, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_ylabels_right, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     for (int i = 0; i <= 4; i++) {
         int val = i * 25;
         int py = (int)((float)(4 - i) / 4 * (MERGED_H - 2 * CH_PAD_TV))
@@ -599,9 +599,9 @@ void chart_screen_init(lv_obj_t* parent) {
     s_ssoc  = lv_chart_add_series(s_chart_pwr, C_SOC,  LV_CHART_AXIS_SECONDARY_Y);
     s_ser[0] = s_spv; s_ser[1] = s_sgrid; s_ser[2] = s_sbatt; s_ser[3] = s_sload; s_ser[4] = s_ssoc;
 
-    lv_obj_add_flag(s_chart_pwr, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_chart_pwr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_chart_pwr, chart_click_cb, LV_EVENT_PRESSED, nullptr);
-    lv_obj_remove_flag(s_chart_pwr, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    ui_flag_off(s_chart_pwr, LV_OBJ_FLAG_GESTURE_BUBBLE);
 
     // ── Etiquetas eje X (se rehacen según el rango en load_range) ────────
     s_xlabels = lv_obj_create(parent);
@@ -611,9 +611,9 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_border_width(s_xlabels, 0, 0);
     lv_obj_set_style_pad_all(s_xlabels, 0, 0);
     lv_obj_set_scrollbar_mode(s_xlabels, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_xlabels, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_xlabels, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_xlabels, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    ui_flag_off(s_xlabels, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_xlabels, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_xlabels, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
     rebuild_xlabels();
 
     // ── Leyenda (tocable: oculta/muestra la serie) ────────────────────────
@@ -644,9 +644,9 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_bg_opa(s_vline, LV_OPA_40, 0);
     lv_obj_set_style_border_width(s_vline, 0, 0);
     lv_obj_set_style_radius(s_vline, 0, 0);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
 
     // ── Popup ─────────────────────────────────────────────────────────────
     s_popup = lv_obj_create(parent);
@@ -657,9 +657,9 @@ void chart_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_radius(s_popup, SS(6), 0);
     lv_obj_set_style_pad_all(s_popup, POPUP_PAD, 0);
     lv_obj_set_scrollbar_mode(s_popup, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_popup, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(s_popup, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_popup, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_popup, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_popup, popup_click_cb, LV_EVENT_CLICKED, nullptr);
 
     s_popup_title = lv_label_create(s_popup);
@@ -684,8 +684,8 @@ void chart_screen_init(lv_obj_t* parent) {
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(dot, 0, 0);
         lv_obj_set_style_radius(dot, SS(2), 0);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_CLICKABLE);
 
         lv_obj_t* lbl_name = lv_label_create(s_popup);
         lv_obj_set_pos(lbl_name, UI_DOT_SZ + SX(4), ry);

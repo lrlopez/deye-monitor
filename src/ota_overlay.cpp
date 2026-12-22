@@ -19,8 +19,8 @@ void ota_overlay_show() {
     lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(ov, 0, 0);
     lv_obj_set_style_pad_all(ov, 0, 0);
-    lv_obj_remove_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(ov, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(ov, LV_OBJ_FLAG_CLICKABLE);
 
     // Tarjeta central
     lv_obj_t* card = lv_obj_create(ov);
@@ -32,8 +32,8 @@ void ota_overlay_show() {
     lv_obj_set_style_border_width(card, 1, 0);
     lv_obj_set_style_radius(card, SS(10), 0);
     lv_obj_set_style_pad_all(card, SX(14), 0);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(card, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(card, LV_OBJ_FLAG_CLICKABLE);
 
     // Círculo azul con icono de engranaje — sin semántica de progreso
     lv_obj_t* circle = lv_obj_create(card);
@@ -42,8 +42,8 @@ void ota_overlay_show() {
     lv_obj_set_style_bg_opa(circle, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(circle, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(circle, 0, 0);
-    lv_obj_remove_flag(circle, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(circle, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(circle, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(circle, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_align(circle, LV_ALIGN_TOP_MID, 0, 0);
 
     lv_obj_t* icon = lv_label_create(circle);

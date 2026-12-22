@@ -126,8 +126,8 @@ static void make_accent_line(lv_obj_t* parent, int y) {
         lv_obj_set_style_bg_opa(r, seg.opa, 0);
         lv_obj_set_style_border_width(r, 0, 0);
         lv_obj_set_style_radius(r, 0, 0);
-        lv_obj_remove_flag(r, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(r, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(r, LV_OBJ_FLAG_SCROLLABLE);
     }
 }
 
@@ -146,8 +146,8 @@ static void make_dots_row(lv_obj_t* parent, int y) {
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(d, 0, 0);
         lv_obj_set_style_radius(d, 1, 0);
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(d, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(d, LV_OBJ_FLAG_SCROLLABLE);
     }
 }
 
@@ -160,7 +160,7 @@ void splash_init() {
     lv_obj_set_style_bg_color(s_screen, C_BG, 0);
     lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, 0);
     lv_obj_set_scrollbar_mode(s_screen, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_screen, LV_OBJ_FLAG_SCROLLABLE);
     lv_scr_load(s_screen);
 
     // ── Zona de cabecera con fondo sutil ──────────────────────────────────
@@ -170,8 +170,8 @@ void splash_init() {
     lv_obj_set_style_bg_color(header_bg, C_CARD, 0);
     lv_obj_set_style_bg_opa(header_bg, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(header_bg, 0, 0);
-    lv_obj_remove_flag(header_bg, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(header_bg, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(header_bg, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(header_bg, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Título: icono + nombre ────────────────────────────────────────────
     // Icono solar en amarillo
@@ -216,8 +216,8 @@ void splash_init() {
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(dot, 0, 0);
         lv_obj_set_style_radius(dot, SS(4), 0);   // círculo
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_SCROLLABLE);
         s_dots[vi] = dot;
 
         // Nombre del paso

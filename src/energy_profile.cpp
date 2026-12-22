@@ -367,15 +367,15 @@ static void ep_reload() {
     lv_obj_invalidate(s_chart_obj);
 
     s_selected_day = -1;
-    if (s_popup) lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-    if (s_vline) lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    if (s_popup) ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+    if (s_vline) ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
 
     bool has_data = false;
     for (int d = 0; d < s_ndays; d++) {
         if (s_bars[d].valid) { has_data = true; break; }
     }
-    has_data ? lv_obj_add_flag(s_no_data, LV_OBJ_FLAG_HIDDEN)
-             : lv_obj_remove_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+    has_data ? ui_flag_on(s_no_data, LV_OBJ_FLAG_HIDDEN)
+             : ui_flag_off(s_no_data, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ── Popup de detalle ──────────────────────────────────────────────────────
@@ -384,8 +384,8 @@ static void show_popup_ep(int day) {
 
     if (!s_bars[day].valid || day == s_selected_day) {
         s_selected_day = -1;
-        lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     s_selected_day = day;
@@ -396,7 +396,7 @@ static void show_popup_ep(int day) {
 
     lv_obj_set_pos(s_vline, line_x, EP_CHART_Y);
     lv_obj_set_size(s_vline, 1, bar_ch);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_HIDDEN);
 
     char title[32];
     snprintf(title, sizeof(title), "%d de %s", day + 1, EP_MESES[s_month - 1]);
@@ -419,13 +419,13 @@ static void show_popup_ep(int day) {
     if (px < 0) px = SX(2);
     int32_t py = EP_CHART_Y + SY(6);
     lv_obj_set_pos(s_popup, px, py);
-    lv_obj_remove_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_popup, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void popup_close_ep_cb(lv_event_t*) {
     s_selected_day = -1;
-    if (s_popup) lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
-    if (s_vline) lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    if (s_popup) ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
+    if (s_vline) ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void chart_click_ep_cb(lv_event_t* e) {
@@ -470,7 +470,7 @@ void energy_profile_init(lv_obj_t* tile) {
 
     lv_obj_set_style_bg_color(tile, C_BG, 0);
     lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(tile, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Nav bar ───────────────────────────────────────────────────────────
     lv_obj_t* nav = lv_obj_create(tile);
@@ -480,7 +480,7 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_bg_opa(nav, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(nav, 0, 0);
     lv_obj_set_style_pad_all(nav, 0, 0);
-    lv_obj_remove_flag(nav, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(nav, LV_OBJ_FLAG_SCROLLABLE);
 
     s_btn_prev = make_nav_btn(nav, LV_SYMBOL_LEFT);
     lv_obj_set_pos(s_btn_prev, NAV_PREV_X, (NAV_H - NAV_BTN_H) / 2);   // a la derecha del botón de casa
@@ -493,7 +493,7 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_text_color(s_lbl_month, C_WHITE, 0);
     lv_obj_set_style_text_font(s_lbl_month, &FONT_NORMAL, 0);
     lv_obj_center(s_lbl_month);
-    lv_obj_add_flag(s_lbl_month, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_lbl_month, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(s_lbl_month, SX(20));
     lv_obj_add_event_cb(s_lbl_month, [](lv_event_t*) {
         if (s_offset == 0) return;
@@ -515,7 +515,7 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_bg_opa(s_chart_obj, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(s_chart_obj, 0, 0);
     lv_obj_set_style_pad_all(s_chart_obj, 0, 0);
-    lv_obj_remove_flag(s_chart_obj, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_chart_obj, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_chart_obj, chart_draw_cb, LV_EVENT_DRAW_MAIN, nullptr);
     lv_obj_add_event_cb(s_chart_obj, chart_click_ep_cb, LV_EVENT_CLICKED, nullptr);
 
@@ -524,7 +524,7 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_text_color(s_no_data, C_MUTED, 0);
     lv_obj_set_style_text_font(s_no_data, &FONT_NORMAL, 0);
     lv_obj_align(s_no_data, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_add_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_no_data, LV_OBJ_FLAG_HIDDEN);
 
     // ── Línea vertical de selección ───────────────────────────────────────
     s_vline = lv_obj_create(s_tile);
@@ -534,9 +534,9 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_border_width(s_vline, 0, 0);
     lv_obj_set_style_radius(s_vline, 0, 0);
     lv_obj_set_style_pad_all(s_vline, 0, 0);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_vline, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(s_vline, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_vline, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_vline, LV_OBJ_FLAG_HIDDEN);
 
     // ── Popup de detalle ──────────────────────────────────────────────────
     s_popup = lv_obj_create(s_tile);
@@ -548,8 +548,8 @@ void energy_profile_init(lv_obj_t* tile) {
     lv_obj_set_style_border_opa(s_popup, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_popup, SS(6), 0);
     lv_obj_set_style_pad_all(s_popup, 0, 0);
-    lv_obj_remove_flag(s_popup, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_popup, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(s_popup, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_popup, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_popup, popup_close_ep_cb, LV_EVENT_CLICKED, nullptr);
 
     s_popup_title = lv_label_create(s_popup);
@@ -575,8 +575,8 @@ void energy_profile_init(lv_obj_t* tile) {
         lv_obj_set_style_border_width(dot, 0, 0);
         lv_obj_set_style_radius(dot, UI_DOT_SZ / 2, 0);
         lv_obj_set_style_pad_all(dot, 0, 0);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_SCROLLABLE);
 
         lv_obj_t* lbl_name = lv_label_create(s_popup);
         lv_obj_set_pos(lbl_name, POPUP_PAD + UI_DOT_SZ + SX(4), ry);

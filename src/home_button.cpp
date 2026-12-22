@@ -26,11 +26,11 @@ void home_button_init(lv_obj_t* parent, home_button_cb_t on_tap) {
     lv_obj_center(lbl);
 
     lv_obj_add_event_cb(s_btn, home_click_cb, LV_EVENT_CLICKED, nullptr);
-    lv_obj_add_flag(s_btn, LV_OBJ_FLAG_HIDDEN);   // se empieza en el dashboard
+    ui_flag_on(s_btn, LV_OBJ_FLAG_HIDDEN);   // se empieza en el dashboard
 }
 
 void home_button_set_dashboard(bool on_dashboard) {
     if (!s_btn) return;
-    if (on_dashboard) lv_obj_add_flag(s_btn, LV_OBJ_FLAG_HIDDEN);
-    else              lv_obj_remove_flag(s_btn, LV_OBJ_FLAG_HIDDEN);
+    if (on_dashboard) ui_flag_on(s_btn, LV_OBJ_FLAG_HIDDEN);
+    else              ui_flag_off(s_btn, LV_OBJ_FLAG_HIDDEN);
 }

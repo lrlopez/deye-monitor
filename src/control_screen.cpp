@@ -288,7 +288,7 @@ static lv_obj_t* mk_btn(lv_obj_t* p, int w, int h, const char* txt, lv_color_t b
 static void btn_text(lv_obj_t* b, const char* txt) { lv_label_set_text(lv_obj_get_child(b, 0), txt); }
 
 static void show(lv_obj_t* o, bool v) {
-    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    if (v) ui_flag_off(o, LV_OBJ_FLAG_HIDDEN); else ui_flag_on(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void enable(lv_obj_t* o, bool v) {
@@ -330,7 +330,7 @@ static void val_field(lv_obj_t* l, int x, int y) {
 
 static void val_field_enable(lv_obj_t* l, bool on) {
     lv_obj_set_style_border_width(l, on ? 1 : 0, 0);
-    if (on) lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    if (on) ui_flag_on(l, LV_OBJ_FLAG_CLICKABLE); else ui_flag_off(l, LV_OBJ_FLAG_CLICKABLE);
 }
 
 static void val_cb(lv_event_t* e) {
@@ -373,8 +373,8 @@ static void build_row(int i, int y) {
     lv_obj_set_style_bg_opa(u.box, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(u.box, SS(6), 0);
     lv_obj_set_style_border_color(u.box, C_ERR, 0);
-    lv_obj_remove_flag(u.box, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(u.box, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(u.box, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(u.box, LV_OBJ_FLAG_CLICKABLE);
 
     const int H = CT_ROW_H - SY(4);
     u.lbl  = mk_label(u.box, &FONT_NORMAL, C_WHITE, r.label);
@@ -469,8 +469,8 @@ static lv_obj_t* mk_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg) 
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(o, SS(6), 0);
     lv_obj_set_style_border_color(o, C_ERR, 0);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(o, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(o, LV_OBJ_FLAG_CLICKABLE);
     return o;
 }
 
@@ -479,8 +479,8 @@ static void build_tou() {
     s_tou = lv_obj_create(s_body);
     lv_obj_remove_style_all(s_tou);
     lv_obj_set_pos(s_tou, CT_PAD, SY(4));
-    lv_obj_remove_flag(s_tou, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_tou, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_tou, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_tou, LV_OBJ_FLAG_CLICKABLE);
     int y = 0;
 
     // Interruptor general (registro 248, bit 0)
@@ -540,7 +540,7 @@ static void build_tou() {
     for (int i = 0; i < INV_TOU_SLOTS; i++) {
         SlotUi& t = s_slot[i];
         t.box = mk_box(s_tou, 0, y, W, H, CT_ROW_BG);
-        lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_on(t.box, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(t.box, [](lv_event_t* e) { slot_ov_open((int)(intptr_t)lv_event_get_user_data(e)); },
                             LV_EVENT_CLICKED, (void*)(intptr_t)i);
         t.lbl = mk_label(t.box, &FONT_NORMAL, C_WHITE, "");
@@ -632,7 +632,7 @@ static void paint_tou(int bad_slot, bool bad_days, const char* why) {
         lv_label_set_text(t.hint, b);
         lv_obj_set_style_text_color(t.hint, bad ? C_ERR : changed ? C_ACCENT2 : C_MUTED, 0);
         enable(t.btn, s_writable);
-        if (s_writable) lv_obj_add_flag(t.box, LV_OBJ_FLAG_CLICKABLE); else lv_obj_remove_flag(t.box, LV_OBJ_FLAG_CLICKABLE);
+        if (s_writable) ui_flag_on(t.box, LV_OBJ_FLAG_CLICKABLE); else ui_flag_off(t.box, LV_OBJ_FLAG_CLICKABLE);
     }
 }
 
@@ -717,8 +717,8 @@ static void build_slot_overlay() {
     lv_obj_set_size(s_sl_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_style_bg_color(s_sl_ov, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(s_sl_ov, LV_OPA_60, 0);
-    lv_obj_add_flag(s_sl_ov, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(s_sl_ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_sl_ov, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_sl_ov, LV_OBJ_FLAG_SCROLLABLE);
 
     const int PW = SX(400), PAD = SX(12), IW = PW - 2 * PAD;
     const int RH = CT_BTN_H + SY(8);
@@ -730,7 +730,7 @@ static void build_slot_overlay() {
     lv_obj_set_style_border_width(p, 1, 0);
     lv_obj_set_style_radius(p, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(p, PAD, 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
 
     int y = 0;
     s_sl_title = mk_label(p, &FONT_NORMAL, C_WHITE, "");
@@ -823,7 +823,7 @@ void control_screen_init(lv_obj_t* tile) {
     if (!pin_format_ok(s_pin)) s_pin[0] = 0;
     lv_obj_set_style_bg_color(tile, C_BG, 0);
     lv_obj_set_style_bg_opa(tile, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(tile, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(tile, LV_OBJ_FLAG_SCROLLABLE);
 
     // ── Barra superior: [casa] [Modo][Batería]  ...  leído hace N min ──────
     static const char* const TAB_TXT[TAB_N] = { "Perfiles", "Modo", "Batería", "Horario" };
@@ -859,7 +859,7 @@ void control_screen_init(lv_obj_t* tile) {
     lv_obj_set_style_border_side(foot, LV_BORDER_SIDE_TOP, 0);
     lv_obj_set_style_border_color(foot, C_BORDER, 0);
     lv_obj_set_style_border_width(foot, 1, 0);
-    lv_obj_remove_flag(foot, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(foot, LV_OBJ_FLAG_SCROLLABLE);
     const int bw = SX(100), bh = CT_FOOT_H - SY(8);
     s_btn_b = mk_btn(foot, bw, bh, "Revisar", C_BTN);
     lv_obj_set_pos(s_btn_b, SCREEN_WIDTH - CT_PAD - bw, SY(5));
@@ -1260,8 +1260,8 @@ static void build_overlay() {
     lv_obj_set_size(s_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_style_bg_color(s_ov, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(s_ov, LV_OPA_60, 0);
-    lv_obj_add_flag(s_ov, LV_OBJ_FLAG_CLICKABLE);   // tapa la pantalla de detrás
-    lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_ov, LV_OBJ_FLAG_CLICKABLE);   // tapa la pantalla de detrás
+    ui_flag_off(s_ov, LV_OBJ_FLAG_SCROLLABLE);
 
     const int PW = SX(420), PAD = SX(12);
     lv_obj_t* p = lv_obj_create(s_ov);
@@ -1383,7 +1383,7 @@ static void build_profiles() {
     s_pv = lv_obj_create(s_body);
     lv_obj_remove_style_all(s_pv);
     lv_obj_set_size(s_pv, W, LV_SIZE_CONTENT);
-    lv_obj_remove_flag(s_pv, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_pv, LV_OBJ_FLAG_SCROLLABLE);
     s_pv_head = mk_label(s_pv, &FONT_SMALL, C_MUTED, "");
     lv_obj_set_pos(s_pv_head, CT_PAD, SY(4));
     lv_obj_set_width(s_pv_head, W - 2 * CT_PAD);
@@ -1393,7 +1393,7 @@ static void build_profiles() {
     for (int i = 0; i < INV_PROF_MAX; i++) {
         CardUi& c = s_card[i];
         c.box = mk_box(s_pv, 0, 0, CW, CT_CARD_H, CT_ROW_BG);
-        lv_obj_add_flag(c.box, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_on(c.box, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_style_bg_color(c.box, C_PRESS, LV_STATE_PRESSED);
         lv_obj_set_style_border_color(c.box, C_OK, 0);
         lv_obj_add_event_cb(c.box, card_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
@@ -1414,7 +1414,7 @@ static void build_profiles() {
         }, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     }
     s_card_new = mk_box(s_pv, 0, 0, CW, CT_CARD_H, C_BG);
-    lv_obj_add_flag(s_card_new, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_card_new, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_border_color(s_card_new, C_BORDER, 0);
     lv_obj_set_style_border_width(s_card_new, 1, 0);
     lv_obj_set_style_bg_color(s_card_new, C_PRESS, LV_STATE_PRESSED);
@@ -1598,7 +1598,7 @@ static lv_obj_t* mk_panel(lv_obj_t* parent, int w) {
     lv_obj_set_style_pad_all(p, SX(12), 0);
     lv_obj_set_style_pad_row(p, SY(8), 0);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
     return p;
 }
 
@@ -1608,8 +1608,8 @@ static lv_obj_t* mk_cover() {
     lv_obj_set_size(o, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_style_bg_color(o, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_60, 0);
-    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(o, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(o, LV_OBJ_FLAG_SCROLLABLE);
     return o;
 }
 
@@ -1808,8 +1808,8 @@ static void build_pin_pad() {
     lv_obj_set_size(s_pp, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_style_bg_color(s_pp, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(s_pp, LV_OPA_70, 0);
-    lv_obj_add_flag(s_pp, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(s_pp, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_pp, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_pp, LV_OBJ_FLAG_SCROLLABLE);
 
     const int PW = SX(300);
     lv_obj_t* p = lv_obj_create(s_pp);
@@ -1820,7 +1820,7 @@ static void build_pin_pad() {
     lv_obj_set_style_border_width(p, 1, 0);
     lv_obj_set_style_radius(p, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(p, SX(8), 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* t = mk_label(p, &FONT_NORMAL, C_WHITE, LV_SYMBOL_EYE_CLOSE " PIN de Control");
     lv_obj_align(t, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -1902,7 +1902,7 @@ void control_screen_tick() {
         ov_result();   // también si se cerró el aviso mientras se esperaba: el resultado se enseña siempre
         paint();
     } else if (s_waiting && s_ov_state == OV_APPLYING && millis() - s_wait_ms > TUNE_INV_WRITE_WAIT_MS &&
-               lv_obj_has_flag(s_ov_btn[0], LV_OBJ_FLAG_HIDDEN)) {
+               ui_flag_is(s_ov_btn[0], LV_OBJ_FLAG_HIDDEN)) {
         lv_label_set_text(s_ov_body, "El datalogger aún no ha contestado. Se aplicará en cuanto conteste y "
                                      "verás aquí el resultado.");
         ov_buttons("Cerrar", nullptr, nullptr);

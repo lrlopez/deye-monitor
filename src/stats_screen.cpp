@@ -83,7 +83,7 @@ static void make_bg_ring(lv_obj_t* p, int cx, int cy) {
     lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP,  LV_PART_KNOB);
     lv_obj_set_style_border_width(a, 0, LV_PART_MAIN);
-    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(a, LV_OBJ_FLAG_CLICKABLE);
 }
 
 static lv_obj_t* make_arc_seg(lv_obj_t* p, int cx, int cy, lv_color_t col) {
@@ -102,7 +102,7 @@ static lv_obj_t* make_arc_seg(lv_obj_t* p, int cx, int cy, lv_color_t col) {
     lv_obj_set_style_arc_color(a, col, LV_PART_INDICATOR);
     lv_obj_set_style_arc_width(a, ARC_W, LV_PART_INDICATOR);
     lv_arc_set_angles(a, 270, 270);
-    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(a, LV_OBJ_FLAG_CLICKABLE);
     return a;
 }
 
@@ -216,7 +216,7 @@ static void render_stats(float pv, float exp_k, float imp,
     else              lv_label_set_text(s_lbl_sub[1], "PRODUCCI\xC3\x93N");
     for (int c = 0; c < 2; c++) fit_subtitle(s_lbl_sub[c], c);
 
-    lv_obj_add_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_no_data, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ── Comparativas con flechas de tendencia (DEYE-53) ───────────────────────
@@ -304,7 +304,7 @@ static void load_and_render(int offset) {
                          s_live.batt_discharge_kwh);
             update_vs_labels(s_live.load_kwh, s_live.pv_kwh, 0);
         } else {
-            lv_obj_remove_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+            ui_flag_off(s_no_data, LV_OBJ_FLAG_HIDDEN);
             clear_vs_labels();
         }
         return;
@@ -319,7 +319,7 @@ static void load_and_render(int offset) {
                     d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh);
         update_vs_labels(d.load_kwh, d.pv_kwh, offset);
     } else {
-        lv_obj_remove_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(s_no_data, LV_OBJ_FLAG_HIDDEN);
         clear_vs_labels();
     }
 }
@@ -389,7 +389,7 @@ void stats_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_text_color(s_lbl_date, C_WHITE, 0);
     lv_label_set_text(s_lbl_date, "Hoy");
     // Tap en el título → volver a hoy
-    lv_obj_add_flag(s_lbl_date, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_lbl_date, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_lbl_date, [](lv_event_t*) {
         if (s_offset == 0) return;
         s_offset = 0;
@@ -493,7 +493,7 @@ void stats_screen_init(lv_obj_t* parent) {
     lv_obj_set_style_text_font(s_no_data, &FONT_NORMAL, 0);
     lv_obj_set_style_text_color(s_no_data, C_MUTED, 0);
     lv_label_set_text(s_no_data, "Sin datos para este d\xC3\xAD\x61");
-    lv_obj_add_flag(s_no_data, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(s_no_data, LV_OBJ_FLAG_HIDDEN);
 }
 
 // ── API pública ───────────────────────────────────────────────────────────

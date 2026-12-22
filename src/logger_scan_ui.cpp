@@ -66,7 +66,7 @@ static void modal_open(const int* idx, int m) {
     lv_obj_set_style_border_width(s_modal, 0, 0);
     lv_obj_set_style_radius(s_modal, 0, 0);
     lv_obj_set_style_pad_all(s_modal, 0, 0);
-    lv_obj_remove_flag(s_modal, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_modal, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* t = lv_label_create(s_modal);
     lv_label_set_text(t, "Elige tu datalogger");

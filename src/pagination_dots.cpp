@@ -27,8 +27,8 @@ void pagination_dots_init(lv_obj_t* parent, int n) {
     lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(bar, 0, 0);
     lv_obj_set_style_pad_all(bar, 0, 0);
-    lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(bar, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(bar, LV_OBJ_FLAG_CLICKABLE);
 
     // Centro X de cada punto
     int total_w = (n - 1) * DOT_SPACING + DOT_BIG;
@@ -40,8 +40,8 @@ void pagination_dots_init(lv_obj_t* parent, int n) {
         lv_obj_t* dot = lv_obj_create(bar);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(dot, 0, 0);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(dot, LV_OBJ_FLAG_CLICKABLE);
 
         // Tamaño y posición inicial (todos inactivos)
         int  d      = i == 0 ? DOT_BIG : DOT_SMALL;

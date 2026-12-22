@@ -528,6 +528,7 @@ Todo el código vive en `src/` (un fichero `.h/.cpp` por subsistema: pantallas, 
 ### Convenciones
 
 - **Logs:** usar `APP_LOGE/W/I/D("Tag", "fmt", ...)` (`safe_serial.h`), no `DBGSERIAL.printf` suelto. Nivel de compilación `APP_LOG_LEVEL` (defecto INFO=3; `-DAPP_LOG_LEVEL=4` para ver DEBUG). Lo que ocurre en cada ciclo de 5 s va en DEBUG.
+- **Flags de LVGL:** `ui_flag_on/off/is(obj, LV_OBJ_FLAG_…)` (`ui_flags.h`), no `lv_obj_add_flag/remove_flag/has_flag`: obsoletas en LVGL 9.6 (Guition), y sus sustitutas no existen en 9.5 (Sunton). Un flag nuevo necesita su línea en esa cabecera.
 - **Configuración:** `Storage.load*()` devuelve copias de una caché en RAM; cualquier `Storage.save*()` la invalida. No escribir claves del namespace `cfg` por fuera de `Storage` o la caché quedaría obsoleta.
 - **Servir contenido grande por web:** `server.send_P(...)` (o `sendContent` por trozos), nunca `server.send(code, type, const char*)`: ese copia todo el contenido a un `String`.
 - **Compilar varias placas seguidas:** PlatformIO reinstala `tool-esptoolpy`/toolchain al saltar entre la plataforma de la Sunton y la de las P4 y la primera pasada puede dar `TypeError ... NoneType`; repetir el comando. No pasa en CI (un job por entorno).

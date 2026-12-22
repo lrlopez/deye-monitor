@@ -27,8 +27,8 @@ static void toast_make(const char* text, uint32_t duration_ms, bool error) {
     lv_obj_set_style_radius(p, UI_RADIUS, 0);
     lv_obj_set_style_pad_hor(p, SX(10), 0);
     lv_obj_set_style_pad_ver(p, SY(6), 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);       // no intercepta toques
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_CLICKABLE);       // no intercepta toques
     if (error) lv_obj_align(p, LV_ALIGN_TOP_MID, 0, SY(2));
     else       lv_obj_align(p, LV_ALIGN_BOTTOM_MID, 0, -(SS(16) + SY(8)));   // por encima de los puntos de paginación
 

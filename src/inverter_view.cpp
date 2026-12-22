@@ -55,13 +55,13 @@ static lv_obj_t* mk_box(lv_obj_t* p, int x, int y, int w, int h, lv_color_t bg, 
     lv_obj_set_style_bg_color(o, bg, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(o, radius, 0);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);   // el gesto de desplazamiento llega a la pantalla
+    ui_flag_off(o, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(o, LV_OBJ_FLAG_CLICKABLE);   // el gesto de desplazamiento llega a la pantalla
     return o;
 }
 
 static void show(lv_obj_t* o, bool v) {
-    if (v) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    if (v) ui_flag_off(o, LV_OBJ_FLAG_HIDDEN); else ui_flag_on(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 int inverter_view_build(lv_obj_t* sec, int y0) {

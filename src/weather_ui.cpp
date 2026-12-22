@@ -13,8 +13,8 @@ lv_obj_t* wx_badge_create(lv_obj_t* parent, const lv_font_t* font, lv_color_t te
     lv_obj_set_style_border_width(b, 0, 0);
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_set_style_pad_column(b, lv_font_get_line_height(font) / 4, 0);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);   // quien la quiera táctil lo activa
+    ui_flag_off(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(b, LV_OBJ_FLAG_CLICKABLE);   // quien la quiera táctil lo activa
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     for (int i = 0; i < 2; i++) {
@@ -23,14 +23,14 @@ lv_obj_t* wx_badge_create(lv_obj_t* parent, const lv_font_t* font, lv_color_t te
         lv_obj_set_style_text_color(l, text_color, 0);
         lv_label_set_text(l, "");
     }
-    lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_on(b, LV_OBJ_FLAG_HIDDEN);
     return b;
 }
 
 bool wx_badge_set(lv_obj_t* badge, const WxData* w, bool with_range)
 {
     if (!badge) return false;
-    if (!w || !w->valid) { lv_obj_add_flag(badge, LV_OBJ_FLAG_HIDDEN); return false; }
+    if (!w || !w->valid) { ui_flag_on(badge, LV_OBJ_FLAG_HIDDEN); return false; }
     lv_obj_t* icon = lv_obj_get_child(badge, 0);
     lv_obj_t* temp = lv_obj_get_child(badge, 1);
     lv_label_set_text(icon, wx_icon(w->code, w->is_day));
@@ -42,7 +42,7 @@ bool wx_badge_set(lv_obj_t* badge, const WxData* w, bool with_range)
     else
         snprintf(t, sizeof t, "%d" WX_DEG, wx_round_temp(w->temp));
     lv_label_set_text(temp, t);
-    lv_obj_remove_flag(badge, LV_OBJ_FLAG_HIDDEN);
+    ui_flag_off(badge, LV_OBJ_FLAG_HIDDEN);
     return true;
 }
 
@@ -74,8 +74,8 @@ static lv_obj_t* pop_column(lv_obj_t* parent)
     lv_obj_set_style_radius(c, SS(6), 0);
     lv_obj_set_style_pad_all(c, SS(6), 0);
     lv_obj_set_style_pad_row(c, SY(2), 0);
-    lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(c, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     return c;
@@ -84,7 +84,7 @@ static lv_obj_t* pop_column(lv_obj_t* parent)
 static void pop_day(lv_obj_t* parent, const char* title, const WxDay& d, float kwp, bool new_row)
 {
     lv_obj_t* c = pop_column(parent);
-    if (new_row) lv_obj_add_flag(c, LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
+    if (new_row) ui_flag_on(c, LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
     pop_label(c, &FONT_SMALL, C_MUTED, title);
     if (!d.valid) { pop_label(c, &FONT_NORMAL, C_MUTED, "Sin datos"); return; }
     lv_obj_t* row = lv_obj_create(c);
@@ -93,8 +93,8 @@ static void pop_day(lv_obj_t* parent, const char* title, const WxDay& d, float k
     lv_obj_set_style_border_width(row, 0, 0);
     lv_obj_set_style_pad_all(row, 0, 0);
     lv_obj_set_style_pad_column(row, SX(8), 0);
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(row, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(row, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     pop_label(row, &FONT_WX_LARGE, lv_color_hex(wx_color(d.code, true)), wx_icon(d.code, true));
@@ -130,8 +130,8 @@ void weather_popup_open()
     lv_obj_set_style_bg_opa(s_pop, LV_OPA_70, 0);
     lv_obj_set_style_border_width(s_pop, 0, 0);
     lv_obj_set_style_radius(s_pop, 0, 0);
-    lv_obj_remove_flag(s_pop, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_pop, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_pop, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_pop, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_pop, pop_close_cb, LV_EVENT_CLICKED, nullptr);
 
     lv_obj_t* p = lv_obj_create(s_pop);
@@ -144,8 +144,8 @@ void weather_popup_open()
     lv_obj_set_style_radius(p, SS(8), 0);
     lv_obj_set_style_pad_all(p, SS(10), 0);
     lv_obj_set_style_pad_row(p, SY(6), 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_CLICKABLE);   // el toque llega al fondo y cierra
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_CLICKABLE);   // el toque llega al fondo y cierra
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(p, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
 

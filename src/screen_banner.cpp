@@ -36,8 +36,8 @@ static void show_banner(const char* text, lv_color_t bg) {
     lv_obj_set_style_border_width(b, 0, 0);
     lv_obj_set_style_radius(b, 0, 0);
     lv_obj_set_style_pad_all(b, 0, 0);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(b, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(b, LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t* lbl = lv_label_create(b);
     lv_obj_set_width(lbl, SCREEN_WIDTH - SX(16));

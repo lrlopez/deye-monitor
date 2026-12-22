@@ -13,7 +13,7 @@ static uint16_t  s_vals[PK_MAX];
 static int       s_n      = 0;
 
 static void show(bool v) {
-    if (v) lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_ov, LV_OBJ_FLAG_HIDDEN);
+    if (v) ui_flag_off(s_ov, LV_OBJ_FLAG_HIDDEN); else ui_flag_on(s_ov, LV_OBJ_FLAG_HIDDEN);
 }
 
 static lv_obj_t* mk_btn(lv_obj_t* p, int w, int h, const char* txt, lv_color_t bg) {
@@ -38,8 +38,8 @@ static void build() {
     lv_obj_set_size(s_ov, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_style_bg_color(s_ov, C_OVERLAY, 0);
     lv_obj_set_style_bg_opa(s_ov, LV_OPA_60, 0);
-    lv_obj_add_flag(s_ov, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(s_ov, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_on(s_ov, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_ov, LV_OBJ_FLAG_SCROLLABLE);
 
     const int PW = SX(280), PAD = SX(12), IW = PW - 2 * PAD;
     lv_obj_t* p = lv_obj_create(s_ov);
@@ -50,7 +50,7 @@ static void build() {
     lv_obj_set_style_border_width(p, 1, 0);
     lv_obj_set_style_radius(p, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(p, PAD, 0);
-    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(p, LV_OBJ_FLAG_SCROLLABLE);
 
     int y = 0;
     s_title = lv_label_create(p);
@@ -128,7 +128,7 @@ void ui_picker_open(const char* title, int lo, int hi, int step, int cur, const 
 }
 
 void ui_picker_style_value(lv_obj_t* l) {
-    lv_obj_add_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(l, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_radius(l, SS(5), 0);
     lv_obj_set_style_border_color(l, C_BORDER, 0);
     lv_obj_set_style_border_width(l, 1, 0);

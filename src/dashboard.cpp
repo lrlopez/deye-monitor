@@ -82,7 +82,7 @@ static lv_obj_t* make_card(lv_obj_t* parent, int x, int y,
     lv_obj_set_style_radius(card, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(card, UI_PAD, 0);
     lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(card, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* lbl = lv_label_create(card);
     lv_obj_align(lbl, LV_ALIGN_TOP_LEFT, 0, 0);
@@ -125,13 +125,13 @@ static lv_obj_t* make_arc(lv_obj_t* parent, lv_color_t color, lv_arc_mode_t mode
 
     lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(arc, 0, 0);
-    lv_obj_add_flag(arc, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    ui_flag_on(arc, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 
     lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
     lv_obj_set_style_border_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
     lv_obj_set_style_pad_all(arc, 0, LV_PART_KNOB);
 
-    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(arc, LV_OBJ_FLAG_CLICKABLE);
     return arc;
 }
 
@@ -160,7 +160,7 @@ static void make_bg_arc(lv_obj_t* parent,
     lv_obj_set_style_border_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
     lv_obj_set_style_pad_all(arc, 0, LV_PART_KNOB);
 
-    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(arc, LV_OBJ_FLAG_CLICKABLE);
 }
 
 // DEYE-33: texto de la autonomía estimada («Quedan 5h20», «Llena en 2h10», «Al 80% en 1h30»).
@@ -225,7 +225,7 @@ static void flow_stop(FlowLink& l)
 {
     if (l.running) lv_anim_delete(&l, flow_anim_cb);
     l.running = false; l.dir = 0;
-    for (int k = 0; k < 3; k++) lv_obj_add_flag(l.dots[k], LV_OBJ_FLAG_HIDDEN);
+    for (int k = 0; k < 3; k++) ui_flag_on(l.dots[k], LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_line_opa(l.line, LV_OPA_20, 0);
 }
 
@@ -236,7 +236,7 @@ static void flow_set(FlowLink& l, int8_t dir, uint8_t speed)
     if (l.running && l.dir == dir && l.speed == speed) return;
     if (l.running) lv_anim_delete(&l, flow_anim_cb);
     l.dir = dir; l.speed = speed; l.running = true;
-    for (int k = 0; k < 3; k++) lv_obj_remove_flag(l.dots[k], LV_OBJ_FLAG_HIDDEN);
+    for (int k = 0; k < 3; k++) ui_flag_off(l.dots[k], LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_line_opa(l.line, LV_OPA_60, 0);
     lv_anim_t a;
     lv_anim_init(&a);
@@ -274,9 +274,9 @@ static void flow_make_link(FlowLink& l, lv_point_precise_t* pts, lv_obj_t* paren
         lv_obj_set_style_bg_color(d, color, 0);
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
         lv_obj_set_style_border_width(d, 0, 0);
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
+        ui_flag_off(d, LV_OBJ_FLAG_SCROLLABLE);
+        ui_flag_off(d, LV_OBJ_FLAG_CLICKABLE);
+        ui_flag_on(d, LV_OBJ_FLAG_HIDDEN);
         l.dots[k] = d;
     }
 }
@@ -296,8 +296,8 @@ static lv_obj_t* flow_make_node(lv_obj_t* parent, int x, int y, int w, int h,
     lv_obj_set_style_border_opa(n, LV_OPA_50, 0);
     lv_obj_set_style_radius(n, UI_RADIUS, 0);
     lv_obj_set_style_pad_all(n, SX(5), 0);
-    lv_obj_remove_flag(n, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(n, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(n, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(n, LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t* t = lv_label_create(n);
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
@@ -333,8 +333,8 @@ static void flow_create(lv_obj_t* parent)
     lv_obj_set_style_bg_opa(s_flow, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_flow, 0, 0);
     lv_obj_set_style_pad_all(s_flow, 0, 0);
-    lv_obj_remove_flag(s_flow, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(s_flow, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(s_flow, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_flow, LV_OBJ_FLAG_CLICKABLE);
 
     const int nw  = cw * 27 / 100;                              // ancho de nodo
     const int nh  = SY(66);
@@ -391,8 +391,8 @@ static void flow_create(lv_obj_t* parent)
     lv_obj_set_style_border_color(h, C_CARGA, 0);
     lv_obj_set_style_border_width(h, SS(2), 0);
     lv_obj_set_style_pad_all(h, 0, 0);
-    lv_obj_remove_flag(h, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_off(h, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(h, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t* hi = lv_label_create(h);
     lv_obj_align(hi, LV_ALIGN_CENTER, 0, -(FONT_NORMAL_SIZE / 2 + 1));
     lv_obj_set_style_text_font(hi, &FONT_NORMAL, 0);
@@ -404,7 +404,7 @@ static void flow_create(lv_obj_t* parent)
     lv_obj_set_style_text_color(fl_load_val, C_WHITE, 0);
     lv_label_set_text(fl_load_val, "--- W");
 
-    lv_obj_add_flag(s_flow, LV_OBJ_FLAG_HIDDEN);                // la vista inicial la decide apply_view()
+    ui_flag_on(s_flow, LV_OBJ_FLAG_HIDDEN);                // la vista inicial la decide apply_view()
 }
 
 static void flow_update(const EnergyData& d)
@@ -478,11 +478,11 @@ static void apply_view()
     const bool flow = (s_view == 1);
     for (int i = 0; i < 4; i++) {
         if (!s_cards[i]) continue;
-        if (flow) lv_obj_add_flag(s_cards[i], LV_OBJ_FLAG_HIDDEN);
-        else      lv_obj_remove_flag(s_cards[i], LV_OBJ_FLAG_HIDDEN);
+        if (flow) ui_flag_on(s_cards[i], LV_OBJ_FLAG_HIDDEN);
+        else      ui_flag_off(s_cards[i], LV_OBJ_FLAG_HIDDEN);
     }
-    if (flow) lv_obj_remove_flag(s_flow, LV_OBJ_FLAG_HIDDEN);
-    else    { lv_obj_add_flag(s_flow, LV_OBJ_FLAG_HIDDEN); flow_stop_all(); }
+    if (flow) ui_flag_off(s_flow, LV_OBJ_FLAG_HIDDEN);
+    else    { ui_flag_on(s_flow, LV_OBJ_FLAG_HIDDEN); flow_stop_all(); }
 }
 
 static void view_toggle_cb(lv_event_t*)
@@ -544,9 +544,9 @@ void dashboard_init(lv_obj_t* parent)
     lv_obj_set_style_border_width(topbar, 0, 0);
     lv_obj_set_style_pad_hor(topbar, UI_MARGIN, 0);
     lv_obj_set_style_pad_ver(topbar, SY(3), 0);
-    lv_obj_remove_flag(topbar, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(topbar, LV_OBJ_FLAG_SCROLLABLE);
     // DEYE-50: tocar la barra alterna entre tarjetas y flujo de energía
-    lv_obj_add_flag(topbar, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(topbar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(topbar, view_toggle_cb, LV_EVENT_CLICKED, nullptr);
 
     // Icono WiFi — extremo izquierdo; color actualizado cada 5 s en dashboard_tick()
@@ -572,7 +572,7 @@ void dashboard_init(lv_obj_t* parent)
     // Tiempo (opcional): icono + temperatura; al tocarlo, la previsión de hoy y mañana.
     // No burbujea, así que no cambia la vista del panel.
     s_wx_badge = wx_badge_create(topbar, &FONT_WX, C_WHITE);
-    lv_obj_add_flag(s_wx_badge, LV_OBJ_FLAG_CLICKABLE);
+    ui_flag_on(s_wx_badge, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(s_wx_badge, SS(8));
     lv_obj_add_event_cb(s_wx_badge, [](lv_event_t*) { weather_popup_open(); }, LV_EVENT_CLICKED, nullptr);
 
@@ -878,7 +878,7 @@ void dashboard_tick()
                     char t5[12]; memcpy(t5, st, 10); t5[10] = 0;
                     lv_label_set_text(lbl_sample_time, t5);
                 }
-                lv_obj_remove_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+                ui_flag_off(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_update_layout(s_wx_badge);   // anchos reales antes de colocar y comparar
                 // Sin sitio en el centro para los dos: la hora de la muestra va tras el reloj y el
                 // tiempo delante del autoconsumo (cada segundo: los anchos cambian con el texto)
@@ -889,9 +889,9 @@ void dashboard_tick()
                 lv_obj_update_layout(s_wx_badge);   // posiciones nuevas
                 lv_obj_get_coords(lbl_sample_time, &a);
                 lv_obj_get_coords(s_wx_badge, &b);
-                if (a.x2 + SX(6) > b.x1) lv_obj_add_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+                if (a.x2 + SX(6) > b.x1) ui_flag_on(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
             } else if (s_wx_shown) {
-                lv_obj_remove_flag(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
+                ui_flag_off(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
                 lv_obj_align(lbl_sample_time, LV_ALIGN_CENTER, 0, 0);
             }
             s_wx_shown = shown;
