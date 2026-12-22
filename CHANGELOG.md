@@ -9,6 +9,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Añadido
 
 - **Tiempo estimado de la batería en la vista de flujo**: bajo el nodo de batería, «Llena en 1h25» en verde mientras carga y «Quedan 5h20» en rojo mientras descarga, con la misma estimación que la tarjeta de Batería.
+- **Totales de hoy en la vista de flujo**: producción en Solar (frente a la prevista, «9.8 de ~19 kWh», si están configurados el tiempo y los kWp de las placas), importado y exportado bajo Red y consumo bajo la casa.
 
 ### Cambiado
 

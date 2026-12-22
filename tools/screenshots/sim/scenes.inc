@@ -62,6 +62,9 @@ static EnergyData sample(int pv, int grid, int batt, int soc, int load) {
     EnergyData e{}; e.pv1_power = pv * 6 / 10; e.pv2_power = pv - e.pv1_power; e.pv_power = pv;
     e.grid_power = grid; e.batt_power = batt; e.batt_soc = soc; e.load_power = load; e.valid = true; return e;
 }
+static DailyStats daily(float pv, float load, float imp, float exp) {
+    DailyStats d{}; d.pv_kwh = pv; d.load_kwh = load; d.import_kwh = imp; d.export_kwh = exp; d.valid = true; return d;
+}
 static void build_scene(const char* name, lv_obj_t* scr) {
     if (!strcmp(name, "dashboard")) {
         extern volatile uint32_t g_batt_eta; g_batt_eta = (2u << 16) | 130;   // cargando: llena en 2h10
@@ -97,6 +100,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         extern volatile uint32_t g_batt_eta; g_batt_eta = (2u << 16) | 85;    // cargando: llena en 1h25
         dashboard_init(scr);
         dashboard_update(sample(4200, -1800, -1500, 78, 900));
+        dashboard_update_daily(daily(9.8f, 8.4f, 2.1f, 3.0f));
         run(700); dashboard_tick(); run(100);
     } else if (!strcmp(name, "flow_imp")) {   // noche: importando y batería descargando
         extern uint8_t g_dash_view; g_dash_view = 1;
@@ -113,6 +117,8 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         extern uint8_t g_dash_view; g_dash_view = 1;
         extern volatile uint32_t g_batt_eta; g_batt_eta = (80u << 24) | (2u << 16) | 45;   // «Al 80% en 45 min»
         dashboard_init(scr);
+        extern bool g_wx_on; g_wx_on = true;                                  // con previsión: «28.4 de ~19 kWh»
+        dashboard_update_daily(daily(28.4f, 38.8f, 24.8f, 28.4f));            // y totales de dos cifras
         dashboard_update(sample(0, 2400, -1500, 62, 900));
         run(700); dashboard_tick(); run(100);
     } else if (!strcmp(name, "flow_stale") || !strcmp(name, "flow_recover")) { // logger caído 75 s (y luego llega un dato)

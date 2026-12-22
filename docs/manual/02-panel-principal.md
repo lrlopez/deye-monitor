@@ -46,7 +46,16 @@ flujo**: Solar, Red y Batería alrededor de «Casa», con puntos que se desplaza
 dónde va la energía y a qué intensidad (tres velocidades). Solo se anima cuando fluyen más de 50 W.
 Bajo la batería aparece el mismo tiempo estimado que en las tarjetas: **Llena en …** (o **Al 80 %
 en …** si el objetivo de carga es menor) en verde mientras carga y **Quedan …** en rojo mientras
-descarga; si no hay estimación, no se muestra nada. La vista elegida se recuerda aunque reinicies.
+descarga; si no hay estimación, no se muestra nada.
+
+También se ven los **totales de hoy**, que se actualizan cada minuto:
+
+- En **Solar**, la energía producida. Si tienes activado el [tiempo](#tiempo) con la potencia de tus
+  placas, se compara con la prevista para todo el día: «9.8 de ~19 kWh» (la previsión es orientativa).
+- Bajo **Red**, la energía importada y la exportada.
+- Bajo la **casa**, la energía consumida.
+
+La vista elegida se recuerda aunque reinicies.
 
 ![Vista de flujo de energía](img/pantalla-flujo.png)
 

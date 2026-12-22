@@ -202,6 +202,7 @@ static lv_point_precise_t s_pts_solar[2], s_pts_grid[2], s_pts_batt[2];
 static lv_obj_t* s_flow = nullptr;
 static lv_obj_t *fl_solar_val, *fl_grid_val, *fl_grid_st, *fl_batt_val, *fl_batt_st, *fl_load_val;
 static lv_obj_t *fl_batt_eta;                     // tiempo estimado bajo el nodo de batería (DEYE-33)
+static lv_obj_t *fl_solar_day, *fl_grid_day, *fl_load_day;   // totales de hoy (dashboard_update_daily)
 static uint8_t   s_view = 0;                      // 0 tarjetas · 1 flujo
 
 static const uint16_t FLOW_PERIOD_MS[3] = { 2600, 1700, 1000 };   // vuelta completa de un punto
@@ -343,7 +344,8 @@ static void flow_create(lv_obj_t* parent)
     const int hub_cy = top_y + nh + SY(44) + hub / 2;
 
     // Nodos
-    flow_make_node(s_flow, cx - nw / 2, top_y, nw, nh, LV_SYMBOL_SUN " SOLAR", C_SOLAR, &fl_solar_val, nullptr);
+    flow_make_node(s_flow, cx - nw / 2, top_y, nw, nh, LV_SYMBOL_SUN " SOLAR", C_SOLAR, &fl_solar_val, &fl_solar_day);
+    lv_label_set_text(fl_solar_day, "");                        // hasta la primera lectura diaria
     // Batería a la izquierda y red a la derecha
     flow_make_node(s_flow, UI_MARGIN, hub_cy - nh / 2, nw, nh,
                    LV_SYMBOL_BATTERY_FULL " BATER\xC3\xAD\x41", C_BATT_OK, &fl_batt_val, &fl_batt_st);
@@ -359,6 +361,20 @@ static void flow_create(lv_obj_t* parent)
     lv_obj_set_style_text_font(fl_batt_eta, &FONT_SMALL, 0);
     lv_label_set_long_mode(fl_batt_eta, LV_LABEL_LONG_DOT);
     lv_label_set_text(fl_batt_eta, "");
+
+    // Totales de hoy: importado y exportado bajo Red (dos líneas), consumo bajo la casa
+    auto day_label = [&](int x, int y, int lines) {
+        lv_obj_t* l = lv_label_create(s_flow);
+        lv_obj_set_size(l, nw, lv_font_get_line_height(&FONT_SMALL) * lines);
+        lv_obj_set_pos(l, x, y);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(l, &FONT_SMALL, 0);
+        lv_obj_set_style_text_color(l, C_MUTED, 0);
+        lv_label_set_text(l, "");
+        return l;
+    };
+    fl_grid_day = day_label(cw - UI_MARGIN - nw, hub_cy + nh / 2 + SY(6), 2);
+    fl_load_day = day_label(cx - nw / 2, hub_cy + hub / 2 + SY(6), 1);
 
     // Enlaces (origen → hub). Se crean ANTES que el hub para que este los tape en los extremos.
     flow_make_link(s_fl_solar, s_pts_solar, s_flow, cx, top_y + nh, cx, hub_cy - hub / 2, C_SOLAR);
@@ -431,6 +447,29 @@ static void flow_update(const EnergyData& d)
     const BatteryEta::Mode m = batt_eta_text(eta, sizeof eta);
     lv_label_set_text(fl_batt_eta, eta);
     lv_obj_set_style_text_color(fl_batt_eta, m == BatteryEta::Mode::EMPTY ? C_BATT_DIS : C_BATT_OK, 0);
+}
+
+// Totales de hoy en la vista de flujo (cada lectura diaria: 60 s)
+void dashboard_update_daily(const DailyStats& d)
+{
+    if (!s_flow || !d.valid) return;
+    char t[48];
+
+    // Producción, frente a la prevista si hay tiempo y kWp. No con 0 kWh: tras medianoche la
+    // previsión aún puede ser la consultada ayer; antes de que salga el sol ya se ha renovado.
+    float est = -1;
+    WxData w;
+    if (d.pv_kwh >= 0.1f && weather_get(w) && w.day[0].valid)
+        est = wx_pv_estimate_kwh(w.day[0].rad_mj, Storage.loadWeatherConfig().kwp);
+    if (est >= 0.5f) snprintf(t, sizeof t, "%.1f de ~%.0f kWh", (double)d.pv_kwh, (double)est);
+    else             snprintf(t, sizeof t, "Hoy %.1f kWh", (double)d.pv_kwh);
+    lv_label_set_text(fl_solar_day, t);
+
+    snprintf(t, sizeof t, "Import. %.1f kWh\nExport. %.1f kWh", (double)d.import_kwh, (double)d.export_kwh);
+    lv_label_set_text(fl_grid_day, t);
+
+    snprintf(t, sizeof t, "Hoy %.1f kWh", (double)d.load_kwh);
+    lv_label_set_text(fl_load_day, t);
 }
 
 // Muestra la vista elegida y oculta la otra (las animaciones solo corren en la de flujo)

@@ -774,7 +774,7 @@ void loop() {
         xSemaphoreGive(g_mutex);
     }
     if (new_energy) { dashboard_update(e_copy); clock_mode_set_energy(e_copy); }
-    if (new_daily)  stats_screen_update(d_copy);
+    if (new_daily)  { stats_screen_update(d_copy); dashboard_update_daily(d_copy); }
 
     dashboard_tick();
 
