@@ -56,8 +56,8 @@ Si el equipo deja de recibir lecturas del inversor, no se queda mostrando valore
 fueran actuales:
 
 - Pasados **10 segundos**, la hora de la última lectura se pone en ámbar.
-- Pasados **30 segundos**, los valores se **atenúan** y aparece un aviso fijo con el tiempo
-  transcurrido («Sin datos hace 1 min»).
+- Pasados **30 segundos**, los valores se **atenúan**, desaparece la estimación de la batería y sale un
+  aviso fijo con el tiempo transcurrido («Sin datos hace 1 min»).
 - Con la WiFi caída, el aviso lo indica con claridad para que sepas dónde buscar el problema.
 
 Cuando vuelve a llegar un dato, todo recupera su aspecto normal.

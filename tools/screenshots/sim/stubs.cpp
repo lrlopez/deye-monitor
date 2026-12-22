@@ -145,6 +145,8 @@ int fw_update_releases(FwReleaseInfo* out, int max) {
 // ── Tiempo (weather.h): datos de ejemplo, solo en las escenas wx_* ────────
 #include "weather.h"
 bool g_wx_on = false;
+int  g_wx_code = -1;                      // ≥ 0: caso extremo con ese código WMO en todo (escenas wx_code<N>)
+bool g_wx_fresh = false;                  // dato recién consultado: «ahora» (escenas wx_fresh<N>)
 static WeatherConfig g_wx_cfg = { false, 40.4168f, -3.7038f, 6.0f, "Madrid, Comunidad de Madrid, Espa\xC3\xB1\x61" };
 WeatherConfig StorageManager::loadWeatherConfig() { WeatherConfig c = g_wx_cfg; c.enabled = g_wx_on; return c; }
 void StorageManager::saveWeatherConfig(const WeatherConfig& c) { g_wx_cfg = c; }
@@ -157,6 +159,12 @@ bool weather_get(WxData& w, uint32_t* age_s) {
     w.day[1].valid = true; w.day[1].code = 61; w.day[1].tmax = 16.0f; w.day[1].tmin = 11.3f;
     w.day[1].rain_pct = 80; w.day[1].rad_mj = 6.1f;
     if (age_s) *age_s = 720;
+    if (g_wx_code >= 0) {
+        w.temp = -12.4f; w.code = (uint8_t)g_wx_code;
+        for (auto& d : w.day) { d.code = (uint8_t)g_wx_code; d.tmax = -10.2f; d.tmin = -15.8f; d.rain_pct = 100; }
+        if (age_s) *age_s = 179 * 60;   // justo antes de caducar
+    }
+    if (g_wx_fresh && age_s) *age_s = 30;
     return true;
 }
 uint32_t weather_seq() { return g_wx_on ? 2 : 1; }

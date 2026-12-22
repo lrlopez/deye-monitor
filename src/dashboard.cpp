@@ -351,10 +351,12 @@ static void flow_create(lv_obj_t* parent)
 
     // Tiempo estimado de carga/descarga, en el hueco bajo el nodo de batería
     fl_batt_eta = lv_label_create(s_flow);
-    lv_obj_set_width(fl_batt_eta, nw);
+    // FONT_SMALL: con FONT_NORMAL «Al 80% en 45 min» no cabe en el ancho del nodo en las Guition.
+    // Alto de una línea: sin él, LONG_DOT parte el texto en dos en vez de recortarlo.
+    lv_obj_set_size(fl_batt_eta, nw, lv_font_get_line_height(&FONT_SMALL));
     lv_obj_set_pos(fl_batt_eta, UI_MARGIN, hub_cy + nh / 2 + SY(6));
     lv_obj_set_style_text_align(fl_batt_eta, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(fl_batt_eta, &FONT_NORMAL, 0);
+    lv_obj_set_style_text_font(fl_batt_eta, &FONT_SMALL, 0);
     lv_label_set_long_mode(fl_batt_eta, LV_LABEL_LONG_DOT);
     lv_label_set_text(fl_batt_eta, "");
 
@@ -453,15 +455,19 @@ static void view_toggle_cb(lv_event_t*)
 }
 
 // ── DEYE-51: datos obsoletos ──────────────────────────────────────────────
-// Atenúa las cuatro tarjetas como conjunto (los valores siguen visibles, pero se
-// distinguen de un dato vivo). Solo toca el árbol LVGL al cambiar de estado.
+// Atenúa las cuatro tarjetas y la vista de flujo (los valores siguen visibles, pero se
+// distinguen de un dato vivo) y borra la autonomía estimada, que sin datos vivos no vale;
+// dashboard_update() la repone. Solo toca el árbol LVGL al cambiar de estado.
 static void apply_stale(bool stale)
 {
     if (stale == s_stale) return;
     s_stale = stale;
     for (int i = 0; i < 4; i++)
         if (s_cards[i]) lv_obj_set_style_opa(s_cards[i], stale ? LV_OPA_40 : LV_OPA_COVER, 0);
+    if (s_flow) lv_obj_set_style_opa(s_flow, stale ? LV_OPA_40 : LV_OPA_COVER, 0);
     if (stale) {
+        lv_label_set_text(lbl_batt_eta, "");
+        if (fl_batt_eta) lv_label_set_text(fl_batt_eta, "");
         lv_label_set_text(lbl_selfcon, "--");   // el autoconsumo ya no es fiable (ojo: "—" no está en la fuente)
         flow_stop_all();                        // sin datos vivos no se sabe hacia dónde fluye la energía
     }

@@ -109,6 +109,21 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         extern volatile uint32_t g_batt_eta; g_batt_eta = 0;                  // sin estimación
         dashboard_update(sample(0, 10, 0, 100, 300));
         run(700); dashboard_tick(); run(100);
+    } else if (!strcmp(name, "flow_long")) {  // la estimación más ancha: carga de red hasta un objetivo
+        extern uint8_t g_dash_view; g_dash_view = 1;
+        extern volatile uint32_t g_batt_eta; g_batt_eta = (80u << 24) | (2u << 16) | 45;   // «Al 80% en 45 min»
+        dashboard_init(scr);
+        dashboard_update(sample(0, 2400, -1500, 62, 900));
+        run(700); dashboard_tick(); run(100);
+    } else if (!strcmp(name, "flow_stale") || !strcmp(name, "flow_recover")) { // logger caído 75 s (y luego llega un dato)
+        extern uint8_t g_dash_view; g_dash_view = 1;
+        dashboard_init(scr);
+        dashboard_update(sample(0, 350, 900, 41, 1250));
+        run(600); dashboard_tick();
+        g_now_ms += 75000; run(200); dashboard_tick(); run(200);
+        if (!strcmp(name, "flow_recover")) {
+            dashboard_update(sample(0, 350, 900, 40, 1250)); run(1200); dashboard_tick(); run(200);
+        }
     } else if (!strcmp(name, "flow_toggle")) { // tarjetas -> toque en la barra -> flujo
         extern uint8_t g_dash_view; g_dash_view = 0;
         dashboard_init(scr);
@@ -146,6 +161,15 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             dashboard_update(sample(3200, -1100, -900, 78, 1200));
             run(1200); dashboard_tick(); run(100);
             if (!strcmp(name, "wx_popup")) { weather_popup_open(); run(300); }
+            if (!strncmp(name, "wx_code", 7)) {         // wx_code<N>: caso extremo con el código WMO N (85 = el más ancho)
+                extern int g_wx_code; g_wx_code = atoi(name + 7);
+                weather_popup_open(); run(300);
+            }
+            if (!strncmp(name, "wx_fresh", 8)) {        // wx_fresh<N>: igual, con el dato recién actualizado (pie más corto)
+                extern int g_wx_code; g_wx_code = atoi(name + 8);
+                extern bool g_wx_fresh; g_wx_fresh = true;
+                weather_popup_open(); run(300);
+            }
             if (!strcmp(name, "wx_clock")) {
                 clock_mode_set_energy(sample(3200, -1100, -900, 78, 1200));
                 clock_mode_tick(true); run(300);

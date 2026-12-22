@@ -81,9 +81,10 @@ static lv_obj_t* pop_column(lv_obj_t* parent)
     return c;
 }
 
-static void pop_day(lv_obj_t* parent, const char* title, const WxDay& d, float kwp)
+static void pop_day(lv_obj_t* parent, const char* title, const WxDay& d, float kwp, bool new_row)
 {
     lv_obj_t* c = pop_column(parent);
+    if (new_row) lv_obj_add_flag(c, LV_OBJ_FLAG_FLEX_IN_NEW_TRACK);
     pop_label(c, &FONT_SMALL, C_MUTED, title);
     if (!d.valid) { pop_label(c, &FONT_NORMAL, C_MUTED, "Sin datos"); return; }
     lv_obj_t* row = lv_obj_create(c);
@@ -153,17 +154,19 @@ void weather_popup_open()
     wx_badge_set(now, &w, false);
     char t[64];
     snprintf(t, sizeof t, "%s", wx_text(w.code));
+    // La descripción se queda con el resto de la fila (la antigüedad del dato va al pie). Para LVGL un
+    // objeto con flex_grow mide 0 al repartir las filas: por eso HOY empieza fila a la fuerza; si no, se
+    // colaba en esta y la descripción quedaba con una letra por línea.
     lv_obj_t* desc = pop_label(p, &FONT_NORMAL, C_WHITE, t);
     lv_obj_set_flex_grow(desc, 1);
     lv_obj_set_style_pad_left(desc, SX(10), 0);
-    if (age < 120) snprintf(t, sizeof t, "Actualizado ahora");
-    else           snprintf(t, sizeof t, "Actualizado hace %u min", (unsigned)(age / 60));
-    pop_label(p, &FONT_SMALL, C_MUTED, t);
 
-    pop_day(p, "HOY", w.day[0], cfg.kwp);
-    pop_day(p, "MA\xC3\x91\x41NA", w.day[1], cfg.kwp);
+    pop_day(p, "HOY", w.day[0], cfg.kwp, true);
+    pop_day(p, "MA\xC3\x91\x41NA", w.day[1], cfg.kwp, false);
 
-    lv_obj_t* foot = pop_label(p, &FONT_SMALL, C_MUTED, "Open-Meteo.com  -  toca para cerrar");
+    if (age < 120) snprintf(t, sizeof t, "Open-Meteo.com, ahora  -  toca para cerrar");
+    else           snprintf(t, sizeof t, "Open-Meteo.com, hace %u min  -  toca para cerrar", (unsigned)(age / 60));
+    lv_obj_t* foot = pop_label(p, &FONT_SMALL, C_MUTED, t);
     lv_obj_set_width(foot, LV_PCT(100));
     lv_obj_set_style_text_align(foot, LV_TEXT_ALIGN_CENTER, 0);
 }

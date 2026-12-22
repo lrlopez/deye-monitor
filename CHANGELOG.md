@@ -10,6 +10,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 - **Tiempo estimado de la batería en la vista de flujo**: bajo el nodo de batería, «Llena en 1h25» en verde mientras carga y «Quedan 5h20» en rojo mientras descarga, con la misma estimación que la tarjeta de Batería.
 
+### Cambiado
+
+- **Previsión del tiempo**: la antigüedad del dato («hace 12 min») pasa de la cabecera al pie del panel, y la descripción tiene toda la fila para ella.
+
+### Corregido
+
+- **Descripción del tiempo en vertical**: en los dos minutos siguientes a cada consulta, el panel de previsión podía mostrar la descripción con una letra por línea y «HOY» fuera de su sitio.
+- **La vista de flujo se atenúa sin datos**, como las tarjetas. En las dos vistas, el tiempo estimado de la batería se borra al perder los datos, en vez de quedarse con el último valor.
+
 ## [v4.11.0] - 2026-12-20
 
 ### Cambiado
