@@ -170,6 +170,11 @@ bool weather_get(WxData& w, uint32_t* age_s) {
 uint32_t weather_seq() { return g_wx_on ? 2 : 1; }
 void weather_refresh() {}
 
+// ── Sonda interior (indoor_sensor.h): solo en las escenas in_* ────────────
+#include "indoor_sensor.h"
+bool g_in_on = false;
+bool indoor_get(IndoorData& o) { if (g_in_on) { o.temp_c = 22.4f; o.rh_pct = 45.f; } return g_in_on; }
+
 // ── Búsqueda de localidad (weather_geo.h): escena wx_cfg con resultados de ejemplo ──
 #include "weather_geo.h"
 int g_wx_geo_mock = 0;                    // 1 = búsqueda terminada con resultados

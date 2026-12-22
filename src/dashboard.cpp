@@ -870,7 +870,12 @@ void dashboard_tick()
         {
             WxData w;
             const bool have = (age < STALE_LOST_MS) && weather_get(w);
-            const bool shown = wx_badge_set(s_wx_badge, have ? &w : nullptr, false);
+            bool shown = wx_badge_set(s_wx_badge, have ? &w : nullptr, false);
+            // Sin el tiempo, su sitio es para la sonda interior (los dos no caben en la Sunton)
+            const bool wx = shown;
+            if (!wx && age < STALE_LOST_MS) shown = wx_badge_set_indoor(s_wx_badge, true);
+            // Solo el tiempo abre un panel; si no, el toque es de la barra (cambiar de vista)
+            if (wx) ui_flag_on(s_wx_badge, LV_OBJ_FLAG_CLICKABLE); else ui_flag_off(s_wx_badge, LV_OBJ_FLAG_CLICKABLE);
             if (shown) {
                 // «Act. HH:MM:SS» → «Act. HH:MM» al aparecer el tiempo (la próxima muestra ya llega así)
                 const char* st = lv_label_get_text(lbl_sample_time);
@@ -889,6 +894,13 @@ void dashboard_tick()
                 lv_obj_update_layout(s_wx_badge);   // posiciones nuevas
                 lv_obj_get_coords(lbl_sample_time, &a);
                 lv_obj_get_coords(s_wx_badge, &b);
+                if (!wx && a.x2 + SX(6) > b.x1) {   // con la sonda, antes cede la humedad
+                    wx_badge_set_indoor(s_wx_badge, false);
+                    lv_obj_update_layout(s_wx_badge);
+                    lv_obj_align_to(s_wx_badge, lbl_selfcon, LV_ALIGN_OUT_LEFT_MID, -SX(12), 0);
+                    lv_obj_update_layout(s_wx_badge);
+                    lv_obj_get_coords(s_wx_badge, &b);
+                }
                 if (a.x2 + SX(6) > b.x1) ui_flag_on(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);
             } else if (s_wx_shown) {
                 ui_flag_off(lbl_sample_time, LV_OBJ_FLAG_HIDDEN);

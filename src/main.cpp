@@ -18,6 +18,7 @@
 #include "control_screen.h"
 #include "inv_remote.h"
 #include "weather.h"
+#include "indoor_sensor.h"
 #include "splash_screen.h"
 #include "web_server.h"
 #include "telegram.h"
@@ -677,6 +678,7 @@ void setup() {
     WebAlerts_init();
     xTaskCreatePinnedToCore(solarmanTask, "solarman",
                              8192, nullptr, 1, nullptr, 0);
+    indoor_begin();    // sonda SHT40 opcional (se detecta sola en loop())
     weather_start();   // tiempo de Open-Meteo (no consulta nada hasta que se active)
     mqtt_start();   // DEYE-30: vigila la configuración MQTT (no hace nada hasta que se active en /admin)
 
@@ -776,6 +778,7 @@ void loop() {
     if (new_energy) { dashboard_update(e_copy); clock_mode_set_energy(e_copy); }
     if (new_daily)  { stats_screen_update(d_copy); dashboard_update_daily(d_copy); }
 
+    indoor_tick();
     dashboard_tick();
 
     // DEYE-56: una sola vez, ya en marcha y con el dashboard a la vista, avisar de que

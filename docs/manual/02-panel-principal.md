@@ -93,6 +93,22 @@ Los datos son de [Open-Meteo](https://open-meteo.com/) (gratis y sin registro) y
 cuenta la orientación ni las sombras. Si el equipo pasa más de 3 horas sin poder consultarlos, o
 mientras se muestra el aviso de datos obsoletos, el tiempo se oculta.
 
+## Temperatura y humedad interiores {#sonda-interior}
+
+Si conectas una [sonda SHT40](14-instalacion-del-firmware.md#sonda-interior) (opcional), el equipo la
+detecta solo, sin ningún ajuste, y muestra la **temperatura y la humedad** de la habitación:
+
+- En el **reloj en reposo**, junto a la fecha.
+- En el panel de **previsión del tiempo**, bajo los dos días.
+- En la **barra superior**, con una casa gris, si no has activado el [tiempo](#tiempo) (que ocupa ese
+  sitio). Si no hay hueco para todo, se muestra solo la temperatura.
+
+También aparece en la [web](08-interfaz-web.md#panel), en el comando `/estado` de
+[Telegram](09-telegram.md) y en [Home Assistant](10-home-assistant-mqtt.md). Se mide cada 10 segundos; si
+la sonda deja de responder durante un minuto, el dato desaparece.
+
+![Reloj en reposo con la sonda interior](img/pantalla-reloj-interior.png)
+
 ## Reloj en reposo
 
 Si no tocas la pantalla durante un rato (el mismo tiempo de inactividad que reduce el brillo, ver

@@ -342,6 +342,11 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - UI: insignia en la barra del panel (al tocarla, `weather_popup_open()` en `lv_layer_top()`; la hora de la muestra pasa a «Act. HH:MM» tras el reloj y se oculta si no cabe) y en el reloj en reposo. Fuentes `lv_font_wx_<N>` (iconos Font Awesome 5 + «°», el resto por `fallback` a Montserrat N; la de 72 lleva sus cifras) generadas con `tools/fonts/gen_weather_fonts.sh`.
 - Ajustes: Configuración → Tiempo y `/admin`; van en la copia de configuración, con el nombre de la localidad (`WeatherConfig::place`, NVS `wx_place`; se borra al escribir las coordenadas a mano). Búsqueda de localidad: en la web la hace el navegador; en la pantalla, `weather_geo.cpp` (tarea breve `wx_geo`, `TUNE_WX_GEO_STACK`, HTTP a `geocoding-api.open-meteo.com:80`, cuerpo y JSON en PSRAM; `wx_geo_parse()` en `weather_geo_parse.h` y ruta/nombres en `weather_logic.h`, probados en nativo).
 
+### Sonda interior (opcional) — `indoor_sensor.cpp`, `sht4x.h`
+- SHT40 en `Wire1` (0x44, 50 kHz por el cable de 1 m), aparte del táctil (`Wire`). Pines `INDOOR_SDA/SCL` en `config.h`: JC1060P470 1/2, JC4880P443C 52/51 (en las dos, JP1 pines 7 y 9, tras 3V3=3 y GND=5: mismo cable), Sunton 17/18 (conector P4). Fuentes: esquema `JC1060P470C_I_W_Y-V1.0.pdf` de Guition; mapa de JP1 de terceros para la 4,3"; espboards y esp3d para la Sunton (discrepan en el orden de los contactos). **Sin probar en placa.**
+- Sin ajuste ni tarea: `indoor_tick()` desde `loop()` (petición y, ≥15 ms después, lectura; timeout de 20 ms). Sondea solo la dirección antes de la orden para no llenar el log de Arduino 3 sin sonda. `indoor_get()` lee una palabra de 32 bits (`indoor_pack`), válida desde cualquier núcleo. Constantes `TUNE_INDOOR_*`.
+- UI: `s_lbl_in` del reloj, fila propia en la previsión, `wx_badge_set_indoor()` en la barra solo sin tiempo (cede la humedad antes que «Act.»), fila en Sistema. MQTT: `MQTT_INDOOR_SENSORS`, anunciados al detectarla. No se guarda en el histórico.
+
 ### Calendar popup
 - Creado sobre `lv_layer_top()` con overlay semitransparente
 - 42 celdas pre-creadas y reutilizadas al navegar meses

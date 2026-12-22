@@ -23,6 +23,7 @@
 #include "inv_config.h"
 #include "inv_profile.h"
 #include "pin_lock.h"
+#include "sht4x.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -663,9 +664,30 @@ void test_mqtt_payloads() {
     TEST_ASSERT_TRUE(d2["temp_c"].isNull());
     TEST_ASSERT_TRUE(d2["batt_v"].isNull());
     TEST_ASSERT_TRUE(d2["pv_kwh"].isNull());
-    // Buffer pequeño: error en vez de truncar en silencio
-    char tiny[16];
-    TEST_ASSERT_TRUE(mqtt_state_payload(tiny, sizeof tiny, s) < 0);
+    // Sonda interior: null sin ella, valores con ella, y descubrimiento aparte
+    TEST_ASSERT_TRUE(d2["in_temp_c"].isNull());
+    TEST_ASSERT_TRUE(d2["in_rh"].isNull());
+    s.in_temp_c = 22.44f; s.in_rh = 45.4f;
+    TEST_ASSERT_TRUE(mqtt_state_payload(buf, sizeof buf, s) > 0);
+    JsonDocument d3;
+    TEST_ASSERT_TRUE(deserializeJson(d3, buf) == DeserializationError::Ok);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 22.4f, d3["in_temp_c"].as<float>());
+    TEST_ASSERT_EQUAL_INT(45, d3["in_rh"].as<int>());
+    for (size_t i = 0; i < MQTT_INDOOR_COUNT; i++) {
+        TEST_ASSERT_TRUE(mqtt_discovery_payload(buf, sizeof buf, "inversor", "deye", MQTT_INDOOR_SENSORS[i], "3.7.0") > 0);
+        JsonDocument dd;
+        TEST_ASSERT_TRUE(deserializeJson(dd, buf) == DeserializationError::Ok);
+        TEST_ASSERT_FALSE(d3[MQTT_INDOOR_SENSORS[i].key].isNull());   // la clave existe en el estado
+    }
+    // El peor caso cabe en el búfer de publish_state (448)
+    MqttState w; w.pv_w = w.grid_w = w.batt_w = w.load_w = -99999; w.batt_soc = 100; w.batt_v = 999.9f; w.temp_c = -99.9f;
+    w.daily_valid = true; w.pv_kwh = w.load_kwh = w.import_kwh = w.export_kwh = w.chg_kwh = w.dis_kwh = 9999.99f;
+    w.in_temp_c = -40.0f; w.in_rh = 100.0f;
+    char pub[448];
+    TEST_ASSERT_TRUE(mqtt_state_payload(pub, sizeof pub, w) > 0);
+    // Buffer pequeño: error en vez de truncar en silencio, sea cual sea el punto donde se corta
+    const int full = mqtt_state_payload(buf, sizeof buf, s);
+    for (int k = 1; k <= full; k++) TEST_ASSERT_TRUE(mqtt_state_payload(pub, (size_t)k, s) < 0);
 
     TEST_ASSERT_TRUE(mqtt_valid_prefix("deye"));
     TEST_ASSERT_TRUE(mqtt_valid_prefix("casa/deye"));
@@ -674,6 +696,52 @@ void test_mqtt_payloads() {
     TEST_ASSERT_FALSE(mqtt_valid_prefix("deye/"));
     TEST_ASSERT_FALSE(mqtt_valid_prefix("de#ye"));
     TEST_ASSERT_FALSE(mqtt_valid_prefix("de ye"));
+}
+
+// Sonda interior SHT40: CRC, conversión y publicación en 32 bits
+void test_sht4x() {
+    const uint8_t beef[2] = { 0xBE, 0xEF };
+    TEST_ASSERT_EQUAL_HEX8(0x92, sht4x_crc8(beef, 2));          // ejemplo del datasheet
+
+    auto reply = [](uint16_t t, uint16_t h, uint8_t* r) {
+        r[0] = (uint8_t)(t >> 8); r[1] = (uint8_t)t; r[2] = sht4x_crc8(r, 2);
+        r[3] = (uint8_t)(h >> 8); r[4] = (uint8_t)h; r[5] = sht4x_crc8(r + 3, 2);
+    };
+    uint8_t r[SHT4X_REPLY_LEN];
+    float t = -1, h = -1;
+    reply(0x6666, 0x8000, r);                                   // 0,4 de escala: 25 °C; mitad: 56,5 %
+    TEST_ASSERT_TRUE(sht4x_parse(r, &t, &h));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 25.0f, t);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 56.5f, h);
+    reply(0, 0, r);        TEST_ASSERT_TRUE(sht4x_parse(r, &t, &h));   // extremos: humedad acotada
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, -45.0f, t); TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, h);
+    reply(0xFFFF, 0xFFFF, r); TEST_ASSERT_TRUE(sht4x_parse(r, &t, &h));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 130.0f, t); TEST_ASSERT_FLOAT_WITHIN(0.001f, 100.0f, h);
+
+    // Cualquier bit alterado se descarta y no toca la lectura anterior
+    reply(0x6666, 0x8000, r);
+    for (int b = 0; b < 48; b++) {
+        r[b / 8] ^= (uint8_t)(1 << (b % 8));
+        t = 7; h = 8;
+        TEST_ASSERT_FALSE(sht4x_parse(r, &t, &h));
+        TEST_ASSERT_EQUAL_FLOAT(7, t); TEST_ASSERT_EQUAL_FLOAT(8, h);
+        r[b / 8] ^= (uint8_t)(1 << (b % 8));
+    }
+    // Bus muerto (todo a 1 o todo a 0)
+    memset(r, 0xFF, sizeof r); TEST_ASSERT_FALSE(sht4x_parse(r, &t, &h));
+    memset(r, 0x00, sizeof r); TEST_ASSERT_FALSE(sht4x_parse(r, &t, &h));
+
+    // Empaquetado: ida y vuelta (también bajo cero y en los extremos) y sin dato
+    const float ts[] = { 22.44f, -0.01f, -45.0f, 130.0f, 0.0f };
+    const float hs[] = { 45.4f, 0.0f, 100.0f, 100.0f, 0.0f };
+    for (int i = 0; i < 5; i++) {
+        const uint32_t v = indoor_pack(ts[i], hs[i]);
+        TEST_ASSERT_TRUE(v != INDOOR_NONE);
+        TEST_ASSERT_TRUE(indoor_unpack(v, &t, &h));
+        TEST_ASSERT_FLOAT_WITHIN(0.006f, ts[i], t);
+        TEST_ASSERT_FLOAT_WITHIN(0.006f, hs[i], h);
+    }
+    TEST_ASSERT_FALSE(indoor_unpack(INDOOR_NONE, &t, &h));
 }
 
 // Fase 5: selector de perfil de Home Assistant
@@ -2002,6 +2070,7 @@ int main(int, char**) {
     RUN_TEST(test_tz_presets);
     RUN_TEST(test_energy_metrics);
     RUN_TEST(test_period_totals);
+    RUN_TEST(test_sht4x);
     RUN_TEST(test_mqtt_payloads);
     RUN_TEST(test_mqtt_profile_select);
     RUN_TEST(test_weather_parse);

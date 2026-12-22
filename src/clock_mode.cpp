@@ -4,12 +4,15 @@
 #include "storage.h"
 #include "weather.h"
 #include "weather_ui.h"
+#include "indoor_sensor.h"
 #include <Arduino.h>
 #include <time.h>
 
 static lv_obj_t* s_ov        = nullptr;     // overlay (se crea la primera vez y después solo se oculta/muestra)
 static lv_obj_t* s_lbl_time  = nullptr;
+static lv_obj_t* s_row_date  = nullptr;     // fecha y, si hay sonda, temperatura y humedad interiores
 static lv_obj_t* s_lbl_date  = nullptr;
+static lv_obj_t* s_lbl_in    = nullptr;
 static lv_obj_t* s_lbl_pv    = nullptr;
 static lv_obj_t* s_lbl_load  = nullptr;
 static lv_obj_t* s_lbl_batt  = nullptr;
@@ -24,8 +27,8 @@ static uint32_t  s_last_ms   = 0;
 // (nace vacío), así que hay que repetirla después de cada lv_label_set_text de la fecha.
 static void place_date()
 {
-    lv_obj_align_to(s_lbl_date, s_lbl_time, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(8));
-    if (s_wx) lv_obj_align_to(s_wx, s_lbl_date, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(6));
+    lv_obj_align_to(s_row_date, s_lbl_time, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(8));
+    if (s_wx) lv_obj_align_to(s_wx, s_row_date, LV_ALIGN_OUT_BOTTOM_MID, 0, SY(6));
 }
 
 static lv_obj_t* make_metric(lv_obj_t* parent, lv_color_t col)
@@ -57,10 +60,24 @@ static void create_overlay()
     lv_label_set_text(s_lbl_time, "--:--");
     lv_obj_align(s_lbl_time, LV_ALIGN_TOP_MID, 0, SY(30));
 
-    s_lbl_date = lv_label_create(s_ov);
+    s_row_date = lv_obj_create(s_ov);
+    lv_obj_remove_style_all(s_row_date);
+    lv_obj_set_size(s_row_date, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(s_row_date, SX(20), 0);
+    ui_flag_off(s_row_date, LV_OBJ_FLAG_SCROLLABLE);
+    ui_flag_off(s_row_date, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_flex_flow(s_row_date, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_row_date, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    s_lbl_date = lv_label_create(s_row_date);
     lv_obj_set_style_text_font(s_lbl_date, &FONT_MEDIUM, 0);
     lv_obj_set_style_text_color(s_lbl_date, C_MUTED2, 0);
     lv_label_set_text(s_lbl_date, "");
+    s_lbl_in = lv_label_create(s_row_date);
+    lv_obj_set_style_text_font(s_lbl_in, &FONT_WX_MEDIUM, 0);   // la que tiene «°»
+    lv_obj_set_style_text_color(s_lbl_in, C_WHITE, 0);
+    lv_label_set_text(s_lbl_in, "");
+    ui_flag_on(s_lbl_in, LV_OBJ_FLAG_HIDDEN);
     s_wx = wx_badge_create(s_ov, &FONT_WX_CLOCK, C_WHITE);
     place_date();
 
@@ -95,6 +112,17 @@ static void refresh()
         WxData w;
         const bool have = weather_get(w);
         wx_badge_set(s_wx, have ? &w : nullptr, false);
+    }
+    {
+        IndoorData in;
+        if (indoor_get(in)) {
+            char t[40];
+            snprintf(t, sizeof t, "Interior %.1f" WX_DEG "  %.0f%%", (double)in.temp_c, (double)in.rh_pct);
+            lv_label_set_text(s_lbl_in, t);
+            ui_flag_off(s_lbl_in, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            ui_flag_on(s_lbl_in, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     lv_obj_update_layout(s_ov);   // anchos ya con los textos nuevos
     place_date();

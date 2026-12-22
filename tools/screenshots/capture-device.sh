@@ -56,5 +56,6 @@ shot ctl_peak control-limite-red;       shot ctl_peak_review control-limite-red-
 shot ctl_pick_w control-selector
 shot wx_dash pantalla-tiempo;            shot wx_popup pantalla-prevision
 shot wx_clock pantalla-reloj-tiempo;     shot wx_search config-tiempo-busqueda
+shot in_wx_clock pantalla-reloj-interior
 for n in 0 1 2 3 4 5 7 9 10; do shot wiz$n asistente-$n; done
 echo "Hecho: $IMG"

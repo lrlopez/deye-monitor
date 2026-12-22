@@ -15,6 +15,8 @@ LV_FONT_DECLARE(lv_font_wx_72)
 lv_obj_t* wx_badge_create(lv_obj_t* parent, const lv_font_t* font, lv_color_t text_color);
 // true si hay datos y queda visible
 bool wx_badge_set(lv_obj_t* badge, const WxData* w, bool with_range);
+// Lo mismo con la sonda interior («casa 22° 45%»): ocupa el sitio del tiempo cuando está desactivado
+bool wx_badge_set_indoor(lv_obj_t* badge, bool with_humidity);
 
 // Panel de previsión (hoy y mañana) sobre lv_layer_top(); se cierra al tocarlo.
 void weather_popup_open();

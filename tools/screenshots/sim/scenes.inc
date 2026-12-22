@@ -182,6 +182,25 @@ static void build_scene(const char* name, lv_obj_t* scr) {
             }
         }
     }
+    else if (!strncmp(name, "in_", 3)) {                // sonda interior: in_dash / in_clock (sin el tiempo) e
+        extern bool g_in_on; g_in_on = true;            // in_wx_clock / in_wx_popup / in_wx_code85 (con él); in_sys
+        extern bool g_wx_on; g_wx_on = !strncmp(name, "in_wx_", 6);
+        if (!strcmp(name, "in_sys")) {
+            config_screen_init(scr); click_label(scr, "Sistema"); run(300);
+            lv_obj_t* l = find_label(scr, "Sonda interior"); if (l) lv_obj_scroll_to_view_recursive(l, LV_ANIM_OFF);
+            run(300);
+        } else {
+            dashboard_init(scr);
+            dashboard_update(sample(3200, -1100, -900, 78, 1200));
+            run(1200); dashboard_tick(); run(100);
+            if (strstr(name, "code85")) { extern int g_wx_code; g_wx_code = 85; }
+            if (strstr(name, "popup") || strstr(name, "code85")) { weather_popup_open(); run(300); }
+            if (strstr(name, "clock")) {
+                clock_mode_set_energy(sample(3200, -1100, -900, 78, 1200));
+                clock_mode_tick(true); run(300);
+            }
+        }
+    }
     else if (!strcmp(name, "clock")) {
         dashboard_init(scr);
         dashboard_update(sample(3200, -1100, -900, 78, 1200));

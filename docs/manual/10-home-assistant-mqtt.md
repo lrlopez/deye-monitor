@@ -42,13 +42,14 @@ Los sensores que ofrece son:
 | Batería | % | Nivel de carga. |
 | Tensión batería | V | Si el inversor la informa. |
 | Temperatura inversor | °C | Si el inversor la informa. |
+| Temperatura interior, Humedad interior | °C, % | Solo si hay una [sonda interior](02-panel-principal.md#sonda-interior): se añaden al detectarla. |
 | Producción hoy, Consumo hoy, Importado hoy, Exportado hoy, Carga batería hoy, Descarga batería hoy | kWh | Acumulados del día; se reinician a medianoche. |
 
 ## Home Assistant
 
 Con la integración **MQTT** de Home Assistant activada, el equipo se anuncia automáticamente: en
 **Ajustes → Dispositivos y servicios → MQTT** aparece el dispositivo **Deye Monitor** con sus 13
-sensores. Los sensores de energía (kWh) tienen el tipo adecuado para añadirse al **panel de
+sensores (15 con la sonda interior). Los sensores de energía (kWh) tienen el tipo adecuado para añadirse al **panel de
 Energía** de Home Assistant (producción solar, consumo de la red, retorno a la red, batería…).
 
 Si cambias el nombre mDNS del equipo, Home Assistant lo verá como un dispositivo nuevo (el nombre se

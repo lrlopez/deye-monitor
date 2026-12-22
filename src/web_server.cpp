@@ -17,6 +17,7 @@
 #include "clock_mode.h"
 #include "weather_logic.h"
 #include "weather.h"
+#include "indoor_sensor.h"
 #include "battery_estimate.h"
 #include "bat_capacity.h"
 #include "mqtt_client.h"
@@ -251,6 +252,7 @@ footer a{color:var(--accent);text-decoration:none}
   <span id="tb-clock">--:--:--</span>
   <a href="#" id="tb-wx" title="Previsi&oacute;n de hoy y ma&ntilde;ana" style="display:none;
      color:var(--wh);text-decoration:none;font-size:.85rem"></a>
+  <span id="tb-in" title="Temperatura y humedad interiores" style="display:none;font-size:.85rem"></span>
   <span>&#9889;&thinsp;<span id="tb-ac" style="color:var(--muted)">--%</span>
     <span style="font-size:.62rem;color:var(--muted)">autocon.</span></span>
   <a href="#" id="tb-notif" title="Notificaciones del navegador" style="display:none;
@@ -638,6 +640,9 @@ async function refresh(){
 
     // ── Tiempo (opcional) ─────────────────────────────────────────────────
     showWx(d.weather);
+    // ── Sonda interior (opcional) ─────────────────────────────────────────
+    ip('tb-in').style.display=d.indoor?'':'none';
+    if(d.indoor)ip('tb-in').textContent='\ud83c\udfe0 '+d.indoor.temp.toFixed(1)+'\xb0 '+d.indoor.rh+'%';
 
     // ── Donuts diarios ────────────────────────────────────────────────────
     if(day&&day.valid){
@@ -3109,20 +3114,24 @@ static void handle_api_data() {
             else strcpy(wx_json, "null");
         }
     }
-    static char json[1200];     // ídem
+    // Sonda interior: null si no hay o no responde
+    char in_json[40] = "null";
+    IndoorData in;
+    if (indoor_get(in)) snprintf(in_json, sizeof(in_json), R"({"temp":%.1f,"rh":%.0f})", (double)in.temp_c, (double)in.rh_pct);
+    static char json[1280];     // ídem
     snprintf(json, sizeof(json),
         R"({"live":{"pv_w":%d,"pv1_w":%d,"pv2_w":%d,)"
         R"("grid_w":%d,"batt_w":%d,"batt_soc":%d,"load_w":%d,)"
         R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s},)"
         R"("daily":{"pv_kwh":%.2f,"export_kwh":%.2f,"import_kwh":%.2f,)"
         R"("load_kwh":%.2f,"batt_charge_kwh":%.2f,"batt_discharge_kwh":%.2f,)"
-        R"("valid":%s},"weather":%s})",
+        R"("valid":%s},"weather":%s,"indoor":%s})",
         (int)e.pv_power, (int)e.pv1_power, (int)e.pv2_power,
         (int)e.grid_power, (int)e.batt_power, (int)e.batt_soc, (int)e.load_power,
         (int)eta.mode, (unsigned)eta.minutes, (unsigned)eta.soc, (double)e.batt_voltage_v, temp_json,
         d.pv_kwh, d.export_kwh, d.import_kwh,
         d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh,
-        d.valid ? "true" : "false", wx_json);
+        d.valid ? "true" : "false", wx_json, in_json);
 
     DBGSERIAL.printf("[API] daily valid=%d pv=%.2f load=%.2f cache_day=%lu\n",
           d.valid, d.pv_kwh, d.load_kwh,

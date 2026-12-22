@@ -8,6 +8,7 @@
 #include "mqtt_ha.h"
 #include "safe_serial.h"
 #include "inv_remote.h"
+#include "indoor_sensor.h"
 
 static volatile bool s_connected = false;
 bool mqtt_connected() { return s_connected; }
@@ -16,12 +17,13 @@ static const uint32_t RECONNECT_MS = 15000;   // entre intentos de conexión
 static const uint32_t MIN_PUBLISH_MS = 5000;  // entre publicaciones de estado
 static const uint32_t HEARTBEAT_MS = 60000;   // republicar aunque no haya lectura nueva
 
-// Publica el descubrimiento de todos los sensores (retained). false si alguna publicación falla.
-static bool publish_discovery(PubSubClient& c, const char* node, const char* prefix) {
+// Publica el descubrimiento de `count` sensores (retained). false si alguna publicación falla.
+static bool publish_discovery(PubSubClient& c, const char* node, const char* prefix,
+                              const MqttSensor* sensors, size_t count) {
     char topic[96], payload[768];
-    for (size_t i = 0; i < MQTT_SENSOR_COUNT; i++) {
-        mqtt_discovery_topic(topic, sizeof topic, node, MQTT_SENSORS[i].key);
-        if (mqtt_discovery_payload(payload, sizeof payload, node, prefix, MQTT_SENSORS[i], APP_VERSION) < 0) return false;
+    for (size_t i = 0; i < count; i++) {
+        mqtt_discovery_topic(topic, sizeof topic, node, sensors[i].key);
+        if (mqtt_discovery_payload(payload, sizeof payload, node, prefix, sensors[i], APP_VERSION) < 0) return false;
         if (!c.publish(topic, payload, true)) return false;
     }
     return true;
@@ -44,7 +46,9 @@ static bool publish_state(PubSubClient& c, const char* prefix) {
         s.pv_kwh = d.pv_kwh; s.load_kwh = d.load_kwh; s.import_kwh = d.import_kwh;
         s.export_kwh = d.export_kwh; s.chg_kwh = d.batt_charge_kwh; s.dis_kwh = d.batt_discharge_kwh;
     }
-    char topic[64], payload[384];
+    IndoorData in;
+    if (indoor_get(in)) { s.in_temp_c = in.temp_c; s.in_rh = in.rh_pct; }
+    char topic[64], payload[448];
     snprintf(topic, sizeof topic, "%s/state", prefix);
     if (mqtt_state_payload(payload, sizeof payload, s) < 0) return false;
     return c.publish(topic, payload, false);
@@ -132,6 +136,7 @@ static void mqtt_task(void*) {
     uint32_t last_cfg_ms = 0, last_try_ms = 0, last_pub_ms = 0;
     uint32_t seen_seq = 0;
     bool need_discovery = true;
+    bool indoor_announced = false;   // en esta conexión
     bool prof_force = true;
     uint32_t last_prof_ms = 0;
 
@@ -181,6 +186,7 @@ static void mqtt_task(void*) {
                     client.subscribe(s_prof_cmd_topic);   // las órdenes se ignoran si no está permitido
                     prof_force = true;
                     need_discovery = true;
+                    indoor_announced = false;
                     strlcpy(applied_key, key, sizeof applied_key);
                     seen_seq = 0;                       // publicar el estado enseguida
                     last_pub_ms = 0;
@@ -199,9 +205,14 @@ static void mqtt_task(void*) {
 
         if (need_discovery) {
             need_discovery = !publish_discovery(client, g_cfg.mdns_hostname[0] ? g_cfg.mdns_hostname : MDNS_HOSTNAME,
-                                                cfg.prefix);
+                                                cfg.prefix, MQTT_SENSORS, MQTT_SENSOR_COUNT);
             if (need_discovery) APP_LOGW("MQTT", "Descubrimiento HA incompleto: se reintentará");
         }
+        // La sonda interior se anuncia al detectarla (si luego se quita, sus valores pasan a null)
+        IndoorData in;
+        if (!indoor_announced && !need_discovery && indoor_get(in))
+            indoor_announced = publish_discovery(client, g_cfg.mdns_hostname[0] ? g_cfg.mdns_hostname : MDNS_HOSTNAME,
+                                                 cfg.prefix, MQTT_INDOOR_SENSORS, MQTT_INDOOR_COUNT);
 
         if (prof_force || s_prof_force || now - last_prof_ms >= 2000) {
             const char* node = g_cfg.mdns_hostname[0] ? g_cfg.mdns_hostname : MDNS_HOSTNAME;

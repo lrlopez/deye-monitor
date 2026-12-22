@@ -35,10 +35,18 @@ static const MqttSensor MQTT_SENSORS[] = {
 };
 static const size_t MQTT_SENSOR_COUNT = sizeof(MQTT_SENSORS) / sizeof(MQTT_SENSORS[0]);
 
+// Sonda interior (SHT40, opcional): se anuncian aparte, solo cuando se ha detectado una
+static const MqttSensor MQTT_INDOOR_SENSORS[] = {
+    { "in_temp_c", "Temperatura interior", "\xC2\xB0\x43", "temperature", "measurement" },
+    { "in_rh",     "Humedad interior",     "%",            "humidity",    "measurement" },
+};
+static const size_t MQTT_INDOOR_COUNT = sizeof(MQTT_INDOOR_SENSORS) / sizeof(MQTT_INDOOR_SENSORS[0]);
+
 struct MqttState {
     int   pv_w = 0, grid_w = 0, batt_w = 0, batt_soc = 0, load_w = 0;
     float batt_v = 0;             // 0 = no disponible
     float temp_c = NAN;           // NAN = no disponible
+    float in_temp_c = NAN, in_rh = NAN;   // sonda interior, ídem
     bool  daily_valid = false;
     float pv_kwh = 0, load_kwh = 0, import_kwh = 0, export_kwh = 0, chg_kwh = 0, dis_kwh = 0;
 };
@@ -83,6 +91,12 @@ inline int mqtt_state_payload(char* out, size_t n, const MqttState& s) {
             "\"chg_kwh\":%.2f,\"dis_kwh\":%.2f",
             (double)s.pv_kwh, (double)s.load_kwh, (double)s.import_kwh, (double)s.export_kwh,
             (double)s.chg_kwh, (double)s.dis_kwh);
+    if ((size_t)pos >= n) return -1;
+    if (isnan(s.in_temp_c) || isnan(s.in_rh))
+        pos += snprintf(out + pos, n - pos, ",\"in_temp_c\":null,\"in_rh\":null");
+    else
+        pos += snprintf(out + pos, n - pos, ",\"in_temp_c\":%.1f,\"in_rh\":%.0f", (double)s.in_temp_c, (double)s.in_rh);
+    if ((size_t)pos >= n) return -1;
     pos += snprintf(out + pos, n - pos, "}");
     return ((size_t)pos < n) ? pos : -1;
 }

@@ -23,6 +23,7 @@
 #include "weather.h"
 #include "weather_logic.h"
 #include "weather_geo.h"
+#include "indoor_sensor.h"
 
 // ── Disposición fija de la pantalla ───────────────────────────────────────
 // [casa] ‹ título                         ← barra superior fija (la casa es la de main.cpp)
@@ -1223,6 +1224,7 @@ static lv_obj_t* s_upd_model = nullptr;
 static lv_obj_t* s_upd_up = nullptr;
 static lv_obj_t* s_upd_mem = nullptr;
 static lv_obj_t* s_upd_fs = nullptr;
+static lv_obj_t* s_upd_indoor = nullptr;                 // sonda de temperatura y humedad (opcional)
 static lv_obj_t* s_upd_status = nullptr;
 static lv_obj_t* s_upd_dd = nullptr;
 static lv_obj_t* s_upd_btn_check = nullptr;
@@ -1264,6 +1266,10 @@ static void upd_refresh() {
     lv_label_set_text(s_upd_mem, b);
     snprintf(b, sizeof(b), "%u / %u MB", (unsigned)(LittleFS.usedBytes() / 1048576UL), (unsigned)(LittleFS.totalBytes() / 1048576UL));
     lv_label_set_text(s_upd_fs, b);
+    IndoorData in;
+    if (indoor_get(in)) snprintf(b, sizeof(b), "%.1f C, humedad %.0f %%", (double)in.temp_c, (double)in.rh_pct);
+    else                snprintf(b, sizeof(b), "No detectada");
+    lv_label_set_text(s_upd_indoor, b);
 
     // ── Estado de la consulta / instalación ───────────────────────────────
     const bool busy = st.state == FwState::CHECKING || st.state == FwState::DOWNLOADING || st.state == FwState::INSTALLED;
@@ -2040,6 +2046,7 @@ static void build_system_section(lv_obj_t* body) {
     s_upd_up    = info_row(sec, "En marcha");
     s_upd_mem   = info_row(sec, "RAM libre");
     s_upd_fs    = info_row(sec, "Almacenam.");
+    s_upd_indoor = info_row(sec, "Sonda interior");
     // La fila de la versión a instalar solo ocupa sitio cuando hay lista
     ui_flag_on(r_dd, LV_OBJ_FLAG_HIDDEN);
 

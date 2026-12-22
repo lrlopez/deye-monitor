@@ -38,6 +38,7 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 - Indicador de autoconsumo instantáneo con código de colores
 - Reloj en tiempo real sincronizado por NTP
 - **Tiempo opcional** (Open-Meteo): icono y temperatura en la barra superior y en el reloj en reposo, con la previsión de hoy y mañana y la producción solar estimada
+- **Temperatura y humedad interiores** con una sonda SHT40 opcional, detectada automáticamente
 - **Indicador de cobertura WiFi** en la barra superior del dashboard: verde/naranja/rojo/gris según calidad de señal, actualizado cada 5 segundos
 - **Indicador de frescura de datos:** la hora de última muestra cambia de color (verde/amarillo/rojo) según la antigüedad del dato recibido
 - **Flechas de tendencia** en las tarjetas de Batería y Red: muestran ↑ o ↓ cuando la potencia varía más de 150 W entre lecturas

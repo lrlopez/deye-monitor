@@ -120,6 +120,22 @@
 #ifndef TUNE_WX_BODY_MAX
   #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~1 KB)
 #endif
+// ── Sonda interior (SHT40, indoor_sensor.cpp) ─────────────────────────────
+#ifndef TUNE_INDOOR_PERIOD_MS
+  #define TUNE_INDOOR_PERIOD_MS     10000UL // entre medidas
+#endif
+#ifndef TUNE_INDOOR_RETRY_MS
+  #define TUNE_INDOOR_RETRY_MS      10000UL // sin sonda o tras un fallo: volver a probar
+#endif
+#ifndef TUNE_INDOOR_LOST_FAILS
+  #define TUNE_INDOOR_LOST_FAILS        6   // fallos seguidos (~1 min) antes de dejar de mostrar el último valor
+#endif
+#ifndef TUNE_INDOOR_I2C_HZ
+  #define TUNE_INDOOR_I2C_HZ        50000   // lento a propósito: 1 m de cable y resistencias de 10 kΩ
+#endif
+#ifndef TUNE_INDOOR_I2C_TIMEOUT_MS
+  #define TUNE_INDOOR_I2C_TIMEOUT_MS   20   // ms: lo más que puede parar la pantalla un bus averiado
+#endif
 // ── Actualización desde GitHub: RAM interna mínima para el TLS ─────────────
 // Se mide DENTRO de la tarea de la consulta/instalación, con sus 16 KB de pila ya reservados. mbedTLS
 // reserva en RAM interna (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC en Arduino 2.0.17) dos búferes de registro

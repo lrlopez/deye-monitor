@@ -215,7 +215,8 @@ Información del equipo, actualización del firmware **desde la propia pantalla*
   v4.4.2») y pide **confirmación** antes de empezar.
 - **Equipo**: **Versión** instalada, **Placa** (de qué modelo es este equipo), **Modelo datos** (ver
   más abajo), tiempo **En marcha**, **RAM libre** (y el mayor bloque contiguo, que es lo que necesita la
-  conexión cifrada con GitHub) y **Almacenam.** usado del historial.
+  conexión cifrada con GitHub), **Almacenam.** usado del historial y **Sonda interior**: lo que mide la
+  [sonda de temperatura y humedad](02-panel-principal.md#sonda-interior), o «No detectada» si no hay.
 - **Reiniciar el equipo** (pide confirmación y avisa si hay cambios sin guardar).
 - **Borrar todo el historial** guardado (medidas de 5 minutos, horarias y diarias). Es irreversible,
   así que pide **dos confirmaciones seguidas**. Tu configuración no se toca.

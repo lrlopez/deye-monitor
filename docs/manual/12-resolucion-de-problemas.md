@@ -95,6 +95,15 @@ Consulta en el bloque **Sistema** el tiempo encendido y la **memoria libre míni
 puede haber un problema de memoria. Comprueba también la alimentación (un cargador débil provoca
 reinicios). Si persiste, actualiza al último firmware ([Actualizar el firmware](14-instalacion-del-firmware.md#actualizar-el-firmware)).
 
+## La sonda interior no se detecta
+
+En **Configuración → Sistema**, la fila **Sonda interior** debe mostrar la medida. Si dice «No detectada»:
+
+- Desconecta la alimentación y repasa el [cableado](14-instalacion-del-firmware.md#sonda-interior). Lo más
+  habitual es tener cambiados SDA y SCL.
+- Comprueba que es un **SHT40**: otros sensores (DHT11, DHT22, AHT20…) no son compatibles.
+- Tras corregirlo, espera unos 10 segundos: no hace falta reiniciar.
+
 ## La pantalla táctil responde mal o está descalibrada
 
 Casi siempre indica que se ha instalado el **firmware de otra placa**. Comprueba que el nombre de la

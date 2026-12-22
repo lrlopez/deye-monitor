@@ -30,7 +30,9 @@ solo cada cinco segundos, sin recargar la página:
 - La **barra superior** muestra la hora, el **autoconsumo** instantáneo, el indicador de
   **notificaciones** y el estado de la conexión (punto verde = datos al día, rojo = error). Si has
   activado el [tiempo](02-panel-principal.md#tiempo), también el icono y la temperatura; al pulsarlos
-  se despliega la previsión de hoy y mañana, como en la pantalla del equipo.
+  se despliega la previsión de hoy y mañana, como en la pantalla del equipo. Con una
+  [sonda interior](02-panel-principal.md#sonda-interior) conectada, además, la temperatura y la humedad de
+  la habitación.
 - Cuatro **medidores**: **Solar** (con PV1 y PV2), **Red** (negativo = exportando), **Batería** (con
   la potencia, el estado, la estimación de autonomía —«llena en 2 h 10 min»— y, si el inversor lo
   informa, la **tensión** y la **temperatura del inversor**) y **Carga**.

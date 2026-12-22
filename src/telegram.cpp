@@ -8,6 +8,7 @@
 #include "period_totals.h"
 #include "battery_estimate.h"
 #include "inv_remote.h"
+#include "indoor_sensor.h"
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
 #include <ArduinoJson.h>
@@ -132,7 +133,13 @@ String TelegramBot::cmdEstado() const {
         grid_icon, abs((int)e.grid_power),
         batt_icon, (int)e.batt_soc, (int)e.batt_power,
         (int)e.load_power);
-    return String(buf);
+    String out(buf);
+    IndoorData in;
+    if (indoor_get(in)) {
+        snprintf(buf, sizeof(buf), "\n\n🌡️ Interior: *%.1f °C*  •  Humedad: *%.0f%%*", (double)in.temp_c, (double)in.rh_pct);
+        out += buf;
+    }
+    return out;
 }
 
 String TelegramBot::cmdBateria() const {

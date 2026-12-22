@@ -94,6 +94,22 @@
 #define GRID_MAX_W_DEF   6000   // W — potencia máxima de red
 #define BAT_CAP_W_DEF   16000   // Wh — capacidad de la batería
 
+// ── Sonda interior SHT40 (opcional): pines de su bus I2C ──────────────────
+// Guition: pines 7 (SDA) y 9 (SCL) de la cabecera JP1 en las dos placas, a continuación de 3V3 (pin 3) y
+// GND (pin 5); cambia el GPIO al que llegan. Sunton: conector P4 (3,3 V, GND, IO17, IO18).
+#ifndef INDOOR_SDA
+  #if defined(BOARD_GUITION_JC1060P470)
+    #define INDOOR_SDA 1
+    #define INDOOR_SCL 2
+  #elif defined(BOARD_GUITION_JC4880P443C)
+    #define INDOOR_SDA 52
+    #define INDOOR_SCL 51
+  #else
+    #define INDOOR_SDA 17
+    #define INDOOR_SCL 18
+  #endif
+#endif
+
 // ── Escala gráfica ────────────────────────────────────────────────────────
 #define CHART_AUTOSCALE_DEF  true
 #define CHART_MAX_KW_DEF     6
@@ -129,6 +145,9 @@
 #define WX_FONT_CAT(n)  WX_FONT_CAT2(n)
 #ifndef FONT_WX
   #define FONT_WX        WX_FONT_CAT(FONT_NORMAL_SIZE)
+#endif
+#ifndef FONT_WX_MEDIUM
+  #define FONT_WX_MEDIUM WX_FONT_CAT(FONT_MEDIUM_SIZE)
 #endif
 #ifndef FONT_WX_LARGE
   #define FONT_WX_LARGE  WX_FONT_CAT(FONT_LARGE_SIZE)

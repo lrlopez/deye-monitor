@@ -98,6 +98,35 @@ En el monitor serie verás algo parecido a esto cuando todo va bien:
 [Live] PV:705W Grid:-914W Bat:-37W(99%) Load:360W
 ```
 
+## Sonda de temperatura y humedad (opcional) {#sonda-interior}
+
+Las tres placas admiten una sonda **SHT40** (I2C, dirección 0x44) para mostrar la
+[temperatura y la humedad interiores](02-panel-principal.md#sonda-interior). Sirven las que vienen con
+cable y resistencias de 10 kΩ incorporadas; se ha previsto un cable de hasta 1 m.
+
+!!! danger "Siempre a 3,3 V y con el equipo desenchufado"
+    El SHT40 admite 3,6 V como máximo: conectado a los 5 V se estropea. Invertir la alimentación también
+    puede dañarlo. Antes de enchufar la sonda, **comprueba con un multímetro** qué contactos son 3,3 V y GND.
+
+| Cable de la sonda | Señal | Guition 7" (JP1) | Guition 4,3" (JP1) | Sunton (conector P4) |
+|---|---|---|---|---|
+| Rojo | VCC | pin 3 (3V3) | pin 3 (3V3) | 3.3V |
+| Negro | GND | pin 5 | pin 5 | GND |
+| Verde | SDA | pin 7 (GPIO1) | pin 7 (GPIO52) | IO17 |
+| Amarillo | SCL | pin 9 (GPIO2) | pin 9 (GPIO51) | IO18 |
+
+Los colores son los habituales, pero cambian de un fabricante a otro: manda la señal que indique tu sonda.
+
+- **Guition**: JP1 es la cabecera de 2×13 pines de 2,54 mm. Los cuatro contactos están seguidos en la
+  columna impar, así que basta un conector **Dupont hembra de 1×4** en el orden de la tabla. En la
+  columna de al lado, los pines 2 y 4 son de **5 V**, y los pares del 20 al 26 van al chip WiFi: no los
+  uses. La cabecera es la de la JC1060P470**C**; otras variantes de la placa de 7" pueden no tenerla igual.
+- **Sunton**: P4 es un conector pequeño de 4 contactos. Guíate por la serigrafía, no por la posición, y
+  mide el paso antes de comprar el conector.
+
+Coloca la sonda **a 20 o 30 cm del equipo** como mínimo y fuera del sol: la pantalla da calor y falsearía la
+medida. Para usar otros pines, compila con `-DINDOOR_SDA=… -DINDOOR_SCL=…` (los dos).
+
 ## Actualizar el firmware
 
 Una vez instalado, el firmware se actualiza **por la red**, sin cables. Hay dos formas, ambas desde la

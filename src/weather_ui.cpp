@@ -4,6 +4,7 @@
 #include "ui_constants.h"
 #include "storage.h"
 #include "weather.h"
+#include "indoor_sensor.h"
 
 lv_obj_t* wx_badge_create(lv_obj_t* parent, const lv_font_t* font, lv_color_t text_color)
 {
@@ -42,6 +43,20 @@ bool wx_badge_set(lv_obj_t* badge, const WxData* w, bool with_range)
     else
         snprintf(t, sizeof t, "%d" WX_DEG, wx_round_temp(w->temp));
     lv_label_set_text(temp, t);
+    ui_flag_off(badge, LV_OBJ_FLAG_HIDDEN);
+    return true;
+}
+
+bool wx_badge_set_indoor(lv_obj_t* badge, bool with_humidity)
+{
+    IndoorData in;
+    if (!badge || !indoor_get(in)) return false;
+    lv_obj_t* icon = lv_obj_get_child(badge, 0);
+    lv_label_set_text(icon, LV_SYMBOL_HOME);
+    lv_obj_set_style_text_color(icon, C_MUTED2, 0);   // gris: la casa morada es el consumo
+    lv_obj_t* txt = lv_obj_get_child(badge, 1);
+    if (with_humidity) lv_label_set_text_fmt(txt, "%d" WX_DEG " %d%%", wx_round_temp(in.temp_c), wx_round_temp(in.rh_pct));
+    else               lv_label_set_text_fmt(txt, "%d" WX_DEG, wx_round_temp(in.temp_c));
     ui_flag_off(badge, LV_OBJ_FLAG_HIDDEN);
     return true;
 }
@@ -163,6 +178,14 @@ void weather_popup_open()
 
     pop_day(p, "HOY", w.day[0], cfg.kwp, true);
     pop_day(p, "MA\xC3\x91\x41NA", w.day[1], cfg.kwp, false);
+
+    IndoorData in;
+    if (indoor_get(in)) {      // fila propia, a todo el ancho
+        snprintf(t, sizeof t, "Interior: %.1f" WX_DEG ", humedad %.0f %%", (double)in.temp_c, (double)in.rh_pct);
+        lv_obj_t* li = pop_label(p, &FONT_WX, C_WHITE, t);
+        lv_obj_set_width(li, LV_PCT(100));
+        lv_obj_set_style_text_align(li, LV_TEXT_ALIGN_CENTER, 0);
+    }
 
     if (age < 120) snprintf(t, sizeof t, "Open-Meteo.com, ahora  -  toca para cerrar");
     else           snprintf(t, sizeof t, "Open-Meteo.com, hace %u min  -  toca para cerrar", (unsigned)(age / 60));

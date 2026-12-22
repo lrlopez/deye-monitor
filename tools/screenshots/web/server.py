@@ -41,6 +41,7 @@ class H(BaseHTTPRequestHandler):
                 "batt_soc": 78, "load_w": 1210, "batt_eta_mode": 2, "batt_eta_min": 130, "batt_v": 52.4, "temp_c": 41.5},
                 "daily": {"pv_kwh": 9.8, "export_kwh": 3.0, "import_kwh": 2.1, "load_kwh": 8.4, "batt_charge_kwh": 1.9,
                 "batt_discharge_kwh": 2.2, "valid": True},
+                "indoor": {"temp": 22.4, "rh": 45},
                 "weather": {"temp": 18.6, "code": 2, "is_day": True, "text": "Nubes y claros", "age_s": 720, "days": [
                     {"code": 2, "text": "Nubes y claros", "tmax": 21.4, "tmin": 9.2, "rain_pct": 10, "rad_kwh_m2": 4.03, "pv_kwh": 19.3},
                     {"code": 61, "text": "Lluvia débil", "tmax": 16.0, "tmin": 11.3, "rain_pct": 80, "rad_kwh_m2": 1.69, "pv_kwh": 8.1}]}}))
