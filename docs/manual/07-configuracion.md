@@ -172,7 +172,7 @@ equipo tenga conexión a Internet.
 - **Probar**: envía un mensaje de prueba para comprobar que todo funciona.
 
 **Home Assistant (MQTT)**, lo mismo que en la [web](08-interfaz-web.md) (ver
-[Home Assistant](10-home-assistant.md)):
+[Home Assistant](10-home-assistant-mqtt.md)):
 
 - **Publicar los datos por MQTT** lo activa.
 - **Servidor**, **Puerto** (1883 por defecto), **Usuario** y **Contraseña** del broker. La contraseña
