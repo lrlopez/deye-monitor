@@ -23,6 +23,16 @@ DataStore& DataStore::instance() {
     static DataStore d; return d;
 }
 
+// ── Lectura y escritura de bloques completos ─────────────────────────────
+// La API de File pide uint8_t*. La conversión se hace solo aquí, desde void*, para que un error de tipos
+// en cualquier otra parte lo detecten el compilador o cppcheck.
+static bool read_exact(File& f, void* data, size_t n) {
+    return f.read(static_cast<uint8_t*>(data), n) == n;
+}
+static bool write_exact(File& f, const void* data, size_t n) {
+    return f.write(static_cast<const uint8_t*>(data), n) == n;
+}
+
 // ── Meta ──────────────────────────────────────────────────────────────────
 struct Meta2 {
     uint32_t magic, version;
@@ -37,7 +47,7 @@ DataStore::MetaLoad DataStore::loadMeta() {
     if (!f) return MetaLoad::IO_ERROR;
     Meta2 m{};
     const bool size_ok = f.size() == sizeof(m);
-    const bool read_ok = size_ok && f.read((uint8_t*)&m, sizeof(m)) == sizeof(m);
+    const bool read_ok = size_ok && read_exact(f, &m, sizeof(m));
     f.close();
     if (!size_ok) return MetaLoad::INVALID;
     if (!read_ok) return MetaLoad::IO_ERROR;
@@ -59,7 +69,7 @@ bool DataStore::saveMeta() {
             _raw.head,  _raw.count,  _raw.capacity,
             _hrly.head, _hrly.count, _hrly.capacity,
             _day.head,  _day.count,  _day.capacity};
-    bool ok = f.write((uint8_t*)&m, sizeof(m)) == sizeof(m);
+    bool ok = write_exact(f, &m, sizeof(m));
     f.close();
     return ok;
 }
@@ -100,14 +110,14 @@ uint32_t DataStore::physIdx(const CircBuf& cb, uint32_t logical) const {
 
 bool DataStore::writeFile(File& f, uint32_t phys, const void* data, size_t sz) {
     if (!f.seek(phys * sz)) return false;
-    if (f.write((const uint8_t*)data, sz) != sz) return false;
+    if (!write_exact(f, data, sz)) return false;
     f.flush();
     return true;
 }
 
 bool DataStore::readFile(File& f, uint32_t phys, void* data, size_t sz) {
     if (!f.seek(phys * sz)) return false;
-    return f.read((uint8_t*)data, sz) == sz;
+    return read_exact(f, data, sz);
 }
 
 // ── Inicialización ────────────────────────────────────────────────────────
@@ -245,14 +255,14 @@ bool DataStore::_load_epochs(File& f, uint32_t* eps, uint32_t capacity, size_t r
 // ── Acceso directo con file handle abierto ────────────────────────────────
 bool DataStore::writeRaw(uint32_t phys, const Record5Min& r) {
     if (!_f_raw.seek((uint32_t)phys * sizeof(Record5Min))) return false;
-    if (_f_raw.write((const uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
+    if (!write_exact(_f_raw, &r, sizeof(r))) return false;
     _f_raw.flush();   // forzar commit a flash; sin esto el write-buffer de LittleFS
                       // pierde los datos si el ESP se reinicia antes de llenar el bloque
     return true;
 }
 bool DataStore::readRaw(uint32_t phys, Record5Min& r) {
     return _f_raw.seek((uint32_t)phys * sizeof(Record5Min)) &&
-           _f_raw.read((uint8_t*)&r, sizeof(r)) == sizeof(r) &&
+           read_exact(_f_raw, &r, sizeof(r)) &&
            r.timestamp > 1577836800UL;  // >= 2020-01-01; filtra arranques pre-NTP (~1970)
 }
 
@@ -261,11 +271,9 @@ bool DataStore::_day_idx_save() {
     File f = LittleFS.open(IDX_FILE, "w");
     if (!f) return false;
     uint32_t hdr[2] = { IDX_MAGIC, _day_idx_count };
-    bool ok = (f.write((const uint8_t*)hdr, sizeof(hdr)) == sizeof(hdr));
+    bool ok = write_exact(f, hdr, sizeof(hdr));
     if (ok && _day_idx_count > 0)
-        ok = (f.write((const uint8_t*)_day_idx,
-                      _day_idx_count * sizeof(DayIdx))
-              == _day_idx_count * sizeof(DayIdx));
+        ok = write_exact(f, _day_idx, _day_idx_count * sizeof(DayIdx));
     f.close();
     return ok;
 }
@@ -274,14 +282,14 @@ bool DataStore::_day_idx_load_file() {
     File f = LittleFS.open(IDX_FILE, "r");
     if (!f) return false;
     uint32_t hdr[2] = {};
-    bool ok = (f.read((uint8_t*)hdr, sizeof(hdr)) == sizeof(hdr));
+    bool ok = read_exact(f, hdr, sizeof(hdr));
     uint32_t count = hdr[1];
     if (!ok || hdr[0] != IDX_MAGIC || count > DAY_IDX_MAX || count > _raw.count) {
         f.close(); return false;
     }
     if (count > 0) {
         size_t expected = count * sizeof(DayIdx);
-        ok = (f.read((uint8_t*)_day_idx, expected) == expected);
+        ok = read_exact(f, _day_idx, expected);
         for (uint32_t i = 0; i < count && ok; i++) {
             if (_day_idx[i].phys_start >= _raw.capacity) ok = false;
             // La búsqueda binaria exige orden estrictamente ascendente
