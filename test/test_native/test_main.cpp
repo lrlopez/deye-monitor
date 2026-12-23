@@ -297,6 +297,35 @@ void test_local_midnight_of_and_hour_start() {
 }
 
 // ── RingState ─────────────────────────────────────────────────────────────
+// Meta atrasada respecto a los registros del fichero (corte de corriente)
+void test_ring_recover_tail() {
+    uint32_t f[6] = {100, 200, 300, 400, 0, 0};
+    auto at = [&f](uint32_t p) { return f[p]; };
+    RingState r(6);
+    r.commitPush(); r.commitPush();                       // la meta solo conoce 100 y 200
+    TEST_ASSERT_EQUAL_UINT32(2, ring_recover_tail(r, 6, at));
+    TEST_ASSERT_EQUAL_UINT32(4, r.count);
+    TEST_ASSERT_EQUAL_UINT32(0, ring_recover_tail(r, 6, at));   // ya al día
+
+    // Lleno: 700 y 800 pisaron a 100 y 200 después del último guardado; el siguiente (300) es el más antiguo
+    uint32_t g[6] = {700, 800, 300, 400, 500, 600};
+    auto at2 = [&g](uint32_t p) { return g[p]; };
+    RingState q(6);
+    for (int i = 0; i < 6; i++) q.commitPush();
+    TEST_ASSERT_EQUAL_UINT32(2, ring_recover_tail(q, 6, at2));
+    TEST_ASSERT_EQUAL_UINT32(2, q.head);
+    TEST_ASSERT_EQUAL_UINT32(800, g[q.phys(q.count - 1)]);
+
+    // Meta perdida: se reconstruye desde cero. Último conocido ilegible: no se toca nada
+    RingState z(6);
+    TEST_ASSERT_EQUAL_UINT32(4, ring_recover_tail(z, 6, at));
+    uint32_t bad[6] = {100, 0, 300, 0, 0, 0};
+    RingState w(6);
+    w.commitPush(); w.commitPush();
+    TEST_ASSERT_EQUAL_UINT32(0, ring_recover_tail(w, 6, [&bad](uint32_t p) { return bad[p]; }));
+    TEST_ASSERT_EQUAL_UINT32(2, w.count);
+}
+
 void test_ring_fills_then_wraps() {
     RingState r(4);
     for (uint32_t i = 0; i < 4; i++) {
@@ -2127,6 +2156,7 @@ int main(int, char**) {
     RUN_TEST(test_plus_days_crosses_dst);
     RUN_TEST(test_days_between_and_offset_across_dst);
     RUN_TEST(test_local_midnight_of_and_hour_start);
+    RUN_TEST(test_ring_recover_tail);
     RUN_TEST(test_ring_fills_then_wraps);
     RUN_TEST(test_ring_logical_phys_roundtrip);
     RUN_TEST(test_ring_logical_order_matches_insertion);

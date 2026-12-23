@@ -30,6 +30,27 @@ struct RingState {
     }
 };
 
+// Recupera los registros escritos después del último guardado de head/count: tras un corte de
+// corriente están en el fichero, pero la meta no los cuenta y los siguientes los pisarían.
+// `epoch_at(phys)` devuelve el epoch del registro en esa posición física (0 = no existe o no es
+// válido). Avanza mientras los epochs sigan creciendo; con el anillo lleno la siguiente posición
+// tiene el registro más antiguo, que es menor, y se detiene. Devuelve cuántos ha recuperado.
+template <typename EpochAt>
+inline uint32_t ring_recover_tail(RingState& r, uint32_t max_steps, EpochAt epoch_at) {
+    if (r.capacity == 0) return 0;
+    uint32_t last = r.count > 0 ? epoch_at(r.phys(r.count - 1)) : 0;
+    if (r.count > 0 && last == 0) return 0;   // el último conocido no se puede leer: no hay con qué comparar
+    uint32_t n = 0;
+    while (n < max_steps) {
+        const uint32_t ep = epoch_at(r.nextWritePhys());
+        if (ep == 0 || ep <= last) break;
+        r.commitPush();
+        last = ep;
+        n++;
+    }
+    return n;
+}
+
 // Búsqueda binaria en el anillo SIN leer del fichero (DEYE-04).
 // `epochs[phys]` es una copia en RAM del epoch (hour_epoch/day_epoch) de cada
 // posición física. Los registros están en orden cronológico creciente en

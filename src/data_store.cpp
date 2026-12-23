@@ -58,8 +58,30 @@ bool DataStore::saveMeta() {
 
 void DataStore::flush() {
     if (xSemaphoreTake(_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
-    saveMeta();
+    if (saveMeta()) _pushes_since_meta_save = 0;
     xSemaphoreGive(_mutex);
+}
+
+// La meta solo se guarda cada META_SAVE_INTERVAL registros de 5 min: lo escrito después de la última
+// (hasta ~1 h) sigue en los ficheros. Requiere los ficheros abiertos y las copias de epochs cargadas.
+uint32_t DataStore::recoverTails() {
+    static constexpr uint32_t MIN_EPOCH = 1577836800UL;   // 2020-01-01
+    auto ok_epoch = [](uint32_t ep) { return ep > MIN_EPOCH && ep != 0xFFFFFFFFUL ? ep : 0; };
+    const uint32_t raw = ring_recover_tail(_raw, _raw.capacity, [&](uint32_t phys) -> uint32_t {
+        if ((uint32_t)_f_raw.size() < (phys + 1) * sizeof(Record5Min)) return 0;
+        Record5Min r{};
+        return (readRaw(phys, r) && (r.flags & 0x01)) ? ok_epoch(r.timestamp) : 0;
+    });
+    const uint32_t hrly = ring_recover_tail(_hrly, _hrly.capacity,
+                                            [&](uint32_t phys) { return ok_epoch(_hrly_eps[phys]); });
+    const uint32_t day  = ring_recover_tail(_day, _day.capacity,
+                                            [&](uint32_t phys) { return ok_epoch(_day_eps[phys]); });
+    if (raw || hrly || day) {
+        DBGSERIAL.printf("[Store] Recuperados tras un reinicio inesperado: raw=%lu hrly=%lu day=%lu\n",
+                         (unsigned long)raw, (unsigned long)hrly, (unsigned long)day);
+        if (!saveMeta()) DBGSERIAL.println("[Store] saveMeta FALLO");
+    }
+    return raw;
 }
 
 // ── Lectura/escritura genérica ────────────────────────────────────────────
@@ -149,6 +171,7 @@ bool DataStore::begin() {
     }
     _load_epochs(_f_hrly, _hrly_eps, _hrly.capacity, sizeof(HourlyRecord));
     _load_epochs(_f_day,  _day_eps,  _day.capacity,  sizeof(DailyRecord));
+    const uint32_t recovered = recoverTails();
 
     DBGSERIAL.printf("[Store] Ficheros abiertos. raw=%lu hrly=%lu day=%lu registros. "
                   "LittleFS libre=%u KB\n",
@@ -162,6 +185,13 @@ bool DataStore::begin() {
         if (_day_idx_load_file()) {
             DBGSERIAL.printf("[Store] Índice cargado: %lu entradas\n",
                             (unsigned long)_day_idx_count);
+            // Días que empiezan en los registros recuperados (normalmente ya están: el índice se
+            // guarda al empezar cada día). _day_idx_insert() ignora los que ya existen.
+            for (uint32_t li = _raw.count - recovered; li < _raw.count; li++) {
+                Record5Min r{};
+                if (readRaw(physIdx(_raw, li), r))
+                    _day_idx_insert(local_midnight_of(r.timestamp), physIdx(_raw, li));
+            }
         } else {
             DBGSERIAL.println("[Store] Índice no cacheado — reconstruyendo desde raw...");
             _day_idx_load();

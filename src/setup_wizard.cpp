@@ -5,6 +5,7 @@
 #include "ui_toast.h"
 #include "ui_dialog.h"
 #include "storage.h"
+#include "data_store.h"
 #include "config.h"
 #include "input_validators.h"
 #include "logger_scan_ui.h"
@@ -309,6 +310,7 @@ static void finish_and_restart() {
     lv_label_set_text(s_sum, LV_SYMBOL_OK " Guardado. Reiniciando...");
     lv_obj_set_style_text_color(s_sum, C_OK, 0);
     lv_timer_handler();
+    Store.flush();
     delay(1200);
     ESP.restart();
 }

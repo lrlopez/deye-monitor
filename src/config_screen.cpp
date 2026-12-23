@@ -1151,6 +1151,7 @@ static void save_btn_cb(lv_event_t* /*e*/) {
 
     if (needs_restart) {
         show_busy(LV_SYMBOL_OK " Guardado. Reiniciando...");
+        Store.flush();
         delay(1200);
         ESP.restart();
         return;

@@ -203,6 +203,7 @@ private:
 
     bool loadMeta();
     bool saveMeta();
+    uint32_t recoverTails();   // registros escritos tras la última meta (corte de corriente)
 
     bool writeFile(File& f, uint32_t phys, const void* data, size_t sz);
     bool readFile (File& f, uint32_t phys,       void* data, size_t sz);
