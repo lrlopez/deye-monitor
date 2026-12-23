@@ -2777,6 +2777,7 @@ static const uint32_t DATA_BACKUP_MAGIC = 0x31425944;  // "DYB1" little-endian
 static void handle_data_export() {
     if (!check_auth()) return;
 
+    Store.flush();   // la meta en flash puede ir hasta 1 h por detrás de los registros
     const char* paths[DataStore::BACKUP_FILE_COUNT];
     Store.getBackupPaths(paths);
 
@@ -2858,6 +2859,15 @@ static void di_reset() {
     di_cleanup_temp_files();   // por si quedó algo de un intento anterior fallido
 }
 
+// Sección completa: cierra su temporal y pasa a la siguiente, o termina si era la última. Se llama en
+// cuanto se recibe el último byte: tras la última sección ya no llegan más datos que lo provoquen.
+static void di_end_section() {
+    if (s_di_file) s_di_file.close();
+    s_di_section_idx++;
+    s_di_phase = s_di_section_idx >= DataStore::BACKUP_FILE_COUNT ? DataImportPhase::DONE
+                                                                  : DataImportPhase::SECTION_LEN;
+}
+
 static void di_fail(const char* why) {
     DBGSERIAL.printf("[DataImport] Error: %s\n", why);
     s_di_error = why;
@@ -2869,7 +2879,7 @@ static void di_process(const uint8_t* buf, size_t len) {
     if (s_di_phase == DataImportPhase::ERR || s_di_phase == DataImportPhase::DONE) return;
 
     size_t pos = 0;
-    while (pos < len) {
+    while (pos < len && s_di_phase != DataImportPhase::DONE) {   // lo que sobre tras la última sección se ignora
         if (s_di_phase == DataImportPhase::HEADER) {
             size_t need = sizeof(s_di_scratch) - s_di_scratch_len;
             size_t take = min(need, len - pos);
@@ -2899,10 +2909,6 @@ static void di_process(const uint8_t* buf, size_t len) {
         }
 
         if (s_di_phase == DataImportPhase::SECTION_LEN) {
-            if (s_di_section_idx >= DataStore::BACKUP_FILE_COUNT) {
-                s_di_phase = DataImportPhase::DONE;
-                return;
-            }
             size_t need = 4 - s_di_scratch_len;
             size_t take = min(need, len - pos);
             memcpy(s_di_scratch + s_di_scratch_len, buf + pos, take);
@@ -2933,22 +2939,18 @@ static void di_process(const uint8_t* buf, size_t len) {
             s_di_file = LittleFS.open(di_temp_path(s_di_section_idx), "w");
             if (!s_di_file) { di_fail("no se pudo crear fichero temporal"); return; }
             s_di_phase = DataImportPhase::SECTION_DATA;
+            if (s_di_section_remaining == 0) di_end_section();   // sección vacía
             continue;
         }
 
         if (s_di_phase == DataImportPhase::SECTION_DATA) {
-            if (s_di_section_remaining == 0) {
-                if (s_di_file) s_di_file.close();
-                s_di_section_idx++;
-                s_di_phase = DataImportPhase::SECTION_LEN;
-                continue;
-            }
             size_t take = min((size_t)s_di_section_remaining, len - pos);
             if (s_di_file.write(buf + pos, take) != take) {
                 di_fail("error escribiendo fichero temporal");
                 return;
             }
             pos += take; s_di_section_remaining -= take;
+            if (s_di_section_remaining == 0) di_end_section();
             continue;
         }
     }
@@ -2983,6 +2985,11 @@ static void handle_data_import_upload() {
     } else if (upload.status == UPLOAD_FILE_WRITE) {
         if (!s_data_import_authed) return;
         di_process(upload.buf, upload.currentSize);
+
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        if (!s_data_import_authed) return;
+        s_data_import_authed = false;
+        di_reset();   // cierra y borra los temporales: ocupan tanto como el histórico
     }
     // UPLOAD_FILE_END: la validación final y la respuesta las hace
     // handle_data_import_post(), que se llama justo después.
@@ -2994,6 +3001,7 @@ static void handle_data_import_post() {
         return;
     }
     if (s_di_phase != DataImportPhase::DONE) {
+        if (s_di_file) s_di_file.close();
         di_cleanup_temp_files();
         server.send(400, "text/plain",
             String("Error: ") + (s_di_error ? s_di_error : "copia de seguridad incompleta"));
