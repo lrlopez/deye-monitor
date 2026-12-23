@@ -201,8 +201,12 @@ private:
 
     DailyRecord currentDaily{};   // a cero hasta el primer registro (getCurrentDaily() podía devolver basura)
 
-    bool loadMeta();
-    bool saveMeta();
+    // MISSING / INVALID (otro formato): se empieza de cero. IO_ERROR: el fichero está pero no se ha
+    // podido leer; no se borra nada.
+    enum class MetaLoad : uint8_t { OK, MISSING, INVALID, IO_ERROR };
+    bool     _ready = false;   // begin() completado: hasta entonces no se escribe la meta
+    MetaLoad loadMeta();
+    bool     saveMeta();
     uint32_t recoverTails();   // registros escritos tras la última meta (corte de corriente)
 
     bool writeFile(File& f, uint32_t phys, const void* data, size_t sz);

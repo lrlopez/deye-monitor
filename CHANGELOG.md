@@ -8,7 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
-- **Historial tras un corte de luz**: los registros guardados desde la última actualización del índice (hasta una hora) se daban por perdidos y se sobrescribían; ahora se recuperan al arrancar.
+- **Historial tras un corte de luz**: los registros guardados desde la última actualización del índice (hasta una hora) se daban por perdidos y se sobrescribían; ahora se recuperan al arrancar. Un error pasajero al leer el índice ya no borra el historial.
 - **Horas y días mal atribuidos** en el historial al arrancar cerca de un cambio de hora o de día, tras varias horas sin datos o en los cambios de horario de verano, y totales a cero que podían pisar los buenos.
 
 ## [v4.12.0] - 2026-12-22

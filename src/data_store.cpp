@@ -31,17 +31,25 @@ struct Meta2 {
     uint32_t day_head,  day_count,  day_cap;
 };
 
-bool DataStore::loadMeta() {
+DataStore::MetaLoad DataStore::loadMeta() {
+    if (!LittleFS.exists(META_FILE)) return MetaLoad::MISSING;
     File f = LittleFS.open(META_FILE, "r");
-    if (!f) return false;
+    if (!f) return MetaLoad::IO_ERROR;
     Meta2 m{};
-    bool ok = f.read((uint8_t*)&m, sizeof(m)) == sizeof(m);
+    const bool size_ok = f.size() == sizeof(m);
+    const bool read_ok = size_ok && f.read((uint8_t*)&m, sizeof(m)) == sizeof(m);
     f.close();
-    if (!ok || m.magic != MAGIC || m.version != VERSION) return false;
+    if (!size_ok) return MetaLoad::INVALID;
+    if (!read_ok) return MetaLoad::IO_ERROR;
+    auto sane = [](uint32_t head, uint32_t count, uint32_t cap) { return cap > 0 && head < cap && count <= cap; };
+    if (m.magic != MAGIC || m.version != VERSION ||
+        !sane(m.raw_head,  m.raw_count,  m.raw_cap)  ||
+        !sane(m.hrly_head, m.hrly_count, m.hrly_cap) ||
+        !sane(m.day_head,  m.day_count,  m.day_cap)) return MetaLoad::INVALID;
     _raw.head  = m.raw_head;  _raw.count  = m.raw_count;  _raw.capacity  = m.raw_cap;
     _hrly.head = m.hrly_head; _hrly.count = m.hrly_count; _hrly.capacity = m.hrly_cap;
     _day.head  = m.day_head;  _day.count  = m.day_count;  _day.capacity  = m.day_cap;
-    return true;
+    return MetaLoad::OK;
 }
 
 bool DataStore::saveMeta() {
@@ -57,6 +65,7 @@ bool DataStore::saveMeta() {
 }
 
 void DataStore::flush() {
+    if (!_ready) return;   // begin() falló: guardar ahora pisaría una meta buena con ceros
     if (xSemaphoreTake(_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
     if (saveMeta()) _pushes_since_meta_save = 0;
     xSemaphoreGive(_mutex);
@@ -118,11 +127,21 @@ bool DataStore::begin() {
     }
     memset(_day_idx, 0, DAY_IDX_MAX * sizeof(DayIdx));
 
-    // Cargar meta; si falla (primer arranque, magia incorrecta o versión
-    // incompatible) borrar los ficheros binarios para empezar desde cero.
-    // Sin esto, los .bin quedan con datos de un formato anterior y las
-    // escrituras nuevas desde posición 0 dejan basura al final del anillo.
-    if (!loadMeta()) {
+    // Cargar meta; si no existe (primer arranque) o es de otro formato, borrar los
+    // ficheros binarios para empezar desde cero. Sin esto, los .bin quedan con datos
+    // de un formato anterior y las escrituras nuevas desde posición 0 dejan basura al
+    // final del anillo. Un fallo de lectura NO borra nada: se reintenta y, si persiste,
+    // se arranca sin histórico y queda intacto para el próximo arranque.
+    MetaLoad meta = loadMeta();
+    for (int i = 0; i < 3 && meta != MetaLoad::OK; i++) {
+        delay(50);
+        meta = loadMeta();
+    }
+    if (meta == MetaLoad::IO_ERROR) {
+        DBGSERIAL.println("[Store] No se puede leer la meta — histórico desactivado, no se borra nada");
+        return false;
+    }
+    if (meta != MetaLoad::OK) {
         DBGSERIAL.println("[Store] Meta inválida o ausente — reinicializando flash");
         LittleFS.remove(_raw.path);
         LittleFS.remove(_hrly.path);
@@ -199,6 +218,7 @@ bool DataStore::begin() {
         }
     }
 
+    _ready = true;
     return true;
 }
 

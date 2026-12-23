@@ -223,7 +223,7 @@ Cambiar `STORE_DAYS` cambia la capacidad de los tres ficheros, del índice y de 
 - **File handles abiertos permanentemente** (no open/close en cada lectura)
 - **Sin pre-alocación**: los ficheros crecen bajo demanda (pre-alocar agotaba los bloques LittleFS necesarios para los COW de metadatos)
 - **Índice de días en PSRAM** (`DayIdx[]`, ordenado y estrictamente ascendente): `readDay()` busca por búsqueda binaria (`dayidx_find`)
-- **Meta guardada cada 12 pushes** en raw; en hourly solo al añadir registro nuevo (las actualizaciones in situ del `DailyRecord` no reescriben la meta). Tras un corte, `begin()` recupera los registros que la meta no cuenta (`ring_recover_tail()`, `ring_index.h`: avanza mientras los epochs crecen). Llamar a `Store.flush()` antes de cualquier `ESP.restart()`
+- **Meta guardada cada 12 pushes** en raw; en hourly solo al añadir registro nuevo (las actualizaciones in situ del `DailyRecord` no reescriben la meta). Tras un corte, `begin()` recupera los registros que la meta no cuenta (`ring_recover_tail()`, `ring_index.h`: avanza mientras los epochs crecen). Un error de E/S al leer la meta (`MetaLoad::IO_ERROR`) no borra nada: `begin()` devuelve false. Llamar a `Store.flush()` antes de cualquier `ESP.restart()`
 - **Tres buffers circulares independientes** con mismo número de días
 
 ### `PsramCache` — caché en PSRAM
