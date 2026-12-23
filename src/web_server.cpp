@@ -25,6 +25,7 @@
 #include "time_utils.h"
 #include "inv_remote.h"
 #include "data_age.h"
+#include "app_state.h"
 #include "backlight.h"
 #include "telegram.h"
 
@@ -2036,6 +2037,15 @@ static bool is_valid_ipv4(const String& s) {
 // ═════════════════════════════════════════════════════════════════════════
 // Ruta GET /admin  →  Panel de administración (protegido por contraseña)
 // ═════════════════════════════════════════════════════════════════════════
+// Lo guardado difiere de lo que el equipo usa desde que arrancó (g_cfg): WiFi, datalogger o nombre mDNS.
+// Son los ajustes que se pueden cambiar por la web y solo se leen al arrancar.
+static bool restart_pending() {
+    AppConfig c{}; Storage.loadConfig(c);
+    return strcmp(c.wifi_ssid, g_cfg.wifi_ssid) || strcmp(c.wifi_pass, g_cfg.wifi_pass) ||
+           strcmp(c.mdns_hostname, g_cfg.mdns_hostname) || strcmp(c.logger_ip, g_cfg.logger_ip) ||
+           c.logger_serial != g_cfg.logger_serial;
+}
+
 static void handle_admin_get() {
     if (!check_auth()) return;
 
@@ -2076,6 +2086,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 .info{font-size:.8rem;color:var(--muted)}
 .banner{padding:9px 13px;border-radius:8px;margin-bottom:12px;font-size:.85rem}
 .ok-b{background:#1a3a2a;border:1px solid var(--ok);color:var(--ok)}
+.warn-b{background:#2d1f0e;border:1px solid var(--warn);color:var(--warn)}
 .actions{display:flex;gap:10px;margin-top:14px}
 .btn{border:none;border-radius:6px;padding:9px 18px;font-size:.9rem;
      cursor:pointer;flex:1;font-weight:600}
@@ -2131,6 +2142,9 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     server.sendContent("<h1>&#9881; Administraci&oacute;n &ndash; Deye Monitor</h1>");
     if (saved)
         server.sendContent("<div class='banner ok-b'>&#10003; Configuraci&oacute;n guardada.</div>");
+    if (restart_pending())
+        server.sendContent("<div class='banner warn-b'>&#9888; Hay cambios en la WiFi, el datalogger o el nombre mDNS "
+                           "que se aplicar&aacute;n al reiniciar (bot&oacute;n al final de la p&aacute;gina).</div>");
 
     server.sendContent("<form method='post' action='/admin'>");
 
@@ -2385,14 +2399,16 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         "contraseña de este panel). ¿Continuar?'))return;"
         "var r=new FileReader();"
         "r.onload=function(){"
-        "fetch('/api/config/import',{method:'POST',body:r.result})"
-        ".then(function(res){"
         "var m=document.getElementById('cfg_import_msg');"
-        "if(res.ok){m.textContent='Restaurada. Recarga la página para ver los "
+        "fetch('/api/config/import',{method:'POST',body:r.result})"
+        ".then(function(res){return res.text().then(function(t){"
+        "if(!res.ok){m.textContent='Error: '+t;m.style.color='#e74c3c';}"
+        "else if(t==='RESTART'){m.textContent='Restaurada. Pulsa «Reiniciar dispositivo», al final de la página, "
+        "para aplicar la WiFi, el datalogger y el nombre mDNS.';m.style.color='var(--warn)';}"
+        "else{m.textContent='Restaurada. Recarga la página para ver los "
         "valores nuevos.';m.style.color='var(--ok)';}"
-        "else{res.text().then(function(t){m.textContent='Error: '+t;"
-        "m.style.color='#e74c3c';});}"
-        "});"
+        "});}).catch(function(){m.textContent='Error de red: comprueba la conexión y vuelve a intentarlo.';"
+        "m.style.color='#e74c3c';});"
         "};"
         "r.readAsText(f);"
         "}"
@@ -2802,7 +2818,7 @@ static void handle_config_import() {
         control_screen_profiles_changed();   // la pantalla los vuelve a leer en su próximo tick
     }
 
-    server.send(200, "text/plain", "OK");
+    server.send(200, "text/plain", restart_pending() ? "RESTART" : "OK");   // lo interpreta importConfig()
 }
 
 // ═════════════════════════════════════════════════════════════════════════

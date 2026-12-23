@@ -39,7 +39,8 @@ En `/admin`, la tarjeta **Copia de seguridad** permite:
   gráfica, Telegram, pantalla…) y los [perfiles del inversor](06-control.md#perfiles).
 - **Restaurar la copia**: sube ese fichero y pulsa **Restaurar copia** (pide confirmación, porque
   sobrescribe la configuración actual). Si la copia trae perfiles, sustituyen a los del equipo;
-  restaurarlos no cambia nada en el inversor.
+  restaurarlos no cambia nada en el inversor. Si cambian la WiFi, el datalogger o el nombre mDNS, la
+  página te pide **reiniciar** para aplicarlos.
 
 Es útil antes de una actualización arriesgada o al **sustituir el equipo** por otro.
 
