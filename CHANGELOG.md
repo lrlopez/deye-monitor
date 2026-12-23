@@ -24,6 +24,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **IP del datalogger redescubierta**: al guardarla se deshacían los ajustes cambiados desde el arranque.
 - **Ajustes deshechos al guardar en la pantalla**: Configuración mostraba los valores del arranque y, al guardar cualquier cosa, pisaba lo cambiado después desde `/admin` o Telegram. Ahora se actualiza sola y solo guarda las secciones modificadas.
 - **Potencias de Mi instalación**: los medidores del panel cambian de escala al guardar, sin esperar a un reinicio.
+- **Gráfica web**: al cambiar de día deprisa la vista podía volver sola a hoy o mezclar datos de dos días.
 - **Calendario**: los días con datos se desplazaban un día tras la medianoche.
 - **Avisos en pantalla**: uno nuevo podía cerrarse antes de tiempo por el temporizador del anterior.
 - **Web**: las notificaciones del navegador dejaban de llegar tras reiniciar el equipo, y el histórico diario fallaba en los rangos que cruzan un cambio de hora.

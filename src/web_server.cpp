@@ -1623,7 +1623,10 @@ function appendData(records) {
   socChart.update('none');
 }
 
+let viewGen = 0;   // cambia con cada día mostrado: lo que llegue de una vista anterior se descarta
+
 async function loadDay(dateStr, incremental = false) {
+  const gen = viewGen;
   try {
     let url = `/api/history?date=${dateStr}&granularity=5min`;
     if (incremental && lastTs > 0) url += `&from_ts=${lastTs}`;
@@ -1631,6 +1634,7 @@ async function loadDay(dateStr, incremental = false) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (gen !== viewGen) return;   // mientras llegaba se ha cambiado de día
 
     if (!incremental) {
       // Carga completa: limpiar y rellenar desde cero
@@ -1671,6 +1675,7 @@ async function loadDay(dateStr, incremental = false) {
         : `Actualizado ${new Date().toLocaleTimeString('es-ES')}`;
 
   } catch(err) {
+    if (gen !== viewGen) return;
     document.getElementById('status-dot').style.background = '#e74c3c';
     document.getElementById('status-txt').textContent = 'Error: ' + err.message;
   }
@@ -1690,35 +1695,33 @@ function updateNav() {
   document.getElementById('btn-next').disabled = isHoy;
 }
 
-function changeDay(delta) {
+function stopTimers() {
   clearInterval(refreshTimer);
   clearTimeout(midnightTimer);
+}
 
-  currentDate = addDays(currentDate, delta);
+// Muestra un día desde cero. Si es hoy, programa el refresco, salvo que entretanto se haya pedido otro
+// día (con dos pulsaciones rápidas quedaban dos refrescos y uno devolvía la vista a hoy).
+async function showDay(dateStr) {
+  stopTimers();
+  const gen = ++viewGen;
+  currentDate = dateStr;
   lastTs = 0;
   updateNav();
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
+  await loadDay(currentDate, false);
+  if (gen === viewGen && isToday(currentDate)) scheduleRefresh();
 }
+
+function changeDay(delta) { showDay(addDays(currentDate, delta)); }
 
 // ── Refresco incremental (solo cuando es hoy) ─────────────────────────────
 function scheduleRefresh() {
-  refreshTimer = setInterval(async () => {
-    // Detectar cambio de día (00:00)
+  stopTimers();
+  refreshTimer = setInterval(() => {
+    // Era hoy y ha cambiado el día (00:00) → pasar al nuevo automáticamente
     const today = todayStr();
-    if (currentDate !== today) {
-      // Era ayer y ahora es hoy → cambiar automáticamente
-      clearInterval(refreshTimer);
-      currentDate = today;
-      lastTs = 0;
-      updateNav();
-      await loadDay(currentDate, false);
-      scheduleRefresh();
-      return;
-    }
-    // Actualización incremental normal
-    await loadDay(currentDate, true);
+    if (currentDate !== today) showDay(today);
+    else loadDay(currentDate, true);
   }, REFRESH);
 
   // Timer adicional exacto a medianoche para no depender del intervalo
@@ -1733,32 +1736,15 @@ function scheduleMidnight() {
   midnightTimer = setTimeout(() => {
     // Mostrar el nuevo día automáticamente
     const newDay = todayStr();
-    if (currentDate !== newDay) {
-      clearInterval(refreshTimer);
-      currentDate = newDay;
-      lastTs = 0;
-      updateNav();
-      loadDay(currentDate, false).then(() => scheduleRefresh());
-    }
+    if (currentDate !== newDay) showDay(newDay);
   }, msUntil);
 }
 
 // ── Inicio ────────────────────────────────────────────────────────────────
 updateNav();
-fetch('/api/latest_date').then(r => r.json()).then(d => {
-  // Si el último día con datos 5-min no es hoy, navegar a él directamente
-  if (d.date && d.date !== currentDate) {
-    currentDate = d.date;
-    updateNav();
-  }
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
-}).catch(() => {
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
-});
+// Si el último día con datos 5-min no es hoy, navegar a él directamente (viewGen: aún no se ha elegido otro)
+fetch('/api/latest_date').then(r => r.json()).then(d => d.date).catch(() => null)
+  .then(date => { if (viewGen === 0) showDay(date || currentDate); });
 </script></body></html>)=EOF=");
 }
 
