@@ -1818,6 +1818,7 @@ static void handle_update_post() {
         send_auth_denied_response();
         return;
     }
+    s_ota_authed = false;           // vale para una sola subida: un POST posterior sin fichero no la hereda
     if (Update.hasError()) return;
     server.sendHeader("Connection", "close");
     server.send(200, "text/plain", "OK");
@@ -3000,6 +3001,7 @@ static void handle_data_import_post() {
         send_auth_denied_response();
         return;
     }
+    s_data_import_authed = false;   // vale para una sola subida: un POST posterior sin fichero no la hereda
     if (s_di_phase != DataImportPhase::DONE) {
         if (s_di_file) s_di_file.close();
         di_cleanup_temp_files();
