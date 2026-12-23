@@ -2374,7 +2374,7 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     // ── Copia de seguridad de la configuración ──────────────────────────────
     server.sendContent(
         "<div class='card'><h2>&#128190; Copia de seguridad</h2>"
-        "<p class='info'>Incluye WiFi, inversor, Telegram y pantalla — "
+        "<p class='info'>Incluye WiFi, inversor, Telegram, MQTT y pantalla — "
         "&uacute;til antes de una actualizaci&oacute;n o al sustituir el "
         "dispositivo. El fichero contiene credenciales en claro: gu&aacute;rdalo "
         "en un sitio seguro. La contrase&ntilde;a de este panel no se incluye "
@@ -2652,6 +2652,16 @@ static void handle_config_export() {
         doc["wx_kwp"] = wc.kwp;
         doc["wx_place"] = wc.place;
     }
+    {
+        const MqttConfig mq = Storage.loadMqttConfig();
+        doc["mq_on"]   = mq.enabled;
+        doc["mq_host"] = mq.host;
+        doc["mq_port"] = mq.port;
+        doc["mq_user"] = mq.user;
+        doc["mq_pass"] = mq.pass;
+        doc["mq_pref"] = mq.prefix;
+        doc["mq_prof"] = mq.allow_profile;
+    }
 
     // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
     {
@@ -2789,6 +2799,21 @@ static void handle_config_import() {
             if (k >= 0.f && k <= 100.f) wc.kwp = k;
         }
         Storage.saveWeatherConfig(wc);
+    }
+
+    // MQTT (las copias anteriores no lo traen: se conserva lo que haya). La tarea MQTT lo recoge en ≤5 s.
+    if (doc["mq_host"].is<const char*>()) {
+        MqttConfig mq = Storage.loadMqttConfig();
+        mq.enabled = doc["mq_on"] | mq.enabled;
+        strlcpy(mq.host, doc["mq_host"] | "", sizeof mq.host);
+        const int mp = doc["mq_port"] | (int)mq.port;
+        if (mp >= 1 && mp <= 65535) mq.port = (uint16_t)mp;
+        if (doc["mq_user"].is<const char*>()) strlcpy(mq.user, doc["mq_user"] | "", sizeof mq.user);
+        if (doc["mq_pass"].is<const char*>()) strlcpy(mq.pass, doc["mq_pass"] | "", sizeof mq.pass);
+        const char* pref = doc["mq_pref"] | "";
+        if (mqtt_valid_prefix(pref)) strlcpy(mq.prefix, pref, sizeof mq.prefix);
+        mq.allow_profile = doc["mq_prof"] | mq.allow_profile;
+        Storage.saveMqttConfig(mq);
     }
 
     // Perfiles: si la copia los trae, sustituyen a los de este equipo (los dañados o de otra versión se omiten).

@@ -36,16 +36,18 @@ o de un mes completo, en un fichero que se abre en cualquier hoja de cálculo. V
 En `/admin`, la tarjeta **Copia de seguridad** permite:
 
 - **Descargar la copia**: un fichero `deye_config_backup.json` con tu configuración (red, inversor,
-  gráfica, Telegram, pantalla…) y los [perfiles del inversor](06-control.md#perfiles).
+  gráfica, Telegram, MQTT, pantalla…) y los [perfiles del inversor](06-control.md#perfiles).
 - **Restaurar la copia**: sube ese fichero y pulsa **Restaurar copia** (pide confirmación, porque
   sobrescribe la configuración actual). Si la copia trae perfiles, sustituyen a los del equipo;
   restaurarlos no cambia nada en el inversor. Si cambian la WiFi, el datalogger o el nombre mDNS, la
-  página te pide **reiniciar** para aplicarlos.
+  página te pide **reiniciar** para aplicarlos. Las copias hechas con versiones anteriores no traen MQTT:
+  se conserva el que haya.
 
 Es útil antes de una actualización arriesgada o al **sustituir el equipo** por otro.
 
 !!! attention "Guarda el fichero en un lugar seguro"
-    La copia contiene datos sensibles **en claro**: la contraseña de tu WiFi y el token de Telegram.
+    La copia contiene datos sensibles **en claro**: la contraseña de tu WiFi, el token de Telegram y
+    la contraseña del broker MQTT.
     La clave de administración **no** se incluye (solo se define desde la pantalla táctil).
 
 ## Copia de seguridad del historial
