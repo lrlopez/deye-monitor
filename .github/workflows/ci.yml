@@ -41,9 +41,10 @@ jobs:
         run: pio test -e native
 
       # cppcheck sobre src/ (configurado en platformio.ini, [env:sunton_4827s043]):
-      # falla con defectos de severidad alta o media
+      # falla con defectos de severidad alta o media (sin --fail-on-defect, pio check
+      # los muestra pero termina bien)
       - name: Análisis estático (cppcheck)
-        run: pio check -e sunton_4827s043
+        run: pio check -e sunton_4827s043 --fail-on-defect=high --fail-on-defect=medium
 
   # ── Entornos de platformio.ini ────────────────────────────────────────────
   get-environments:
