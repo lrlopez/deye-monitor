@@ -15,6 +15,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Contraseña en `/update` e importación del historial**: una autorización anterior servía para una segunda petición sin contraseña, que podía reiniciar el equipo.
 - **Reinicios con la gráfica web abierta**: una descarga lenta del histórico podía bloquear la pantalla hasta que saltaba la protección.
 - **Actualización desde GitHub**: antes de descargar se libera la memoria del bot de Telegram; en la Sunton podía faltar.
+- **IP del datalogger redescubierta**: al guardarla se deshacían los ajustes cambiados desde el arranque.
 - **Web**: las notificaciones del navegador dejaban de llegar tras reiniciar el equipo, y el histórico diario fallaba en los rangos que cruzan un cambio de hora.
 
 ## [v4.12.0] - 2026-12-22

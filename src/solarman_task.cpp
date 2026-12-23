@@ -105,7 +105,13 @@ static void maybe_rediscover_logger(uint16_t consecutive_failures) {
     APP_LOGI("Discovery", "IP del logger: %s -> %s (guardada)", g_cfg.logger_ip, found_ip);
     strncpy(g_cfg.logger_ip, found_ip, sizeof(g_cfg.logger_ip) - 1);
     g_cfg.logger_ip[sizeof(g_cfg.logger_ip) - 1] = '\0';
-    Storage.saveConfig(g_cfg);   // el SolarmanClient apunta a g_cfg.logger_ip: ya usa la nueva
+    // Guardar solo la IP sobre la configuración vigente: g_cfg es la copia del arranque y escribirla
+    // entera desharía lo cambiado después desde la pantalla o la web. El SolarmanClient apunta a
+    // g_cfg.logger_ip, así que ya usa la nueva.
+    AppConfig cur{};
+    Storage.loadConfig(cur);
+    strlcpy(cur.logger_ip, found_ip, sizeof(cur.logger_ip));
+    Storage.saveConfig(cur);
 }
 
 // ── Tarea ─────────────────────────────────────────────────────────────────
