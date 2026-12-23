@@ -20,13 +20,18 @@ void screen_banner_enqueue(AlertType type, int32_t value) {
     xQueueSend(s_queue, &msg, 0);
 }
 
+static lv_timer_t*   s_close_timer = nullptr;   // cierre del aviso visible (de un solo uso)
+
 static void banner_close_cb(lv_timer_t* /*t*/) {
+    s_close_timer = nullptr;   // LVGL lo borra al terminar (repeat_count = 1)
     if (s_banner_obj) { lv_obj_delete(s_banner_obj); s_banner_obj = nullptr; }
 }
 
 static void show_banner(const char* text, lv_color_t bg) {
     Backlight.onTouch();   // activa brillo de operación mientras dure la alerta
     if (s_banner_obj) { lv_obj_delete(s_banner_obj); s_banner_obj = nullptr; }
+    // El temporizador del aviso anterior cerraría este antes de tiempo
+    if (s_close_timer) { lv_timer_delete(s_close_timer); s_close_timer = nullptr; }
 
     lv_obj_t* b = lv_obj_create(lv_layer_top());
     lv_obj_set_size(b, SCREEN_WIDTH, SY(26));
@@ -49,8 +54,8 @@ static void show_banner(const char* text, lv_color_t bg) {
     lv_obj_center(lbl);
 
     s_banner_obj = b;
-    lv_timer_t* t = lv_timer_create(banner_close_cb, 5000, nullptr);
-    lv_timer_set_repeat_count(t, 1);
+    s_close_timer = lv_timer_create(banner_close_cb, 5000, nullptr);
+    lv_timer_set_repeat_count(s_close_timer, 1);
 }
 
 static void format_and_show(const BannerMsg& m) {
