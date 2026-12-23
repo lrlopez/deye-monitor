@@ -3303,7 +3303,7 @@ static void handle_history() {
             server.send(400, "application/json", "{\"error\":\"bad range\"}");
             return;
         }
-        if ((to_ep - from_ep) > 366u * 86400u) {
+        if (local_days_between(from_ep, to_ep) > 366u) {
             server.send(400, "application/json", "{\"error\":\"range too large (max 366 days)\"}");
             return;
         }
@@ -3315,7 +3315,7 @@ static void handle_history() {
                             "\",\"granularity\":\"daily\",\"records\":[");
 
         bool first = true;
-        for (uint32_t d = from_ep; d <= to_ep; d += 86400) {
+        for (uint32_t d = from_ep; d <= to_ep; d = next_local_midnight(d)) {
             DailyRecord dr{};
             if (!Cache.getDaily(d, dr)) continue;
             DailyStats ds = daily_record_to_stats(dr);

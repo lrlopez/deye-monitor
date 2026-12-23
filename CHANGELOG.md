@@ -14,6 +14,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Subida de firmware interrumpida**: si se cortaba la conexión, la pantalla quedaba congelada y no se podía volver a subir hasta reiniciar.
 - **Contraseña en `/update` e importación del historial**: una autorización anterior servía para una segunda petición sin contraseña, que podía reiniciar el equipo.
 - **Reinicios con la gráfica web abierta**: una descarga lenta del histórico podía bloquear la pantalla hasta que saltaba la protección.
+- **Web**: el histórico diario fallaba en los rangos que cruzan un cambio de hora.
 
 ## [v4.12.0] - 2026-12-22
 
