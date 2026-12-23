@@ -36,6 +36,7 @@ extern InvConfig         g_inv_write_target;
 extern uint32_t          g_inv_write_fields;
 extern InvWriteResult    g_inv_write_result;
 extern uint32_t          g_inv_write_seq;
+extern uint32_t          g_energy_ms;    // millis() de la última lectura buena de g_energy (0 = ninguna); ver data_age.h
 extern uint32_t          g_energy_seq;
 extern uint32_t          g_daily_seq;
 extern volatile bool     g_wifi_connected;

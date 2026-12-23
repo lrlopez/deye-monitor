@@ -8,7 +8,8 @@
 //
 // Un único topic de estado (<prefix>/state) con todas las medidas en JSON y un sensor de
 // Home Assistant por clave, que extrae su valor con value_template. La disponibilidad se
-// publica (retained) en <prefix>/status: "online" al conectar y "offline" como Last Will.
+// publica (retained) en <prefix>/status: "online" al conectar y "offline" como Last Will. En
+// <prefix>/live (retained), "online" mientras el inversor responde y "offline" si deja de hacerlo.
 
 struct MqttSensor {
     const char* key;       // clave en el JSON de estado y parte del unique_id
@@ -16,29 +17,30 @@ struct MqttSensor {
     const char* unit;      // "" = sin unidad
     const char* dev_cla;   // device_class de HA ("" = ninguna)
     const char* stat_cla;  // state_class ("measurement" / "total_increasing")
+    bool live;             // lectura instantánea del inversor: «no disponible» sin comunicación con él (<prefix>/live)
 };
 
 static const MqttSensor MQTT_SENSORS[] = {
-    { "pv_w",       "Producci\xC3\xB3n solar",        "W",   "power",       "measurement"      },
-    { "grid_w",     "Red (+importa / -exporta)",       "W",   "power",       "measurement"      },
-    { "batt_w",     "Bater\xC3\xAD\x61 potencia",     "W",   "power",       "measurement"      },
-    { "batt_soc",   "Bater\xC3\xAD\x61",              "%",   "battery",     "measurement"      },
-    { "load_w",     "Consumo",                         "W",   "power",       "measurement"      },
-    { "batt_v",     "Tensi\xC3\xB3n bater\xC3\xAD\x61", "V", "voltage",     "measurement"      },
-    { "temp_c",     "Temperatura inversor",            "\xC2\xB0\x43", "temperature", "measurement" },
-    { "pv_kwh",     "Producci\xC3\xB3n hoy",           "kWh", "energy",      "total_increasing" },
-    { "load_kwh",   "Consumo hoy",                     "kWh", "energy",      "total_increasing" },
-    { "import_kwh", "Importado hoy",                   "kWh", "energy",      "total_increasing" },
-    { "export_kwh", "Exportado hoy",                   "kWh", "energy",      "total_increasing" },
-    { "chg_kwh",    "Carga bater\xC3\xAD\x61 hoy",    "kWh", "energy",      "total_increasing" },
-    { "dis_kwh",    "Descarga bater\xC3\xAD\x61 hoy", "kWh", "energy",      "total_increasing" },
+    { "pv_w",       "Producci\xC3\xB3n solar",        "W",   "power",       "measurement",      true  },
+    { "grid_w",     "Red (+importa / -exporta)",       "W",   "power",       "measurement",      true  },
+    { "batt_w",     "Bater\xC3\xAD\x61 potencia",     "W",   "power",       "measurement",      true  },
+    { "batt_soc",   "Bater\xC3\xAD\x61",              "%",   "battery",     "measurement",      true  },
+    { "load_w",     "Consumo",                         "W",   "power",       "measurement",      true  },
+    { "batt_v",     "Tensi\xC3\xB3n bater\xC3\xAD\x61", "V", "voltage",     "measurement",      true  },
+    { "temp_c",     "Temperatura inversor",            "\xC2\xB0\x43", "temperature", "measurement", true },
+    { "pv_kwh",     "Producci\xC3\xB3n hoy",           "kWh", "energy",      "total_increasing", false },
+    { "load_kwh",   "Consumo hoy",                     "kWh", "energy",      "total_increasing", false },
+    { "import_kwh", "Importado hoy",                   "kWh", "energy",      "total_increasing", false },
+    { "export_kwh", "Exportado hoy",                   "kWh", "energy",      "total_increasing", false },
+    { "chg_kwh",    "Carga bater\xC3\xAD\x61 hoy",    "kWh", "energy",      "total_increasing", false },
+    { "dis_kwh",    "Descarga bater\xC3\xAD\x61 hoy", "kWh", "energy",      "total_increasing", false },
 };
 static const size_t MQTT_SENSOR_COUNT = sizeof(MQTT_SENSORS) / sizeof(MQTT_SENSORS[0]);
 
 // Sonda interior (SHT40, opcional): se anuncian aparte, solo cuando se ha detectado una
 static const MqttSensor MQTT_INDOOR_SENSORS[] = {
-    { "in_temp_c", "Temperatura interior", "\xC2\xB0\x43", "temperature", "measurement" },
-    { "in_rh",     "Humedad interior",     "%",            "humidity",    "measurement" },
+    { "in_temp_c", "Temperatura interior", "\xC2\xB0\x43", "temperature", "measurement", false },
+    { "in_rh",     "Humedad interior",     "%",            "humidity",    "measurement", false },
 };
 static const size_t MQTT_INDOOR_COUNT = sizeof(MQTT_INDOOR_SENSORS) / sizeof(MQTT_INDOOR_SENSORS[0]);
 
@@ -63,9 +65,15 @@ inline int mqtt_discovery_payload(char* out, size_t n, const char* node, const c
                                   const MqttSensor& s, const char* sw_version) {
     int pos = snprintf(out, n,
         "{\"name\":\"%s\",\"uniq_id\":\"%s_%s\",\"stat_t\":\"%s/state\","
-        "\"val_tpl\":\"{{ value_json.%s }}\",\"avty_t\":\"%s/status\"",
-        s.name, node, s.key, prefix, s.key, prefix);
+        "\"val_tpl\":\"{{ value_json.%s }}\"",
+        s.name, node, s.key, prefix, s.key);
     if (pos < 0 || (size_t)pos >= n) return -1;
+    // Las lecturas en vivo exigen además comunicación con el inversor (los dos temas en "online")
+    pos += s.live
+        ? snprintf(out + pos, n - pos,
+                   ",\"avty\":[{\"topic\":\"%s/status\"},{\"topic\":\"%s/live\"}],\"avty_mode\":\"all\"", prefix, prefix)
+        : snprintf(out + pos, n - pos, ",\"avty_t\":\"%s/status\"", prefix);
+    if ((size_t)pos >= n) return -1;
     if (s.unit[0])     pos += snprintf(out + pos, n - pos, ",\"unit_of_meas\":\"%s\"", s.unit);
     if (s.dev_cla[0])  pos += snprintf(out + pos, n - pos, ",\"dev_cla\":\"%s\"", s.dev_cla);
     if (s.stat_cla[0]) pos += snprintf(out + pos, n - pos, ",\"stat_cla\":\"%s\"", s.stat_cla);

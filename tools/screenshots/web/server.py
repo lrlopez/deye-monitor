@@ -38,7 +38,8 @@ class H(BaseHTTPRequestHandler):
             self.send(200, open(ROOT + u.path, "rb").read(), "application/javascript")
         elif u.path == "/api/data":
             self.send(200, json.dumps({"live": {"pv_w": 3180, "pv1_w": 1920, "pv2_w": 1260, "grid_w": -1100, "batt_w": -870,
-                "batt_soc": 78, "load_w": 1210, "batt_eta_mode": 2, "batt_eta_min": 130, "batt_v": 52.4, "temp_c": 41.5},
+                "batt_soc": 78, "load_w": 1210, "batt_eta_mode": 2, "batt_eta_min": 130, "batt_v": 52.4, "temp_c": 41.5,
+                "age_s": int(os.environ.get("AGE_S", "3")), "stale": int(os.environ.get("AGE_S", "3")) >= 30},   # AGE_S=720: sin datos
                 "daily": {"pv_kwh": 9.8, "export_kwh": 3.0, "import_kwh": 2.1, "load_kwh": 8.4, "batt_charge_kwh": 1.9,
                 "batt_discharge_kwh": 2.2, "valid": True},
                 "indoor": {"temp": 22.4, "rh": 45},

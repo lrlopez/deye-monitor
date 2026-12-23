@@ -43,6 +43,11 @@ solo cada cinco segundos, sin recargar la página:
 
 En una pantalla estrecha (un móvil) los cuatro medidores pasan a disponerse en dos columnas.
 
+Si el equipo lleva más de medio minuto sin lecturas del inversor, los medidores conservan el último
+valor pero **atenuado**, y la barra superior indica cuánto hace: «Sin datos hace 12 min». Las
+integraciones que leen `/api/data` tienen lo mismo en `live.stale` (`true` si el dato es antiguo) y
+`live.age_s` (antigüedad en segundos; `null` si aún no ha habido ninguna lectura).
+
 ### Instalarla como aplicación
 
 El panel puede instalarse en el móvil o el ordenador como si fuera una aplicación (con su icono):

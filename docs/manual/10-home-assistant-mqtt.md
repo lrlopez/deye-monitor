@@ -33,6 +33,10 @@ Al guardar, el equipo se conecta al broker **sin reiniciar**; la propia tarjeta 
   nueva del inversor (como mucho cada cinco segundos) y, como mínimo, una vez por minuto.
 - **`<prefijo>/status`**: `online` mientras el equipo está conectado y `offline` si se desconecta
   (lo publica el propio broker en su nombre).
+- **`<prefijo>/live`**: `online` mientras el inversor responde y `offline` si el equipo lleva más de
+  medio minuto sin lecturas. En Home Assistant, las medidas instantáneas (potencias, batería, tensión
+  y temperatura del inversor) pasan entonces a **No disponible**, en lugar de repetir el último valor;
+  los totales del día se conservan.
 
 Los sensores que ofrece son:
 

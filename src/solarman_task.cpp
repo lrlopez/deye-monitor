@@ -188,6 +188,8 @@ void solarmanTask(void* /*pv*/) {
                                                           cap.wh, lim.floor, lim.target));
             if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
                 g_energy = local_e;
+                const uint32_t ms = millis();
+                g_energy_ms = ms ? ms : 1;
                 g_energy_seq++;
                 g_inv_cfg    = client.config();
                 g_inv_cfg_ms = client.configMs();

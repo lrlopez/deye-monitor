@@ -24,6 +24,7 @@
 #include "inv_profile.h"
 #include "pin_lock.h"
 #include "sht4x.h"
+#include "data_age.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -294,6 +295,25 @@ void test_local_midnight_of_and_hour_start() {
     // Las 02:xx ocurren dos veces: son dos horas distintas y consecutivas
     TEST_ASSERT_EQUAL_UINT32(m + 2 * 3600, local_hour_start(m + 2 * 3600 + 1200));
     TEST_ASSERT_EQUAL_UINT32(m + 3 * 3600, local_hour_start(m + 3 * 3600 + 1200));
+}
+
+// ── Antigüedad de la última lectura ───────────────────────────────────────
+void test_data_age() {
+    DataAge a = data_age(5000, 0);
+    TEST_ASSERT_FALSE(a.have);
+    TEST_ASSERT_TRUE(a.stale);
+    a = data_age(10000 + TUNE_STALE_LOST_MS - 1, 10000);
+    TEST_ASSERT_TRUE(a.have);
+    TEST_ASSERT_FALSE(a.stale);
+    a = data_age(10000 + TUNE_STALE_LOST_MS, 10000);
+    TEST_ASSERT_TRUE(a.stale);
+    TEST_ASSERT_EQUAL_UINT32(TUNE_STALE_LOST_MS / 1000, a.sec);
+    a = data_age(4000, 0xFFFFFFFFu - 999);   // millis() ha dado la vuelta
+    TEST_ASSERT_EQUAL_UINT32(5, a.sec);
+    char b[24];
+    format_age(b, sizeof b, 45);   TEST_ASSERT_EQUAL_STRING("45 s", b);
+    format_age(b, sizeof b, 720);  TEST_ASSERT_EQUAL_STRING("12 min", b);
+    format_age(b, sizeof b, 7500); TEST_ASSERT_EQUAL_STRING("2 h 05 min", b);
 }
 
 // ── RingState ─────────────────────────────────────────────────────────────
@@ -677,7 +697,17 @@ void test_mqtt_payloads() {
         char uid[64]; snprintf(uid, sizeof uid, "inversor_%s", MQTT_SENSORS[i].key);
         TEST_ASSERT_EQUAL_STRING(uid, d["uniq_id"].as<const char*>());
         TEST_ASSERT_EQUAL_STRING("deye/state", d["stat_t"].as<const char*>());
-        TEST_ASSERT_EQUAL_STRING("deye/status", d["avty_t"].as<const char*>());
+        // Lecturas en vivo: disponibles solo con el equipo Y el inversor en línea; los totales, con el equipo
+        if (MQTT_SENSORS[i].live) {
+            TEST_ASSERT_TRUE(d["avty_t"].isNull());
+            TEST_ASSERT_EQUAL_STRING("deye/status", d["avty"][0]["topic"].as<const char*>());
+            TEST_ASSERT_EQUAL_STRING("deye/live", d["avty"][1]["topic"].as<const char*>());
+            TEST_ASSERT_EQUAL_STRING("all", d["avty_mode"].as<const char*>());
+        } else {
+            TEST_ASSERT_EQUAL_STRING("deye/status", d["avty_t"].as<const char*>());
+            TEST_ASSERT_TRUE(d["avty"].isNull());
+        }
+        TEST_ASSERT_EQUAL_INT(strstr(MQTT_SENSORS[i].key, "_kwh") == nullptr, MQTT_SENSORS[i].live);
         TEST_ASSERT_EQUAL_STRING("inversor", d["dev"]["ids"][0].as<const char*>());
         char tpl[64]; snprintf(tpl, sizeof tpl, "{{ value_json.%s }}", MQTT_SENSORS[i].key);
         TEST_ASSERT_EQUAL_STRING(tpl, d["val_tpl"].as<const char*>());
@@ -2156,6 +2186,7 @@ int main(int, char**) {
     RUN_TEST(test_plus_days_crosses_dst);
     RUN_TEST(test_days_between_and_offset_across_dst);
     RUN_TEST(test_local_midnight_of_and_hour_start);
+    RUN_TEST(test_data_age);
     RUN_TEST(test_ring_recover_tail);
     RUN_TEST(test_ring_fills_then_wraps);
     RUN_TEST(test_ring_logical_phys_roundtrip);

@@ -24,10 +24,12 @@
 #include "mqtt_ha.h"
 #include "time_utils.h"
 #include "inv_remote.h"
+#include "data_age.h"
 #include "backlight.h"
 #include "telegram.h"
 
 extern uint32_t      g_uptime_start;   // main.cpp: millis() en el arranque
+extern uint32_t      g_energy_ms;      // main.cpp: millis() de la última lectura buena (bajo el mutex de los datos)
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 extern volatile uint16_t g_batt_cap_ah;   // main.cpp: capacidad configurada en el inversor (reg. 204, Ah; 0 = sin leer)
 extern volatile uint32_t g_batt_cap_wh;   // main.cpp: capacidad efectiva en uso (Wh)
@@ -672,13 +674,28 @@ async function refresh(){
       ip('kpi-co2').textContent=(day.pv_kwh*CO2F).toFixed(1)+' kg';
     }
 
-    ip('tb-dot').style.background='#2ecc71';
-    ip('tb-txt').textContent='Actualizado '+new Date().toLocaleTimeString('es-ES');
+    // Sin comunicación con el inversor: valores atenuados y su antigüedad, como en la pantalla
+    dim(l.stale);
+    if(l.stale){
+      ip('tb-ac').textContent='--%';
+      ip('tb-ac').style.color='var(--muted)';
+      ip('tb-dot').style.background='#e74c3c';
+      ip('tb-txt').textContent=l.age_s==null?'Sin datos del inversor':'Sin datos hace '+fmtAge(l.age_s);
+    } else {
+      ip('tb-dot').style.background='#2ecc71';
+      ip('tb-txt').textContent='Actualizado '+new Date().toLocaleTimeString('es-ES');
+    }
 
   }catch(err){
+    dim(true);
     ip('tb-dot').style.background='#e74c3c';
     ip('tb-txt').textContent='Error';
   }
+}
+function dim(on){document.querySelector('.cards').style.opacity=on?'.45':'';}
+function fmtAge(s){
+  return s<60?s+' s':s<3600?Math.floor(s/60)+' min':
+    Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' min';
 }
 
 function clock(){
@@ -3094,10 +3111,15 @@ static void handle_restart() {
 static void handle_api_data() {
     REQ_TAG();
     EnergyData e{};
+    uint32_t e_ms = 0;
     if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        if (s_energy) e = *s_energy;
+        if (s_energy) { e = *s_energy; e_ms = g_energy_ms; }
         xSemaphoreGive(s_mutex);
     }
+    // Sin comunicación con el inversor se siguen dando los últimos valores, con su antigüedad
+    const DataAge ea = data_age(millis(), e_ms);
+    char age_json[12] = "null";
+    if (ea.have) snprintf(age_json, sizeof(age_json), "%lu", (unsigned long)ea.sec);
 
     // ── Daily: fuente primaria = fetchDailyStats() vía g_daily ──────────────
     // El caché solo tiene los totales grabados al cierre de cada hora,
@@ -3159,13 +3181,14 @@ static void handle_api_data() {
     snprintf(json, sizeof(json),
         R"({"live":{"pv_w":%d,"pv1_w":%d,"pv2_w":%d,)"
         R"("grid_w":%d,"batt_w":%d,"batt_soc":%d,"load_w":%d,)"
-        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s},)"
+        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s,"age_s":%s,"stale":%s},)"
         R"("daily":{"pv_kwh":%.2f,"export_kwh":%.2f,"import_kwh":%.2f,)"
         R"("load_kwh":%.2f,"batt_charge_kwh":%.2f,"batt_discharge_kwh":%.2f,)"
         R"("valid":%s},"weather":%s,"indoor":%s})",
         (int)e.pv_power, (int)e.pv1_power, (int)e.pv2_power,
         (int)e.grid_power, (int)e.batt_power, (int)e.batt_soc, (int)e.load_power,
         (int)eta.mode, (unsigned)eta.minutes, (unsigned)eta.soc, (double)e.batt_voltage_v, temp_json,
+        age_json, ea.stale ? "true" : "false",
         d.pv_kwh, d.export_kwh, d.import_kwh,
         d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh,
         d.valid ? "true" : "false", wx_json, in_json);

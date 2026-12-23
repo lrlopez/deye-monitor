@@ -9,6 +9,7 @@
 #include "battery_estimate.h"
 #include "inv_remote.h"
 #include "indoor_sensor.h"
+#include "data_age.h"
 #include "safe_serial.h"
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
@@ -50,6 +51,7 @@ LPAvTK33sefOT6jEm0pUBsV/fdUID+Ic/n4XuKxe9tQWskMJDE32p2u0mYRlynqI
 // ── Datos compartidos del inversor (extern desde main.cpp) ─────────────────
 extern EnergyData g_energy;
 extern DailyStats g_daily;
+extern uint32_t   g_energy_ms;    // millis() de la última lectura buena (bajo g_mutex)
 extern volatile uint32_t g_batt_eta;   // autonomía estimada (DEYE-33)
 extern SemaphoreHandle_t g_mutex;
 extern uint32_t g_uptime_start;   // millis() en el arranque
@@ -105,11 +107,24 @@ static String fmt_pct(float num, float den) {
 }
 
 // ── Comandos ──────────────────────────────────────────────────────────────
-String TelegramBot::cmdEstado() const {
+// Última lectura del inversor y, si es antigua, el aviso para añadir al mensaje (vacío si es reciente)
+static EnergyData read_energy(String& stale_note) {
     EnergyData e{};
+    uint32_t ms = 0;
     if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        e = g_energy; xSemaphoreGive(g_mutex);
+        e = g_energy; ms = g_energy_ms; xSemaphoreGive(g_mutex);
     }
+    const DataAge a = data_age(millis(), ms);
+    if (e.valid && a.stale) {
+        char t[24]; format_age(t, sizeof(t), a.sec);
+        stale_note = String("\n\n⚠️ Sin comunicación con el inversor: datos de hace *") + t + "*.";
+    }
+    return e;
+}
+
+String TelegramBot::cmdEstado() const {
+    String stale;
+    const EnergyData e = read_energy(stale);
     if (!e.valid) return "⚠️ Sin datos del inversor aún.";
 
     // Signo de batería: positivo = descargando, negativo = cargando
@@ -135,6 +150,7 @@ String TelegramBot::cmdEstado() const {
         batt_icon, (int)e.batt_soc, (int)e.batt_power,
         (int)e.load_power);
     String out(buf);
+    out += stale;
     IndoorData in;
     if (indoor_get(in)) {
         snprintf(buf, sizeof(buf), "\n\n🌡️ Interior: *%.1f °C*  •  Humedad: *%.0f%%*", (double)in.temp_c, (double)in.rh_pct);
@@ -144,10 +160,8 @@ String TelegramBot::cmdEstado() const {
 }
 
 String TelegramBot::cmdBateria() const {
-    EnergyData e{};
-    if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        e = g_energy; xSemaphoreGive(g_mutex);
-    }
+    String stale;
+    const EnergyData e = read_energy(stale);
     if (!e.valid) return "⚠️ Sin datos.";
 
     char buf[512];
@@ -179,7 +193,7 @@ String TelegramBot::cmdBateria() const {
         "%s"
         "Estimación: %s",
         (int)e.batt_soc, estado, (int)e.batt_power, volt, autonomia.c_str());
-    return String(buf);
+    return String(buf) + stale;
 }
 
 static String fmt_daily_stats(uint32_t dep, const DailyStats& d,

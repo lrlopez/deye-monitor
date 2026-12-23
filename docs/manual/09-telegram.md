@@ -44,6 +44,9 @@ Escríbelos en la conversación con tu bot:
 | `/confirmar código` | Aplica el perfil pedido con `/perfil`. |
 | `/ayuda` | Lista de comandos. |
 
+Si el equipo ha perdido la comunicación con el inversor, `/estado` y `/bateria` responden con la última
+lectura y avisan de cuánto hace que se tomó.
+
 ## Perfiles del inversor
 
 Para aplicar un perfil desde el móvil:

@@ -6,6 +6,7 @@
 #include "battery_estimate.h"
 #include "weather.h"
 #include "weather_ui.h"
+#include "data_age.h"
 
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 
@@ -510,14 +511,6 @@ static void apply_stale(bool stale)
         lv_label_set_text(lbl_selfcon, "--");   // el autoconsumo ya no es fiable (ojo: "—" no está en la fuente)
         flow_stop_all();                        // sin datos vivos no se sabe hacia dónde fluye la energía
     }
-}
-
-// "45 s", "3 min", "2 h 05 min"
-static void format_age(char* buf, size_t n, uint32_t sec)
-{
-    if (sec < 60)        snprintf(buf, n, "%u s", (unsigned)sec);
-    else if (sec < 3600) snprintf(buf, n, "%u min", (unsigned)(sec / 60));
-    else                 snprintf(buf, n, "%u h %02u min", (unsigned)(sec / 3600), (unsigned)((sec % 3600) / 60));
 }
 
 // ── Inicialización ────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@
 #include "safe_serial.h"
 #include "inv_remote.h"
 #include "indoor_sensor.h"
+#include "data_age.h"
 
 static volatile bool s_connected = false;
 bool mqtt_connected() { return s_connected; }
@@ -52,6 +53,22 @@ static bool publish_state(PubSubClient& c, const char* prefix) {
     snprintf(topic, sizeof topic, "%s/state", prefix);
     if (mqtt_state_payload(payload, sizeof payload, s) < 0) return false;
     return c.publish(topic, payload, false);
+}
+
+// Comunicación con el inversor (retained): con "offline", Home Assistant da las lecturas en vivo por
+// no disponibles en vez de repetir el último valor. `published`: -1 = nada en esta conexión.
+static bool publish_live(PubSubClient& c, const char* prefix, int8_t& published) {
+    uint32_t ms = 0;
+    if (!g_mutex || xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200)) != pdTRUE) return false;
+    ms = g_energy_ms;
+    xSemaphoreGive(g_mutex);
+    const int8_t live = data_age(millis(), ms).stale ? 0 : 1;
+    if (live == published) return true;
+    char topic[64];
+    snprintf(topic, sizeof topic, "%s/live", prefix);
+    if (!c.publish(topic, live ? "online" : "offline", true)) return false;
+    published = live;
+    return true;
 }
 
 // ── Selector del perfil del inversor (fase 5) ─────────────────────────────
@@ -138,6 +155,7 @@ static void mqtt_task(void*) {
     bool need_discovery = true;
     bool indoor_announced = false;   // en esta conexión
     bool prof_force = true;
+    int8_t live_published = -1;
     uint32_t last_prof_ms = 0;
 
     for (;;) {
@@ -187,6 +205,7 @@ static void mqtt_task(void*) {
                     prof_force = true;
                     need_discovery = true;
                     indoor_announced = false;
+                    live_published = -1;
                     strlcpy(applied_key, key, sizeof applied_key);
                     seen_seq = 0;                       // publicar el estado enseguida
                     last_pub_ms = 0;
@@ -224,6 +243,7 @@ static void mqtt_task(void*) {
         if ((seq != seen_seq && now - last_pub_ms >= MIN_PUBLISH_MS) || now - last_pub_ms >= HEARTBEAT_MS) {
             if (publish_state(client, cfg.prefix)) { seen_seq = seq; last_pub_ms = now ? now : 1; }
         }
+        publish_live(client, cfg.prefix, live_published);   // tras el estado: al volver, el valor ya es el nuevo
         vTaskDelay(pdMS_TO_TICKS(250));
     }
 }
