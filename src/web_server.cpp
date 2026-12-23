@@ -3355,6 +3355,13 @@ static void handle_history() {
     }
     if (!dep) { server.send(400, "application/json", "{\"error\":\"bad date\"}"); return; }
 
+    // Copia de trabajo del día (4,6 KB en PSRAM; una sola tarea la usa)
+    static Record5Min* s_day_copy = nullptr;
+    if (gran == "5min" && !s_day_copy) {
+        s_day_copy = (Record5Min*)heap_caps_malloc(RECS_PER_DAY * sizeof(Record5Min), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!s_day_copy) { server.send(503, "application/json", "{\"error\":\"no memory\"}"); return; }
+    }
+
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.sendHeader("Content-Type", "application/json");
     server.send(200);
@@ -3366,22 +3373,26 @@ static void handle_history() {
         if (server.hasArg("from_ts"))
             from_ts = (uint32_t)server.arg("from_ts").toInt();
 
-        // Lock antes de getRawDay: mantener el mutex hasta terminar de iterar
-        // sobre el puntero recs para evitar que pushRaw() modifique el buffer.
+        // El mutex de la caché solo se retiene mientras se copia: enviar con él tomado dejaba la
+        // pantalla esperando a la red (con un cliente que no lee, hasta que saltaba el watchdog).
+        const Record5Min* recs = s_day_copy;
+        uint32_t count_out = 0;
+        DailyRecord dr{};
+        DailyStats daily{};
         Cache.lock();
-        uint32_t  count_out = 0;
-        const Record5Min* recs = Cache.getRawDay(dep, count_out);
+        const Record5Min* cached = Cache.getRawDay(dep, count_out);
+        if (!cached) count_out = 0;
+        if (count_out > (uint32_t)RECS_PER_DAY) count_out = RECS_PER_DAY;
+        if (count_out) memcpy(s_day_copy, cached, count_out * sizeof(Record5Min));
+        if (Cache.getDaily(dep, dr)) daily = daily_record_to_stats(dr);
+        Cache.unlock();
 
         uint32_t first_idx = 0;
-        if (from_ts > 0 && recs) {
+        if (from_ts > 0) {
             while (first_idx < count_out && recs[first_idx].timestamp <= from_ts)
                 first_idx++;
         }
         uint32_t send_count = count_out - first_idx;
-
-        DailyRecord dr{};
-        DailyStats daily{};
-        if (Cache.getDaily(dep, dr)) daily = daily_record_to_stats(dr);
 
         char hdr[256];
         snprintf(hdr, sizeof(hdr),
@@ -3409,7 +3420,6 @@ static void handle_history() {
             cb.add(buf);
         }
         cb.flush();
-        Cache.unlock();
         server.sendContent("]}");
     } else {
         // ── hourly (default) ──────────────────────────────────────────────

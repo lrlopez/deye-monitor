@@ -13,6 +13,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Horas y días mal atribuidos** en el historial al arrancar cerca de un cambio de hora o de día, tras varias horas sin datos o en los cambios de horario de verano, y totales a cero que podían pisar los buenos.
 - **Subida de firmware interrumpida**: si se cortaba la conexión, la pantalla quedaba congelada y no se podía volver a subir hasta reiniciar.
 - **Contraseña en `/update` e importación del historial**: una autorización anterior servía para una segunda petición sin contraseña, que podía reiniciar el equipo.
+- **Reinicios con la gráfica web abierta**: una descarga lenta del histórico podía bloquear la pantalla hasta que saltaba la protección.
 
 ## [v4.12.0] - 2026-12-22
 
