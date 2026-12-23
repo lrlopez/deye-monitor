@@ -286,6 +286,16 @@ void test_days_between_and_offset_across_dst() {
     TEST_ASSERT_EQUAL_INT(0, local_day_offset(c, c));
 }
 
+void test_local_midnight_of_and_hour_start() {
+    const uint32_t m = local_midnight(2026, 10, 25);   // día de 25 h
+    TEST_ASSERT_EQUAL_UINT32(m, local_midnight_of(m));
+    TEST_ASSERT_EQUAL_UINT32(m, local_midnight_of(m + 24 * 3600 + 1800));   // las 23:30
+    TEST_ASSERT_EQUAL_UINT32(m + 5 * 3600, local_hour_start(m + 5 * 3600 + 59 * 60 + 59));
+    // Las 02:xx ocurren dos veces: son dos horas distintas y consecutivas
+    TEST_ASSERT_EQUAL_UINT32(m + 2 * 3600, local_hour_start(m + 2 * 3600 + 1200));
+    TEST_ASSERT_EQUAL_UINT32(m + 3 * 3600, local_hour_start(m + 3 * 3600 + 1200));
+}
+
 // ── RingState ─────────────────────────────────────────────────────────────
 void test_ring_fills_then_wraps() {
     RingState r(4);
@@ -2116,6 +2126,7 @@ int main(int, char**) {
     RUN_TEST(test_next_midnight_fall_back_is_25h);
     RUN_TEST(test_plus_days_crosses_dst);
     RUN_TEST(test_days_between_and_offset_across_dst);
+    RUN_TEST(test_local_midnight_of_and_hour_start);
     RUN_TEST(test_ring_fills_then_wraps);
     RUN_TEST(test_ring_logical_phys_roundtrip);
     RUN_TEST(test_ring_logical_order_matches_insertion);

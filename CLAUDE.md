@@ -256,6 +256,7 @@ Detalles:
 - `DailyRecord` actualizado en cada cambio de hora (parcial) y en medianoche (completo). Los totales salen de `DailyTracker` (`daily_tracker.h`): última lectura diaria BUENA por día local, no de `local_d` (a medianoche puede ser un fallo o ya los ceros del día nuevo)
 - Los diarios se leen cada `POLL_DAILY_MS` (60 s; cada 10 s entre 23:58 y 00:02) **en la misma conexión TCP** que los instantáneos (`SolarmanClient::fetchAll`) — **crítico: deben seguir leyéndose para que `g_daily` y la cache estén actualizados**
 - Con el logger caído: backoff del sondeo desde el 5º fallo (×2 hasta 60 s) y, tras ≥8 fallos, redescubrimiento por UDP 48899 (`logger_discovery.cpp`) verificado con lectura Modbus real
+- `Recorder` cierra horas y días por epoch (`local_hour_start()`, `local_midnight_of()`), no por número de hora o de día
 - UI ↔ red: `g_energy_seq`/`g_daily_seq` (contadores incrementados bajo `g_mutex`); `loop()` copia bajo el mutex y redibuja fuera de él
 - `loop()` alimenta el watchdog (`feedLoopWDT`, activado con `enableLoopWDT()` al final de `setup()`)
 - `DataStore` mantiene en PSRAM los epochs de hourly y daily por posición física (`_hrly_eps`/`_day_eps`) para buscar sin leer flash

@@ -3,15 +3,9 @@
 #include "data_store.h"
 #include "psram_cache.h"
 #include "safe_serial.h"
+#include "time_utils.h"
 
 static inline uint16_t kwh_to_10wh(float kwh) { return (uint16_t)(kwh * 10.0f + 0.5f); }
-
-// Medianoche local del día de `t`
-static uint32_t local_midnight_of(time_t t) {
-    struct tm tm_r; localtime_r(&t, &tm_r);
-    tm_r.tm_hour = 0; tm_r.tm_min = 0; tm_r.tm_sec = 0; tm_r.tm_isdst = -1;
-    return (uint32_t)mktime(&tm_r);
-}
 
 // DailyRecord a partir de una lectura diaria del inversor
 static DailyRecord daily_from_stats(uint32_t dep, const DailyStats& d,
@@ -30,50 +24,63 @@ static DailyRecord daily_from_stats(uint32_t dep, const DailyStats& d,
     return dr;
 }
 
-void Recorder::snapFrom(const DailyStats& d) {
-    _snap_pv   = kwh_to_10wh(d.pv_kwh);
-    _snap_exp  = kwh_to_10wh(d.export_kwh);
-    _snap_imp  = kwh_to_10wh(d.import_kwh);
-    _snap_load = kwh_to_10wh(d.load_kwh);
-    _snap_bchg = kwh_to_10wh(d.batt_charge_kwh);
-    _snap_bdis = kwh_to_10wh(d.batt_discharge_kwh);
-    _snap_valid = true;
+// DailyRecord parcial de hoy. No hace nada sin una lectura diaria buena de HOY (a las 00:00 la
+// última puede ser aún la de ayer): nunca se publican ceros.
+void Recorder::publishToday() {
+    const DailyStats* td = _dtrack.forDay(_cur_day_ep);
+    if (!td) return;
+    const DailyRecord dr = daily_from_stats(_cur_day_ep, *td, _soc_start_of_day, _acc_soc, 0x01);
+    FlashGuard g;
+    Cache.pushDaily(dr);
+    _today_published = true;
 }
 
 // ── Lectura diaria buena ──────────────────────────────────────────────────
 void Recorder::onDailyFetched(const DailyStats& d, uint32_t now_ep, bool reject_decrease) {
     // DEYE-01: guardar la lectura buena etiquetada con su día local
     if (now_ep > 1700000000UL)
-        _dtrack.onFetch(d, local_midnight_of((time_t)now_ep), reject_decrease);
+        _dtrack.onFetch(d, local_midnight_of(now_ep), reject_decrease);
 
-    // Inicialización tardía de snaps si el arranque ocurrió sin datos diarios
-    if (_started && !_snap_valid) {
-        snapFrom(d);
-        APP_LOGI("Record", "Snaps diarios inicializados tardíamente");
-    }
+    // Lo normal es que en el arranque aún no hubiera datos diarios: se publican con la primera lectura
+    if (_started && !_today_published) publishToday();
 }
 
 // ── Lectura de energía ────────────────────────────────────────────────────
-Recorder::Result Recorder::onSample(const EnergyData& e, const DailyStats& last_daily,
-                                    uint32_t now_ep, bool solar_active) {
+Recorder::Result Recorder::onSample(const EnergyData& e, uint32_t now_ep, bool solar_active) {
     Result res;
     if (!e.valid) return res;
 
-    time_t t = (time_t)now_ep;
-    struct tm now_tm; localtime_r(&t, &now_tm);
-
     // Arranque: inicializar el estado desde la primera lectura válida. Los datos
-    // diarios son opcionales aquí; si aún no hay se inicializarán al llegar
+    // diarios son opcionales aquí; si aún no hay se publicarán al llegar
     // (ver onDailyFetched).
     if (!_started) {
-        startup(e, last_daily, now_tm, now_ep);
+        startup(e, now_ep);
         res.startup_done_now = true;
         return res;
     }
 
-    const int new_hour = now_tm.tm_hour;
-    const int new_day  = now_tm.tm_mday;
+    // Nuevo slot de 5 minutos. El registro lleva el inicio del slot siguiente al que se promedia:
+    // tras un hueco sin lecturas no es el de ahora, sino el que seguía a las muestras acumuladas.
+    const int32_t slot_5min = (int32_t)(now_ep / 300);
+    if (slot_5min != _cur_5min_slot) {
+        const bool gap = !_slot.empty() && slot_5min > _cur_5min_slot;
+        const uint32_t ts = (uint32_t)(gap ? _cur_5min_slot + 1 : slot_5min) * 300u;
+        _cur_5min_slot = slot_5min;
+        closeSlot(e, ts, solar_active);
+    }
 
+    const uint32_t new_hour_ep = local_hour_start(now_ep);
+    const uint32_t new_day_ep  = local_midnight_of(now_ep);
+    const bool hour_changed = new_hour_ep != _cur_hour_ep;
+    if (hour_changed) closeHour(new_hour_ep);
+    if (new_day_ep != _cur_day_ep) {
+        closeDay(e, new_day_ep);
+        res.day_changed = true;
+    }
+
+    // La muestra actual pertenece al slot y a la hora en curso (se añade tras cerrar los
+    // anteriores para que no contamine sus medias)
+    _slot.add(e.pv_power, e.grid_power, e.batt_power, e.load_power);
     _acc_pv   += e.pv_power;
     _acc_grid += e.grid_power;
     _acc_batt += e.batt_power;
@@ -81,48 +88,29 @@ Recorder::Result Recorder::onSample(const EnergyData& e, const DailyStats& last_
     _acc_soc   = (uint8_t)e.batt_soc;
     _acc_n++;
 
-    // Nuevo slot de 5 minutos
-    const uint32_t slot_5min = now_ep / 300;
-    if ((int32_t)slot_5min != _cur_5min_slot) {
-        _cur_5min_slot = (int32_t)slot_5min;
-        closeSlot(e, slot_5min * 300, solar_active);
-    }
-    // La muestra actual pertenece al slot en curso (se añade tras cerrar el
-    // anterior para que no contamine su media)
-    _slot.add(e.pv_power, e.grid_power, e.batt_power, e.load_power);
-
-    if (new_hour != _cur_hour) closeHour(e, now_tm, new_hour);
-
-    if (new_day != _cur_day) {
-        closeDay(e, now_tm);
-        res.day_changed = true;
-    }
+    if (hour_changed) publishToday();
     return res;
 }
 
 // ── Arranque ──────────────────────────────────────────────────────────────
-void Recorder::startup(const EnergyData& e, const DailyStats& d,
-                       const struct tm& now_tm, uint32_t now_ep) {
+void Recorder::startup(const EnergyData& e, uint32_t now_ep) {
     _started       = true;
     _cur_5min_slot = (int32_t)(now_ep / 300);
-    _cur_hour      = now_tm.tm_hour;
-    _cur_day       = now_tm.tm_mday;
+    _cur_hour_ep   = local_hour_start(now_ep);
+    _cur_day_ep    = local_midnight_of(now_ep);
+    _acc_soc       = (uint8_t)e.batt_soc;
 
     // DEYE-01: tras un reinicio a mitad de hora, sembrar el acumulador horario con
     // los registros de 5 min ya guardados en esta hora. Cada uno es la media de ~60
     // muestras de 5 s, de ahí el peso 60: así el HourlyRecord no se calcula solo
     // con lo posterior al arranque.
     {
-        struct tm hs = now_tm;
-        hs.tm_min = 0; hs.tm_sec = 0; hs.tm_isdst = -1;
-        const uint32_t hour_start = (uint32_t)mktime(&hs);
-        const uint32_t dep_today  = local_midnight_of((time_t)now_ep);
         uint32_t cnt = 0, seeded = 0;
         Cache.lock();
-        const Record5Min* rr = Cache.getRawDay(dep_today, cnt);
+        const Record5Min* rr = Cache.getRawDay(_cur_day_ep, cnt);
         for (uint32_t i = 0; rr && i < cnt; i++) {
-            // El registro con ts = hour_start cubre la hora anterior
-            if (rr[i].timestamp <= hour_start || rr[i].timestamp > now_ep) continue;
+            // El registro con ts = inicio de la hora cubre la hora anterior
+            if (rr[i].timestamp <= _cur_hour_ep || rr[i].timestamp > now_ep) continue;
             _acc_pv   += rr[i].pv_w   * 60.0f;
             _acc_grid += rr[i].grid_w * 60.0f;
             _acc_batt += rr[i].batt_w * 60.0f;
@@ -136,28 +124,14 @@ void Recorder::startup(const EnergyData& e, const DailyStats& d,
                      (unsigned long)seeded);
     }
 
-    if (d.valid) snapFrom(d);
-    _soc_start_of_day = (uint8_t)e.batt_soc;
+    // Tras un reinicio a mitad de día, el registro de hoy ya guardado manda: se conserva su SOC
+    // inicial y sus totales hasta que llegue una lectura diaria buena.
+    DailyRecord saved{};
+    _soc_start_of_day = Cache.getDaily(_cur_day_ep, saved) ? saved.soc_start : (uint8_t)e.batt_soc;
+    publishToday();
 
-    // Publicar en cache el primer valor del día
-    {
-        DailyRecord dr{};
-        dr.day_epoch   = local_midnight_of((time_t)now_ep);
-        dr.pv_10wh     = _snap_pv;
-        dr.export_10wh = _snap_exp;
-        dr.import_10wh = _snap_imp;
-        dr.load_10wh   = _snap_load;
-        dr.bchg_10wh   = _snap_bchg;
-        dr.bdis_10wh   = _snap_bdis;
-        dr.soc_start   = _soc_start_of_day;
-        dr.soc_end     = (uint8_t)e.batt_soc;
-        dr.flags       = 0x01;
-        FlashGuard g;
-        Cache.pushDaily(dr);
-    }
-
-    APP_LOGI("Record", "Startup ok: slot=%lu h=%d d=%d",
-             (unsigned long)(now_ep / 300), (int)_cur_hour, (int)_cur_day);
+    APP_LOGI("Record", "Startup ok: slot=%lu hora=%lu día=%lu",
+             (unsigned long)_cur_5min_slot, (unsigned long)_cur_hour_ep, (unsigned long)_cur_day_ep);
 }
 
 // ── Cierre del slot de 5 minutos ──────────────────────────────────────────
@@ -173,14 +147,15 @@ void Recorder::closeSlot(const EnergyData& e, uint32_t record_ts, bool solar_act
         r.grid_w = _slot.grid();
         r.batt_w = _slot.batt();
         r.load_w = _slot.load();
+        r.soc    = _acc_soc;      // SOC de la última muestra del slot
     } else {
+        r.soc    = (uint8_t)e.batt_soc;
         r.pv_w   = (int16_t)constrain(e.pv_power,  -32767, 32767);
         r.grid_w = (int16_t)constrain(e.grid_power, -32767, 32767);
         r.batt_w = (int16_t)constrain(e.batt_power, -32767, 32767);
         r.load_w = (int16_t)constrain(e.load_power, -32767, 32767);
     }
     _slot.reset();
-    r.soc   = (uint8_t)e.batt_soc;
     r.flags = 0x01;
 
     bool push_ok;
@@ -200,31 +175,15 @@ void Recorder::closeSlot(const EnergyData& e, uint32_t record_ts, bool solar_act
 }
 
 // ── Cierre de la hora ─────────────────────────────────────────────────────
-void Recorder::closeHour(const EnergyData& e, const struct tm& now_tm, int new_hour) {
-    // Hora que se cierra y día local al que pertenece (a las 00:00 es AYER)
-    struct tm mid = now_tm;
-    if (new_hour == 0) mid.tm_mday--;   // mktime() normaliza mday=0 al último día del mes anterior
-    mid.tm_hour = _cur_hour;
-    mid.tm_min = 0; mid.tm_sec = 0; mid.tm_isdst = -1;
-    struct tm mid_day = mid;
-    mid_day.tm_hour = 0; mid_day.tm_isdst = -1;
-    const uint32_t mid_dep = (uint32_t)mktime(&mid_day);
+void Recorder::closeHour(uint32_t new_hour_ep) {
+    // DEYE-01: totales diarios del día al que pertenece la hora que se cierra (última
+    // lectura buena), no la última lectura a secas: a medianoche puede ser un fallo o ya
+    // la del día nuevo con los contadores a cero.
+    const DailyStats* hd = _dtrack.forDay(local_midnight_of(_cur_hour_ep));
 
-    // DEYE-01: totales diarios de ESE día (última lectura buena), no la última
-    // lectura a secas: a medianoche puede ser un fallo o ya la del día nuevo con
-    // los contadores a cero.
-    const DailyStats* hd = _dtrack.forDay(mid_dep);
-
-    if (_acc_n > 0 && _snap_valid && hd) {
-        const uint16_t cur_pv   = kwh_to_10wh(hd->pv_kwh);
-        const uint16_t cur_exp  = kwh_to_10wh(hd->export_kwh);
-        const uint16_t cur_imp  = kwh_to_10wh(hd->import_kwh);
-        const uint16_t cur_load = kwh_to_10wh(hd->load_kwh);
-        const uint16_t cur_bchg = kwh_to_10wh(hd->batt_charge_kwh);
-        const uint16_t cur_bdis = kwh_to_10wh(hd->batt_discharge_kwh);
-
+    if (_acc_n > 0 && hd) {
         HourlyRecord hr{};
-        hr.hour_epoch   = (uint32_t)mktime(&mid);
+        hr.hour_epoch   = _cur_hour_ep;
         hr.avg_pv_w     = (int16_t)(_acc_pv   / _acc_n);
         hr.avg_grid_w   = (int16_t)(_acc_grid / _acc_n);
         hr.avg_batt_w   = (int16_t)(_acc_batt / _acc_n);
@@ -232,48 +191,25 @@ void Recorder::closeHour(const EnergyData& e, const struct tm& now_tm, int new_h
         hr.soc_end      = _acc_soc;
         hr.sample_count = (uint8_t)min(_acc_n, 255);
         hr.flags        = 0x01;
-        hr.day_pv       = cur_pv;
-        hr.day_export   = cur_exp;
-        hr.day_import   = cur_imp;
-        hr.day_load     = cur_load;
-        hr.day_bchg     = cur_bchg;
-        hr.day_bdis     = cur_bdis;
-        {
-            FlashGuard g;
-            Cache.pushHourly(hr);
-        }
-
-        _snap_pv   = cur_pv;   _snap_exp  = cur_exp;
-        _snap_imp  = cur_imp;  _snap_load = cur_load;
-        _snap_bchg = cur_bchg; _snap_bdis = cur_bdis;
+        hr.day_pv       = kwh_to_10wh(hd->pv_kwh);
+        hr.day_export   = kwh_to_10wh(hd->export_kwh);
+        hr.day_import   = kwh_to_10wh(hd->import_kwh);
+        hr.day_load     = kwh_to_10wh(hd->load_kwh);
+        hr.day_bchg     = kwh_to_10wh(hd->batt_charge_kwh);
+        hr.day_bdis     = kwh_to_10wh(hd->batt_discharge_kwh);
+        FlashGuard g;
+        Cache.pushHourly(hr);
     }
 
     _acc_pv = _acc_grid = _acc_batt = _acc_load = 0;
     _acc_n  = 0;
-    _cur_hour = new_hour;
-
-    // DailyRecord parcial al cambio de hora (requiere una lectura diaria buena de
-    // HOY: a las 00:00 aún puede ser la de ayer)
-    struct tm today_tm = now_tm;
-    today_tm.tm_hour = 0; today_tm.tm_min = 0;
-    today_tm.tm_sec  = 0; today_tm.tm_isdst = -1;
-    const uint32_t dep_now = (uint32_t)mktime(&today_tm);
-    const DailyStats* td = _dtrack.forDay(dep_now);
-    if (td) {
-        DailyRecord dr = daily_from_stats(dep_now, *td, _soc_start_of_day,
-                                          (uint8_t)e.batt_soc, 0x01);
-        FlashGuard g;
-        Cache.pushDaily(dr);
-    }
+    _cur_hour_ep = new_hour_ep;
 }
 
 // ── Cierre del día ────────────────────────────────────────────────────────
-void Recorder::closeDay(const EnergyData& e, const struct tm& now_tm) {
-    struct tm yesterday = now_tm;
-    yesterday.tm_mday--;   // mktime() normaliza mday=0 al último día del mes anterior
-    yesterday.tm_hour = 0; yesterday.tm_min = 0;
-    yesterday.tm_sec  = 0; yesterday.tm_isdst = -1;
-    const uint32_t dep_yesterday = (uint32_t)mktime(&yesterday);
+void Recorder::closeDay(const EnergyData& e, uint32_t new_day_ep) {
+    // El día que se cierra es el último con lecturas: tras una parada larga puede no ser ayer
+    const uint32_t dep_yesterday = _cur_day_ep;
 
     HourlyRecord last_hr{};
     bool got_hr;
@@ -308,5 +244,5 @@ void Recorder::closeDay(const EnergyData& e, const struct tm& now_tm) {
     }
 
     _soc_start_of_day = (uint8_t)e.batt_soc;
-    _cur_day = now_tm.tm_mday;
+    _cur_day_ep = new_day_ep;
 }

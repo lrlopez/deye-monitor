@@ -216,8 +216,7 @@ void solarmanTask(void* /*pv*/) {
 
         // ── Grabación del histórico ───────────────────────────────────────
         if (now_ep >= NTP_VALID_EPOCH) {
-            Recorder::Result res = recorder.onSample(local_e, local_d, now_ep,
-                                                     alerts.solarActive());
+            Recorder::Result res = recorder.onSample(local_e, now_ep, alerts.solarActive());
             if (res.startup_done_now) alerts.restoreSolarState(now_ep);
             // Resetear el estado solar al cambiar de día: de noche no hay producción
             if (res.day_changed)      alerts.onNewDay();
