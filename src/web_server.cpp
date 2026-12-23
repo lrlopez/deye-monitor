@@ -1651,8 +1651,9 @@ async function loadDay(dateStr, incremental = false) {
     const hasRecords = data.records && data.records.length > 0;
     appendData(data.records);
 
-    // Mostrar overlay "sin datos" solo en cargas completas
-    if (!incremental) showNoData(!hasRecords);
+    // "Sin datos" aparece solo en cargas completas; se quita en cuanto llega algo (p. ej. tras medianoche)
+    if (hasRecords) showNoData(false);
+    else if (!incremental) showNoData(true);
 
     // Actualizar donuts siempre (también en incrementales)
     if (data.daily) {
