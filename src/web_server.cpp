@@ -1076,7 +1076,7 @@ static void handle_update_get() {
   <input type="file" id="fw" accept=".bin" required>
   <div id="progress"><div id="bar"></div></div>
   <div id="msg">Elige un fichero y pulsa Actualizar</div>
-  <button type="button" onclick="upload();">&#8593; Actualizar</button>
+  <button type="button" id="up-btn" onclick="upload();">&#8593; Actualizar</button>
 </form>
 <a href="/">&#8592; Volver al dashboard</a>
 <script>
@@ -1098,6 +1098,9 @@ sysLoad();setInterval(sysLoad,10000);
 function upload(){
   const f=document.getElementById('fw').files[0];
   if(!f){alert('Elige un fichero .bin');return;}
+  const btn=document.getElementById('up-btn');
+  btn.disabled=true;                             // un segundo envío chocaría con este
+  document.getElementById('bar').style.background='#2ecc71';
   const fd=new FormData();fd.append('firmware',f);
   const xhr=new XMLHttpRequest();
   xhr.open('POST','/update');
@@ -1112,15 +1115,18 @@ function upload(){
   xhr.onload=()=>{
     if(xhr.status===200){
       document.getElementById('msg').textContent=
-        'OK – el dispositivo se reiniciará ahora.';
-      document.getElementById('bar').style.background='#2ecc71';
+        'OK – el dispositivo se está reiniciando. Esta página se recargará sola.';
+      ghWaitReboot();
     } else {
       document.getElementById('msg').textContent='Error: '+xhr.responseText;
       document.getElementById('bar').style.background='#e74c3c';
+      btn.disabled=false;
     }
   };
   xhr.onerror=()=>{
     document.getElementById('msg').textContent='Error de red.';
+    document.getElementById('bar').style.background='#e74c3c';
+    btn.disabled=false;
   };
   xhr.send(fd);
 }
@@ -1199,18 +1205,21 @@ function ghRender(s){
 async function ghPoll(){
   clearTimeout(ghTimer);
   try{
-    const s=await ghFetch('/api/fw/status'); ghRender(s);
+    const s=await ghFetch('/api/fw/status');
+    // Solo se vuelve a «idle» al arrancar: se instaló y reinició sin que llegáramos a ver «installed»
+    if(ghBusy&&s.state==='idle'){ location.reload(); return; }
+    ghRender(s);
     if(s.state==='checking'||s.state==='downloading') ghTimer=setTimeout(ghPoll,s.state==='downloading'?700:1000);
   }catch(e){
-    // Durante la descarga un fallo puntual de red no debe cortar el seguimiento
-    if(ghBusy){ ghTimer=setTimeout(ghPoll,1500); }
-    else $('gh-msg').textContent='Sin respuesta del dispositivo ('+e.message+')';
+    // Durante la consulta o la descarga un fallo puntual de red no debe cortar el seguimiento
+    if(ghBusy||(ghLast&&ghLast.state==='checking')){ ghTimer=setTimeout(ghPoll,1500); }
+    else{ $('gh-msg').textContent='Sin respuesta del dispositivo ('+e.message+')'; $('gh-check').disabled=false; }
   }
 }
 async function ghCheck(){
-  ghArmed=false;
+  ghArmed=false; clearTimeout(ghTimer); $('gh-check').disabled=true;
   try{ ghRender(await ghFetch('/api/fw/check','POST')); ghTimer=setTimeout(ghPoll,800); }
-  catch(e){ $('gh-msg').textContent='Error: '+e.message; }
+  catch(e){ $('gh-msg').textContent='Error: '+e.message; $('gh-check').disabled=false; }
 }
 async function ghInstall(){
   // Doble confirmación: el primer clic arma el botón, el segundo instala
@@ -1219,9 +1228,10 @@ async function ghInstall(){
     setTimeout(()=>{ if(ghArmed){ ghArmed=false; if(ghLast) ghRender(ghLast); } },8000);
     return;
   }
-  ghArmed=false; ghBusy=true;
+  ghArmed=false; ghBusy=true; $('gh-install').disabled=true;
   try{ ghRender(await ghFetch('/api/fw/install?tag='+encodeURIComponent(ghSelTag()),'POST')); ghTimer=setTimeout(ghPoll,700); }
-  catch(e){ ghBusy=false; $('gh-msg').textContent='Error: '+e.message; }
+  catch(e){ ghBusy=false; if(ghLast) ghRender(ghLast); $('gh-msg').textContent='Error: '+e.message; }
+  $('gh-install').disabled=false;                // si se está instalando, ghRender ya lo ha ocultado
 }
 function ghWaitReboot(){
   // Esperar a que el dispositivo vuelva a responder y recargar con la versión nueva

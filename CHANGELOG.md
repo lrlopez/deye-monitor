@@ -26,6 +26,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Potencias de Mi instalación**: los medidores del panel cambian de escala al guardar, sin esperar a un reinicio.
 - **Gráfica web**: al cambiar de día deprisa la vista podía volver sola a hoy o mezclar datos de dos días, y «Sin datos» se quedaba sobre la gráfica si la página estaba abierta a medianoche.
 - **Control web**: un corte de red al aplicar un perfil dejaba los botones bloqueados; ahora reintenta y muestra el resultado.
+- **Página `/update`**: se podía enviar el fichero dos veces, y «Buscar» quedaba desactivado si fallaba la red. Tras actualizar, la página se recarga sola.
 - **Calendario**: los días con datos se desplazaban un día tras la medianoche.
 - **Avisos en pantalla**: uno nuevo podía cerrarse antes de tiempo por el temporizador del anterior.
 - **Web**: las notificaciones del navegador dejaban de llegar tras reiniciar el equipo, y el histórico diario fallaba en los rangos que cruzan un cambio de hora.
