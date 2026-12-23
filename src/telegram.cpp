@@ -9,6 +9,7 @@
 #include "battery_estimate.h"
 #include "inv_remote.h"
 #include "indoor_sensor.h"
+#include "safe_serial.h"
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
 #include <ArduinoJson.h>
@@ -632,6 +633,30 @@ public:
         return n;
     }
 };
+
+// Reintentos del primer mensaje de una cola: 5 s, 10 s, 20 s… hasta 5 min entre intentos.
+struct SendRetry {
+    uint8_t  fails   = 0;
+    uint32_t last_ms = 0;
+    uint32_t waitMs() const { return fails >= 7 ? 300000UL : 5000UL << (fails - 1); }
+    bool due() const { return fails == 0 || millis() - last_ms >= waitMs(); }
+};
+
+// Envía un mensaje. true = ya se puede sacar de la cola (enviado, o descartado tras ~40 min de
+// intentos). A partir del tercero va sin formato: si lo que Telegram rechaza es el Markdown, llega igual.
+bool send_or_retry(UniversalTelegramBot& bot, const char* chat_id, const String& text, SendRetry& r) {
+    static constexpr uint8_t PLAIN_AFTER = 2, GIVE_UP = 13;
+    if (bot.sendMessage(chat_id, text, r.fails >= PLAIN_AFTER ? "" : "Markdown")) { r = SendRetry(); return true; }
+    r.fails++;
+    r.last_ms = millis();
+    if (r.fails < GIVE_UP) {
+        APP_LOGW("Bot", "Envío fallido (%u); se reintenta en %lu s", (unsigned)r.fails, (unsigned long)(r.waitMs() / 1000));
+        return false;
+    }
+    APP_LOGW("Bot", "Mensaje descartado tras %u intentos", (unsigned)r.fails);
+    r = SendRetry();
+    return true;
+}
 }  // namespace
 
 // ── Tarea FreeRTOS ────────────────────────────────────────────────────────
@@ -688,6 +713,7 @@ void TelegramBot::task(void* pv) {
     DBGSERIAL.println("[Bot] Iniciado y escuchando comandos.");
 
     uint32_t last_poll = 0;
+    SendRetry alert_retry, msg_retry;
 
     for (;;) {
         // Durante la consulta o la instalación de firmware se cierra la conexión TLS del bot: libera
@@ -698,33 +724,42 @@ void TelegramBot::task(void* pv) {
             continue;
         }
 
+        // Sin conexión, los avisos y las respuestas esperan en su cola
+        const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000L &&
+                            self->isConfigured();
+
         // ── Procesar alertas proactivas de la cola ────────────────────────
+        // Se miran sin sacarlas (peek): solo salen de la cola una vez enviadas o descartadas
         AlertMsg alert{};
-        while (xQueueReceive(self->_alert_queue, &alert, 0) == pdTRUE) {
-            if (WiFi.status() != WL_CONNECTED) break;
-            if (time(nullptr) < 1700000000UL) break;
+        while (online && alert_retry.due() && xQueuePeek(self->_alert_queue, &alert, 0) == pdTRUE) {
             if (!self->isSilenced()) {
                 String msg = self->fmtAlert(alert);
-                bot.sendMessage(self->_chat_id, msg, "Markdown");
+                const time_t now = time(nullptr);
+                if (alert.ts && now - (time_t)alert.ts >= 300) {     // salió tarde: decir de cuándo es
+                    char when[48];
+                    time_t t = (time_t)alert.ts;
+                    struct tm lt; localtime_r(&t, &lt);
+                    strftime(when, sizeof(when), "\n\n🕒 Ocurrió el %d/%m a las %H:%M", &lt);
+                    msg += when;
+                }
+                if (!send_or_retry(bot, self->_chat_id, msg, alert_retry)) break;
                 vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
             }
+            xQueueReceive(self->_alert_queue, &alert, 0);
         }
 
         String* msg_ptr = nullptr;
-        while (xQueueReceive(self->_message_queue, &msg_ptr, 0) == pdTRUE) {
+        while (online && msg_retry.due() && xQueuePeek(self->_message_queue, &msg_ptr, 0) == pdTRUE) {
             if (msg_ptr != nullptr) {
-                if (WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000UL) {
-                    bot.sendMessage(self->_chat_id, *msg_ptr, "Markdown");
-                    vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
-                }
-                delete msg_ptr; // Liberamos la memoria del String dinámico
+                if (!send_or_retry(bot, self->_chat_id, *msg_ptr, msg_retry)) break;
+                vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
             }
+            xQueueReceive(self->_message_queue, &msg_ptr, 0);
+            delete msg_ptr; // Liberamos la memoria del String dinámico
         }
 
         // ── Polling de mensajes entrantes cada 1 segundo ──────────────────
-        if (millis() - last_poll >= 1000 &&
-            WiFi.status() == WL_CONNECTED &&
-            time(nullptr) > 1700000000UL) {
+        if (online && millis() - last_poll >= 1000) {
             last_poll = millis();
 
             int n = bot.getUpdates(bot.last_message_received + 1);
@@ -764,7 +799,8 @@ void TelegramBot::setCredentials(const char* token, const char* chat_id) {
 
 bool TelegramBot::enqueueAlert(AlertType type, int32_t value) {
     if (!_alert_queue) return false;
-    AlertMsg msg{type, value};
+    const time_t now = time(nullptr);
+    AlertMsg msg{type, value, now > 1700000000 ? (uint32_t)now : 0};
     return xQueueSend(_alert_queue, &msg, 0) == pdTRUE;
 }
 

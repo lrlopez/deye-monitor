@@ -422,6 +422,8 @@ UniversalTelegramBot bot(token, client);
 Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 `BATT_LOW`, `BATT_RECOVERED`, `SOLAR_START`, `SOLAR_STOP`, `LOGGER_FAIL`, `GRID_OUTAGE`, `GRID_RESTORED`, `TEST`
 
+Un mensaje solo sale de su cola cuando se ha enviado (`xQueuePeek` + `send_or_retry()`: 5 s doblando hasta 5 min, 13 intentos, sin Markdown desde el tercero); `AlertMsg::ts` es la hora del suceso, que se añade si sale con ≥5 min de retraso.
+
 ---
 
 ## NVS (namespace "cfg")

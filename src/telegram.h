@@ -22,6 +22,7 @@ enum class AlertType : uint8_t {
 struct AlertMsg {
     AlertType type;
     int32_t   value;
+    uint32_t  ts;       // cuándo ocurrió (epoch; 0 = reloj sin sincronizar)
 };
 
 // ── TelegramBot ───────────────────────────────────────────────────────────

@@ -62,6 +62,10 @@ configurado.
 Los avisos se disparan **una sola vez** cuando se da la condición, y no se repiten hasta que esta se
 recupera. Con la casilla de cada tipo en la configuración eliges cuáles recibes.
 
+Si en ese momento no hay internet (lo normal en un corte de luz), el aviso **espera** y se envía al
+recuperar la conexión, con la hora a la que ocurrió. Si se apaga el equipo, los avisos en espera se
+pierden.
+
 | Aviso | Cuándo salta | Cuándo se da por recuperado |
 |---|---|---|
 | **Aviso de batería** | El nivel baja del umbral de aviso (25 % por defecto). | Al subir 5 puntos por encima de ese umbral. |
