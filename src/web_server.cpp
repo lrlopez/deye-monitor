@@ -36,6 +36,7 @@ static SemaphoreHandle_t  s_mutex   = nullptr;
 static const EnergyData*  s_energy  = nullptr;
 static const DailyStats*  s_daily   = nullptr;
 static bool               s_ota_authed = false;
+static bool               s_ota_started = false;   // la subida en curso ha abierto Update (si no, no se toca: puede ser de otra)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rate-limit de autenticación — contador global (dispositivo de un solo
@@ -1819,7 +1820,7 @@ static void handle_update_post() {
         return;
     }
     s_ota_authed = false;           // vale para una sola subida: un POST posterior sin fichero no la hereda
-    if (Update.hasError()) return;
+    if (!s_ota_started || Update.hasError()) return;   // handle_upload() ya ha respondido
     server.sendHeader("Connection", "close");
     server.send(200, "text/plain", "OK");
     Store.flush();
@@ -1866,21 +1867,27 @@ static void handle_upload() {
         // Pedir overlay OTA a Core 1 y esperar confirmación antes de tocar flash
         extern volatile bool g_ota_request;
         extern volatile bool g_ota_active;
+        s_ota_started = false;
+        if (g_ota_request || g_ota_active) {
+            DBGSERIAL.println("[OTA] Rechazado: hay otra actualización en curso");
+            return;                 // se responde al terminar de recibir (UPLOAD_FILE_END)
+        }
         g_ota_request = true;
         uint32_t t0 = millis();
         while (!g_ota_active && (millis() - t0 < 1500)) delay(10);
         s_ota_env = FwEnvScanner(fw_env_marker() + FW_ENV_MARK_PREFIX_LEN);
         s_ota_model = FwModelScanner();
         s_ota_model_bad = false;
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        s_ota_started = Update.begin(UPDATE_SIZE_UNKNOWN);
+        if (!s_ota_started) {
             DBGSERIAL.print("[OTA] Error al iniciar: ");
             Update.printError(DBGSERIAL);
             g_ota_cancel = true;    // descongelar la pantalla (antes quedaba congelada hasta reiniciar)
         }
 
     } else if (upload.status == UPLOAD_FILE_WRITE) {
-        if (!s_ota_authed) return;
-        if (s_ota_model_bad) return;           // ya rechazada: se sigue recibiendo, pero no se escribe más
+        if (!s_ota_authed || !s_ota_started) return;
+        if (s_ota_model_bad) return;          // ya rechazada: se sigue recibiendo, pero no se escribe más
         if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
             DBGSERIAL.print("[OTA] Error escribiendo: ");
             Update.printError(DBGSERIAL);
@@ -1892,6 +1899,10 @@ static void handle_upload() {
 
     } else if (upload.status == UPLOAD_FILE_END) {
         if (!s_ota_authed) return;
+        if (!s_ota_started) {
+            server.send(409, "text/plain", "No se ha podido iniciar la actualización (¿hay otra en curso?). No se ha instalado nada.");
+            return;
+        }
         // La imagen debe ser de esta placa: el chip y la cabecera no distinguen las dos JC1060P470.
         // Se decide ANTES de Update.end(), que es lo que la deja como próximo arranque.
         if (s_ota_env.result() == FwEnvCheck::MISMATCH) {
@@ -1927,6 +1938,17 @@ static void handle_upload() {
             server.send(500, "text/plain",
                         String("Error OTA: ") + Update.errorString());
         }
+
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        // Conexión cortada a mitad de la subida: aquí no se llama a handle_update_post(). Sin esto la
+        // pantalla quedaba congelada y las subidas siguientes fallaban hasta reiniciar.
+        if (!s_ota_authed) return;
+        s_ota_authed = false;
+        if (!s_ota_started) return;
+        s_ota_started = false;
+        DBGSERIAL.println("[OTA] Subida interrumpida: no se ha instalado nada");
+        Update.abort();
+        g_ota_cancel = true;
     }
 }
 

@@ -11,6 +11,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Restaurar una copia del historial no funcionaba**: el fichero se recibía entero, pero se rechazaba siempre como incompleto.
 - **Historial tras un corte de luz**: los registros guardados desde la última actualización del índice (hasta una hora) se daban por perdidos y se sobrescribían; ahora se recuperan al arrancar. Un error pasajero al leer el índice ya no borra el historial, y una escritura fallida no deja un hueco.
 - **Horas y días mal atribuidos** en el historial al arrancar cerca de un cambio de hora o de día, tras varias horas sin datos o en los cambios de horario de verano, y totales a cero que podían pisar los buenos.
+- **Subida de firmware interrumpida**: si se cortaba la conexión, la pantalla quedaba congelada y no se podía volver a subir hasta reiniciar.
 - **Contraseña en `/update` e importación del historial**: una autorización anterior servía para una segunda petición sin contraseña, que podía reiniciar el equipo.
 
 ## [v4.12.0] - 2026-12-22
