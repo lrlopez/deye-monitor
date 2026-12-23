@@ -22,6 +22,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Reinicios con la gráfica web abierta**: una descarga lenta del histórico podía bloquear la pantalla hasta que saltaba la protección.
 - **Actualización desde GitHub**: antes de descargar se libera la memoria del bot de Telegram; en la Sunton podía faltar.
 - **IP del datalogger redescubierta**: al guardarla se deshacían los ajustes cambiados desde el arranque.
+- **Ajustes deshechos al guardar en la pantalla**: Configuración mostraba los valores del arranque y, al guardar cualquier cosa, pisaba lo cambiado después desde `/admin` o Telegram. Ahora se actualiza sola y solo guarda las secciones modificadas.
 - **Calendario**: los días con datos se desplazaban un día tras la medianoche.
 - **Avisos en pantalla**: uno nuevo podía cerrarse antes de tiempo por el temporizador del anterior.
 - **Web**: las notificaciones del navegador dejaban de llegar tras reiniciar el equipo, y el histórico diario fallaba en los rangos que cruzan un cambio de hora.

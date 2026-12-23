@@ -248,6 +248,7 @@ void StorageManager::saveMqttConfig(const MqttConfig& c) {
     p.putString("mq_pref", c.prefix);
     p.putBool("mq_prof", c.allow_profile);
     p.end();
+    _cfg_ver++;
 }
 
 uint8_t StorageManager::loadTimezone() {
@@ -292,6 +293,7 @@ void StorageManager::saveWeatherConfig(const WeatherConfig& c) {
     if (c.place[0]) p.putString("wx_place", c.place); else p.remove("wx_place");
     p.end();
     _wx_ver++;
+    _cfg_ver++;
 }
 
 bool StorageManager::loadClockMode() {
@@ -308,6 +310,7 @@ void StorageManager::saveClockMode(bool enabled) {
     p.begin(NS_CFG, false);
     p.putBool("ui_clock", enabled);
     p.end();
+    _cfg_ver++;
 }
 
 bool StorageManager::loadInvWritable() {
@@ -477,7 +480,7 @@ void StorageManager::loadConfig(AppConfig& out) {
     out = c.cfg;
 }
 void StorageManager::saveConfig(const AppConfig& cfg) {
-    CacheLock l; writeConfigNvs(cfg); cache().cfg_ok = false;
+    CacheLock l; writeConfigNvs(cfg); cache().cfg_ok = false; _cfg_ver++;
 }
 
 ChartConfig StorageManager::loadChartConfig() {
@@ -486,7 +489,7 @@ ChartConfig StorageManager::loadChartConfig() {
     return c.chart;
 }
 void StorageManager::saveChartConfig(const ChartConfig& cfg) {
-    CacheLock l; writeChartConfigNvs(cfg); cache().chart_ok = false;
+    CacheLock l; writeChartConfigNvs(cfg); cache().chart_ok = false; _cfg_ver++;
 }
 
 TelegramConfig StorageManager::loadTelegramConfig() {
@@ -495,7 +498,7 @@ TelegramConfig StorageManager::loadTelegramConfig() {
     return c.tg;
 }
 void StorageManager::saveTelegramConfig(const TelegramConfig& cfg) {
-    CacheLock l; writeTelegramConfigNvs(cfg); cache().tg_ok = false;
+    CacheLock l; writeTelegramConfigNvs(cfg); cache().tg_ok = false; _cfg_ver++;
 }
 
 BacklightConfig StorageManager::loadBacklightConfig() {
@@ -504,7 +507,7 @@ BacklightConfig StorageManager::loadBacklightConfig() {
     return c.bl;
 }
 void StorageManager::saveBacklightConfig(const BacklightConfig& cfg) {
-    CacheLock l; writeBacklightConfigNvs(cfg); cache().bl_ok = false;
+    CacheLock l; writeBacklightConfigNvs(cfg); cache().bl_ok = false; _cfg_ver++;
 }
 
 String StorageManager::loadAdminPassword() {
