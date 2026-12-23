@@ -462,12 +462,16 @@ bool DataStore::pushHourly(const HourlyRecord& r) {
         return false;
     }
 
+    // Como en push(): el anillo solo avanza si la escritura ha ido bien
     uint32_t phys = _hrly.nextWritePhys();
-    _hrly.commitPush();
-    _hrly_eps[phys] = r.hour_epoch;
     bool ok = writeFile(_f_hrly, phys, &r, sizeof(r));
-    if (ok) saveMeta();
+    if (ok) {
+        _hrly.commitPush();
+        _hrly_eps[phys] = r.hour_epoch;
+        saveMeta();
+    }
     xSemaphoreGive(_mutex);
+    if (!ok) { DBGSERIAL.println("[Store] pushHourly FALLO escritura"); return false; }
 
     DBGSERIAL.printf("[Hourly] %08lu guardado: pv=%dW grid=%dW bat=%dW load=%dW soc=%d%% n=%d\n",
                   (unsigned long)r.hour_epoch,
@@ -491,19 +495,23 @@ bool DataStore::pushDaily(const DailyRecord& r) {
     if (existing >= 0) {
         // Actualización in situ: head/count no cambian, la meta sigue válida
         // (DEYE-03: evita reescribir /meta2.bin en cada actualización horaria)
-        writeFile(_f_day, physIdx(_day, (uint32_t)existing), &r, sizeof(r));
+        const bool upd = writeFile(_f_day, physIdx(_day, (uint32_t)existing), &r, sizeof(r));
         currentDaily = r;
         xSemaphoreGive(_mutex);
-        return true;
+        if (!upd) DBGSERIAL.println("[Store] pushDaily FALLO escritura");
+        return upd;
     }
 
     uint32_t phys = _day.nextWritePhys();
-    _day.commitPush();
-    _day_eps[phys] = r.day_epoch;
     bool ok = writeFile(_f_day, phys, &r, sizeof(r));
-    if (ok) saveMeta();
+    if (ok) {
+        _day.commitPush();
+        _day_eps[phys] = r.day_epoch;
+        saveMeta();
+    }
     currentDaily = r;
     xSemaphoreGive(_mutex);
+    if (!ok) { DBGSERIAL.println("[Store] pushDaily FALLO escritura"); return false; }
 
     DBGSERIAL.printf("[Daily] %08lu guardado: pv=%.1f exp=%.1f imp=%.1f load=%.1f kWh\n",
                   (unsigned long)r.day_epoch,
