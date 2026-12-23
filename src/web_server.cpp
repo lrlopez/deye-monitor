@@ -758,6 +758,7 @@ setInterval(clock,1000);
     var url = '/api/alerts' + (lastAlertId!==null ? ('?since_id='+lastAlertId) : '');
     fetch(url).then(function(r){return r.json();}).then(function(d){
       if (lastAlertId === null) { lastAlertId = d.last_id; return; } // no avisar del histórico al abrir
+      if (d.last_id < lastAlertId) { lastAlertId = 0; pollAlerts(); return; } // el equipo se ha reiniciado: los id vuelven a empezar
       (d.alerts||[]).forEach(function(a){
         lastAlertId = a.id;
         if (Notification.permission === 'granted')
