@@ -932,9 +932,14 @@ const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function msg(t,c){const m=$('msg');m.textContent=t;m.className=c||'';}
 async function load(){
-  try{const r=await fetch('/api/inv/profiles',{cache:'no-store'});D=await r.json();}catch(e){msg('No se pudo leer la lista de perfiles.','warn');return;}
+  try{D=await getJ('/api/inv/profiles',{cache:'no-store'});}catch(e){msg('No se pudo leer la lista de perfiles. Reintentando…','warn');return false;}
   draw();
   const h=+location.hash.slice(1);if(h&&!open)prev(h);   // /control#2 abre la revisión del perfil 2
+  return true;
+}
+async function getJ(u,o){
+  const r=await fetch(u,o);
+  return r.json();
 }
 function draw(){
   const s=D.state||{};
@@ -954,7 +959,9 @@ function draw(){
 }
 async function prev(n){
   open=n;
-  const r=await fetch('/api/inv/preview?p='+n,{cache:'no-store'});const j=await r.json();
+  let j;
+  try{j=await getJ('/api/inv/preview?p='+n,{cache:'no-store'});}
+  catch(e){msg('Sin respuesta del equipo. Vuelve a pulsar «Revisar cambios».','warn');return;}
   const el=$('pv'+n);
   if(j.code==='ok'||j.code==='busy'){
     $('b'+n).style.display='none';
@@ -965,16 +972,21 @@ async function prev(n){
 }
 async function apply(n){
   document.querySelectorAll('button').forEach(b=>b.disabled=true);
-  const r=await fetch('/api/inv/apply?p='+n,{method:'POST'});const j=await r.json();
+  let j;
+  try{j=await getJ('/api/inv/apply?p='+n,{method:'POST'});}
+  catch(e){lost();return;}      // no se sabe si llegó: lo dirá el estado cuando vuelva la conexión
   if(j.code==='ok'){msg('Pedido. Esperando al inversor…');poll();}
-  else{msg(j.message+(j.detail?' '+j.detail:''),j.code==='nochange'?'ok':'warn');setTimeout(load,1500);}
+  else{msg(j.message+(j.detail?' '+j.detail:''),j.code==='nochange'?'ok':'warn');setTimeout(poll,1500);}
 }
+function lost(){msg('Sin conexión con el equipo. Reintentando…','warn');setTimeout(poll,3000);}
+// Sigue hasta que el equipo termina y la lista se vuelve a dibujar (con los botones activos)
 async function poll(){
-  const r=await fetch('/api/inv/status',{cache:'no-store'});const s=await r.json();
-  if(s.pending){setTimeout(poll,2000);return;}
-  await load();
+  let s;
+  try{s=await getJ('/api/inv/status',{cache:'no-store'});}catch(e){lost();return;}
+  if(s.pending){msg('Pedido. Esperando al inversor…');setTimeout(poll,2000);return;}
+  if(!await load())lost();
 }
-load();setInterval(()=>{if(!D||!(D.state||{}).pending)return;load();},5000);
+load();setInterval(()=>{if(D&&!(D.state||{}).pending)return;load();},5000);
 </script></body></html>)=CTL=";
     server.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE_HTML);
 }
