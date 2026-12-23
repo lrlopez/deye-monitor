@@ -24,6 +24,8 @@
 #include "mqtt_ha.h"
 #include "time_utils.h"
 #include "inv_remote.h"
+#include "backlight.h"
+#include "telegram.h"
 
 extern uint32_t      g_uptime_start;   // main.cpp: millis() en el arranque
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
@@ -2535,7 +2537,8 @@ static void handle_admin_post() {
     Storage.saveConfig(cfg);
     Storage.saveChartConfig(ccfg);
     Storage.saveTelegramConfig(tgcfg);
-    Storage.saveBacklightConfig(blcfg);
+    Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);   // sin reiniciar, como desde la pantalla
+    Backlight.setConfig(blcfg);                            // guarda en NVS y aplica
     clock_mode_set_enabled(server.hasArg("clock_mode"));
     {
         WeatherConfig wc = Storage.loadWeatherConfig();
@@ -2726,7 +2729,8 @@ static void handle_config_import() {
     Storage.saveConfig(cfg);
     Storage.saveChartConfig(ccfg);
     Storage.saveTelegramConfig(tgcfg);
-    Storage.saveBacklightConfig(blcfg);
+    Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);
+    Backlight.setConfig(blcfg);
     if (doc["ui_clock_mode"].is<bool>()) clock_mode_set_enabled(doc["ui_clock_mode"]);
     {
         WeatherConfig wc = Storage.loadWeatherConfig();

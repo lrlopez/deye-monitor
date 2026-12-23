@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Telegram y el brillo se aplican al guardar en `/admin`** o al restaurar una copia de la configuración, sin reiniciar. El bot también arranca sin reiniciar la primera vez que se configura.
+
 ### Corregido
 
 - **Restaurar una copia del historial no funcionaba**: el fichero se recibía entero, pero se rechazaba siempre como incompleto.

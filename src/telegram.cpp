@@ -724,6 +724,12 @@ void TelegramBot::task(void* pv) {
             continue;
         }
 
+        if (self->_cred_changed) {          // credenciales cambiadas desde la pantalla o la web
+            self->_cred_changed = false;
+            client.stop();
+            bot.updateToken(self->_token);
+        }
+
         // Sin conexión, los avisos y las respuestas esperan en su cola
         const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000L &&
                             self->isConfigured();
@@ -782,8 +788,11 @@ void TelegramBot::task(void* pv) {
 // ── API pública ───────────────────────────────────────────────────────────
 void TelegramBot::begin(const char* token, const char* chat_id) {
     setCredentials(token, chat_id);
-    _alert_queue = xQueueCreate(16, sizeof(AlertMsg));
+}
+
+void TelegramBot::startTask() {
     _message_queue = xQueueCreate(16, sizeof(String *));
+    _alert_queue   = xQueueCreate(16, sizeof(AlertMsg));
     xTaskCreatePinnedToCore(task, "telegram_bot",
                              16384,   // 16 KB: UniversalTelegramBot + ArduinoJson
                              this, 1, nullptr, 0);
@@ -795,6 +804,9 @@ void TelegramBot::setCredentials(const char* token, const char* chat_id) {
                          strlen(token), sizeof(_token) - 1);
     strncpy(_token,   token,   sizeof(_token)   - 1);
     strncpy(_chat_id, chat_id, sizeof(_chat_id) - 1);
+    _cred_changed = true;
+    // Configurado por primera vez con el equipo en marcha: antes no funcionaba hasta reiniciar
+    if (!_alert_queue && isConfigured()) startTask();
 }
 
 bool TelegramBot::enqueueAlert(AlertType type, int32_t value) {
