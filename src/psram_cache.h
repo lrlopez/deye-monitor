@@ -72,8 +72,6 @@ public:
 private:
     PsramCache() = default;
 
-    static constexpr uint32_t BITMAP_DAYS = STORE_DAYS;
-
     mutable SemaphoreHandle_t _mutex = nullptr;
 
     // Raw
@@ -89,8 +87,6 @@ private:
     uint32_t       _day_count            = 0;
     uint32_t       _oldest_daily_epoch   = 0;   // caché de getOldestDailyEpoch()
 
-    uint8_t* _has_data_bitmap = nullptr;   // Bytes en PSRAM, 1 bit por día
-
     int  _raw_slot_for(uint32_t dep)  const;
     int  _raw_oldest_slot()           const;
     void _raw_load(uint32_t dep);
@@ -101,9 +97,6 @@ private:
 
     void _day_load_all();
     int  _day_find(uint32_t dep) const;
-
-    void _bitmap_set(uint32_t day_epoch, bool has);
-    void _bitmap_build();
 
     static void _bg_task(void* pv);
 };

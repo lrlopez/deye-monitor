@@ -64,7 +64,7 @@ bool PsramCache::begin() {
     }
 
     // ── Carga eager: daily (pequeño, 47 KB) + últimos 7 días raw + hrly ───
-    _day_load_all();   // incluye _bitmap_build() internamente
+    _day_load_all();
 
     // Últimos 7 días en raw y hourly (para UI inmediata)
     for (int i = CACHE_RAW_DAYS-7; i < CACHE_RAW_DAYS; i++)
@@ -131,13 +131,6 @@ void PsramCache::_day_load_all() {
             _oldest_daily_epoch = _day_buf[i].day_epoch;
     DBGSERIAL.printf("[Cache] Daily cargado: %lu registros\n",
                   (unsigned long)_day_count);
-    constexpr size_t BITMAP_BYTES = (BITMAP_DAYS + 7) / 8;
-    _has_data_bitmap = (uint8_t*)heap_caps_malloc(
-        BITMAP_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (_has_data_bitmap) {
-        memset(_has_data_bitmap, 0, BITMAP_BYTES);
-        _bitmap_build();
-    }
 }
 
 int PsramCache::_day_find(uint32_t dep) const {
@@ -169,7 +162,6 @@ void PsramCache::pushDaily(const DailyRecord& r) {
         memmove(_day_buf, _day_buf + 1, (_day_count-1) * sizeof(DailyRecord));
         _day_buf[_day_count-1] = r;
     }
-    _bitmap_set(r.day_epoch, r.flags & 0x01);
     if ((r.flags & 0x01) && (_oldest_daily_epoch == 0 || r.day_epoch < _oldest_daily_epoch))
         _oldest_daily_epoch = r.day_epoch;
     xSemaphoreGiveRecursive(_mutex);
@@ -387,51 +379,12 @@ uint32_t PsramCache::getOldestDailyEpoch() const {
     return _oldest_daily_epoch;
 }
 
-void PsramCache::_bitmap_build() {
-    if (!_has_data_bitmap) return;
-    for (uint32_t i = 0; i < _day_count; i++) {
-        if (_day_buf[i].flags & 0x01)
-            _bitmap_set(_day_buf[i].day_epoch, true);
-    }
-}
-
-void PsramCache::_bitmap_set(uint32_t dep, bool has) {
-    if (!_has_data_bitmap) return;
-    // Usar hoy como referencia: bit N = hace N días
-    uint32_t today = [] {
-        time_t now; time(&now);
-        struct tm t; localtime_r(&now, &t);
-        t.tm_hour = 0; t.tm_min = 0; t.tm_sec = 0; t.tm_isdst = -1;
-        return (uint32_t)mktime(&t);
-    }();
-    if (dep > today) return;
-    uint32_t days_ago = local_days_between(dep, today);
-    if (days_ago >= BITMAP_DAYS) return;
-    uint32_t byte_idx = days_ago / 8;
-    uint32_t bit_idx  = days_ago % 8;
-    if (has) _has_data_bitmap[byte_idx] |=  (1 << bit_idx);
-    else     _has_data_bitmap[byte_idx] &= ~(1 << bit_idx);
-}
-
+// Consulta directa del registro diario en PSRAM (≤730 elementos). No depende de la fecha actual: el
+// antiguo bitmap «hace N días» se desfasaba a medianoche y al arrancar con el reloj en 1970.
 bool PsramCache::dayHasData(uint32_t dep) const {
     xSemaphoreTakeRecursive(_mutex, portMAX_DELAY);
-    bool result;
-    if (!_has_data_bitmap) {
-        DailyRecord dr{};
-        result = const_cast<PsramCache*>(this)->getDaily(dep, dr);
-    } else {
-        time_t now; time(&now);
-        struct tm t; localtime_r(&now, &t);
-        t.tm_hour = 0; t.tm_min = 0; t.tm_sec = 0; t.tm_isdst = -1;
-        uint32_t today = (uint32_t)mktime(&t);
-        if (dep > today) {
-            xSemaphoreGiveRecursive(_mutex);
-            return false;
-        }
-        uint32_t days_ago = local_days_between(dep, today);
-        result = (days_ago < BITMAP_DAYS) &&
-                 ((_has_data_bitmap[days_ago/8] >> (days_ago%8)) & 1);
-    }
+    const int idx = _day_find(dep);
+    const bool result = idx >= 0 && (_day_buf[idx].flags & 0x01);
     xSemaphoreGiveRecursive(_mutex);
     return result;
 }

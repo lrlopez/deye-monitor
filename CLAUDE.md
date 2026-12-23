@@ -234,7 +234,6 @@ Cambiar `STORE_DAYS` cambia la capacidad de los tres ficheros, del índice y de 
 | Hourly | 730 | 547 KB | Eager últimos 7 + background |
 | Daily | 730 | 23 KB | Eager completo en `begin()` |
 | DayIdx | 730 | 6 KB | En `DataStore` |
-| Bitmap has_data | 730 bits | <1 KB | Desde daily cache |
 
 **Total PSRAM usado:** ~1.000 KB aprox. (sin contar buffers de LVGL)
 
@@ -351,7 +350,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 ### Calendar popup
 - Creado sobre `lv_layer_top()` con overlay semitransparente
 - 42 celdas pre-creadas y reutilizadas al navegar meses
-- Color verde = tiene datos (`Cache.dayHasData()` via bitmap O(1))
+- Color verde = tiene datos (`Cache.dayHasData()`, sobre la caché diaria en PSRAM)
 - Días desactivados: futuros y anteriores al primer registro disponible
 - `cache.getOldestDailyEpoch()` para el límite inferior
 
