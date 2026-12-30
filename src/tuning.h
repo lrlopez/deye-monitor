@@ -210,3 +210,15 @@
 #ifndef TUNE_INV_VIEW_READ_TIMEOUT_MS
   #define TUNE_INV_VIEW_READ_TIMEOUT_MS 20000UL // botón Actualizar: sin lectura nueva en este tiempo, se avisa
 #endif
+#ifndef TUNE_SLIDE_MAX_AGE_MS
+  #define TUNE_SLIDE_MAX_AGE_MS     60000UL // antigüedad máxima de la imagen de una pantalla vecina al deslizar (Sunton)
+#endif
+#ifndef TUNE_SLIDE_REFRESH_MS
+  #define TUNE_SLIDE_REFRESH_MS     20000UL // renovación de esas imágenes en reposo
+#endif
+#ifndef TUNE_SLIDE_IDLE_MS
+  #define TUNE_SLIDE_IDLE_MS          400UL // ms sin tocar la pantalla para prepararlas
+#endif
+#ifndef TUNE_SLIDE_IDLE_MAX_MS
+  #define TUNE_SLIDE_IDLE_MAX_MS   120000UL // a partir de aquí sin tocarla no se renuevan
+#endif

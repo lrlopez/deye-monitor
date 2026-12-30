@@ -26,6 +26,7 @@
 #include "ppa_rotate.h"
 #include "rgb_refresh.h"
 #include "dsi_refresh.h"
+#include "slide_cover.h"
 #include "wifi_rx_pool.h"
 #include "tls_psram.h"
 #include "psram_cache.h"
@@ -619,6 +620,7 @@ void setup() {
     lv_obj_update_layout(tv);
     lv_tileview_set_tile(tv, g_tile_dash, LV_ANIM_OFF);
 
+    slide_cover_begin(tv);          // antes que los puntos: la tapa queda debajo de ellos
     pagination_dots_init(g_main_screen, 6);
     pagination_dots_set(TILE_IDX_DASH);
 
@@ -781,6 +783,7 @@ void loop() {
     }
 
     lv_timer_handler();
+    slide_cover_tick();
 
     // ── Detectar toque: reinicia la inactividad del brillo ──
     lv_indev_t* indev = lv_indev_get_next(nullptr);
