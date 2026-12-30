@@ -11,6 +11,7 @@
 #include "daily_tracker.h"
 #include "fw_update_logic.h"
 #include "fw_env_marker.h"
+#include "fw_range.h"
 #include "input_validators.h"
 #include "tz_presets.h"
 #include "energy_metrics.h"
@@ -2181,6 +2182,58 @@ void test_config_export_copies_const_strings() {
     TEST_ASSERT_EQUAL_STRING_LEN("_kwp: 5.5", doc["mal"] | "", 9);   // si falla, la librería ya copia: sobra la conversión
 }
 
+// ── Descarga por trozos (fw_range.h) ──────────────────────────────────────
+void test_fw_range_covers_whole_file() {
+    const uint32_t size = 2873936, chunk = 16384;
+    uint32_t done = 0; int n = 0;
+    FwRange r;
+    while (fw_next_range(done, size, chunk, r)) {
+        TEST_ASSERT_EQUAL_UINT32(done, r.first);
+        TEST_ASSERT_TRUE(r.last - r.first + 1 <= chunk);
+        done = r.last + 1; n++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(size, done);
+    TEST_ASSERT_EQUAL(176, n);
+    TEST_ASSERT_EQUAL_UINT32(size - 1, r.last);
+}
+void test_fw_range_limits() {
+    FwRange r;
+    TEST_ASSERT_FALSE(fw_next_range(0, 0, 16384, r));
+    TEST_ASSERT_FALSE(fw_next_range(100, 100, 16384, r));
+    TEST_ASSERT_FALSE(fw_next_range(0, 100, 0, r));               // 0 = sin trozos
+    TEST_ASSERT_TRUE(fw_next_range(99, 100, 16384, r));
+    TEST_ASSERT_EQUAL_UINT32(99, r.first); TEST_ASSERT_EQUAL_UINT32(99, r.last);
+    TEST_ASSERT_TRUE(fw_next_range(0xFFFFFFF0u, 0xFFFFFFFFu, 16384, r));   // sin desbordar
+    TEST_ASSERT_EQUAL_UINT32(0xFFFFFFFEu, r.last);
+    char b[40];
+    r.first = 16384; r.last = 32767;
+    fw_range_header(r, b, sizeof(b));
+    TEST_ASSERT_EQUAL_STRING("bytes=16384-32767", b);
+}
+void test_fw_content_range_parse() {
+    FwContentRange c;
+    TEST_ASSERT_TRUE(fw_parse_content_range("bytes 0-16383/2873936", c));
+    TEST_ASSERT_EQUAL_UINT32(0, c.first); TEST_ASSERT_EQUAL_UINT32(16383, c.last); TEST_ASSERT_EQUAL_UINT32(2873936, c.total);
+    TEST_ASSERT_TRUE(fw_parse_content_range(" Bytes  5-5/6 ", c));
+    const char* malos[] = {"", "bytes", "bytes 0-1", "bytes */2873936", "bytes 0-1/*", "bytes 5-4/10", "bytes 0-10/10",
+                           "bytes -1/10", "bytes 0-1/10x", "items 0-1/10", "bytes 0-4294967296/4294967297", "bytes0-1/10"};
+    for (unsigned i = 0; i < sizeof(malos) / sizeof(malos[0]); i++)
+        TEST_ASSERT_FALSE_MESSAGE(fw_parse_content_range(malos[i], c), malos[i]);
+    TEST_ASSERT_FALSE(fw_parse_content_range(nullptr, c));
+}
+void test_fw_range_accept() {
+    const FwRange req = {16384, 32767};
+    const FwContentRange ok = {16384, 32767, 100000}, menos = {16384, 20000, 100000}, otro = {0, 16383, 100000},
+                         mas = {16384, 40000, 100000}, tam = {16384, 32767, 99999};
+    TEST_ASSERT_TRUE(fw_range_accept(req, ok, 100000, 16384));
+    TEST_ASSERT_TRUE(fw_range_accept(req, ok, 100000, -1));
+    TEST_ASSERT_TRUE(fw_range_accept(req, menos, 100000, 3617));
+    TEST_ASSERT_FALSE(fw_range_accept(req, ok, 100000, 16383));
+    TEST_ASSERT_FALSE(fw_range_accept(req, otro, 100000, 16384));
+    TEST_ASSERT_FALSE(fw_range_accept(req, mas, 100000, 23617));
+    TEST_ASSERT_FALSE(fw_range_accept(req, tam, 100000, 16384));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_inv_config_parse_real_dump);
@@ -2299,6 +2352,10 @@ int main(int, char**) {
     RUN_TEST(test_wx_place_valid);
     RUN_TEST(test_iv_has_control);
     RUN_TEST(test_config_export_copies_const_strings);
+    RUN_TEST(test_fw_range_covers_whole_file);
+    RUN_TEST(test_fw_range_limits);
+    RUN_TEST(test_fw_content_range_parse);
+    RUN_TEST(test_fw_range_accept);
     RUN_TEST(test_bat_cap_uses_inverter_when_valid);
     RUN_TEST(test_bat_cap_manual_when_not_wanted_or_unavailable);
     RUN_TEST(test_bat_cap_ignores_implausible_values);

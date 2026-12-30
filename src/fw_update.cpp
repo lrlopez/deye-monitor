@@ -3,6 +3,7 @@
 #include "fw_update_logic.h"
 #include "fw_update_ca.h"
 #include "fw_env_marker.h"
+#include "fw_range.h"
 #include "config.h"
 #include "data_store.h"
 #include "safe_serial.h"
@@ -394,41 +395,59 @@ static void do_install() {
     // salto abre una conexión nueva, libera la anterior ANTES y solo carga un grupo de
     // raíces. En la Sunton (poca RAM interna) el apretón TLS con todas las raíces cargadas y la
     // conexión previa viva se quedaba sin memoria y se veía como «Certificate verification failed».
-    const char* kHdr[] = {"Location"};
+    //
+    // En las Guition se pide por trozos (Range, TUNE_FW_RANGE_BYTES) sobre la misma conexión: así nunca hay más de
+    // un trozo de camino, ocupando RAM interna, mientras se escribe la flash. Con 0 se pide el fichero entero.
+    const char* kHdr[] = {"Location", "Content-Range"};
     std::unique_ptr<WiFiClientSecure> client;
     std::unique_ptr<HTTPClient> http;
-    String url = rel.asset_url;
-    int code = 0;
-    bool otro_grupo = false;
-    for (int hop = 0; hop < 4; ++hop) {
-        if (http) http->end();
-        http.reset(); client.reset();
-        client.reset(new WiFiClientSecure());
-        client->setCACert(grupo_cas());
-        client->setTimeout(20);
-        http.reset(new HTTPClient());
-        http->setTimeout(20000);
-        http->setUserAgent("DeyeMonitor/" APP_VERSION);
-        http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-        http->collectHeaders(kHdr, 1);
-        APP_LOGI("FwUpdate", "Conectando a %s (heap libre %u, mayor bloque %u)", url_host(url).c_str(),
-                 (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
-        if (!http->begin(*client, url)) {
-            abort_install(false); fail("No se pudo iniciar la descarga"); return;
+    auto pedir_trozo = [&](uint32_t done) {
+        FwRange r;
+        if (!fw_next_range(done, rel.asset_size, TUNE_FW_RANGE_BYTES, r)) return;
+        char v[40];
+        fw_range_header(r, v, sizeof(v));
+        http->addHeader("Range", v);
+    };
+    // Conecta desde github.com (la dirección final va firmada y caduca) y pide el fichero a partir de `done`
+    auto abrir = [&](uint32_t done) -> int {
+        String url = rel.asset_url;
+        int code = 0;
+        bool otro_grupo = false;
+        for (int hop = 0; hop < 4; ++hop) {
+            if (http) http->end();
+            http.reset(); client.reset();
+            client.reset(new WiFiClientSecure());
+            client->setCACert(grupo_cas());
+            client->setTimeout(20);
+            http.reset(new HTTPClient());
+            http->setTimeout(20000);
+            http->setUserAgent("DeyeMonitor/" APP_VERSION);
+            http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+            http->collectHeaders(kHdr, 1);
+            APP_LOGI("FwUpdate", "Conectando a %s (heap libre %u, mayor bloque %u)", url_host(url).c_str(),
+                     (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+            if (!http->begin(*client, url)) {
+                return HTTPC_ERROR_NOT_CONNECTED;
+            }
+            pedir_trozo(done);
+            code = http->GET();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                url = http->header("Location");
+                otro_grupo = false;
+                if (url.length()) continue;
+            }
+            if (code < 0) {
+                char e[8];
+                if (probar_otro_grupo(client->lastError(e, sizeof(e)), otro_grupo)) { --hop; continue; }
+            }
+            break;
         }
-        code = http->GET();
-        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-            url = http->header("Location");
-            otro_grupo = false;
-            if (url.length()) continue;
-        }
-        if (code < 0) {
-            char e[8];
-            if (probar_otro_grupo(client->lastError(e, sizeof(e)), otro_grupo)) { --hop; continue; }
-        }
-        break;
-    }
-    if (code != 200) {
+        return code;
+    };
+
+    int code = abrir(0);
+    const bool por_trozos = TUNE_FW_RANGE_BYTES > 0 && code == 206;
+    if (code != 200 && !por_trozos) {
         char tls[80] = {0};
         if (code < 0) client->lastError(tls, sizeof(tls));
         http->end();
@@ -438,7 +457,7 @@ static void do_install() {
         else          fail("La descarga devolvió HTTP %d", code);
         return;
     }
-    const int len = http->getSize();
+    const int len = por_trozos ? -1 : http->getSize();
     if (len > 0 && (uint32_t)len != rel.asset_size) {
         http->end(); abort_install(false);
         fail("El tamaño descargado (%d) no coincide con el publicado (%u)", len, (unsigned)rel.asset_size);
@@ -451,12 +470,42 @@ static void do_install() {
     }
 
     UpdateSink sink;
-    const int w = http->writeToStream(&sink);
+    int w = 0;
+    if (!por_trozos) {
+        w = http->writeToStream(&sink);
+    } else {
+        APP_LOGI("FwUpdate", "Descarga por trozos de %u B", (unsigned)TUNE_FW_RANGE_BYTES);
+        FwRange req;
+        int fallos = 0;                    // seguidos y sin recibir nada nuevo
+        while (fw_next_range(sink.written(), rel.asset_size, TUNE_FW_RANGE_BYTES, req)) {
+            const uint32_t antes = sink.written();
+            FwContentRange cr;
+            const bool valido = code == 206 && fw_parse_content_range(http->header("Content-Range").c_str(), cr) &&
+                                fw_range_accept(req, cr, rel.asset_size, http->getSize());
+            w = valido ? http->writeToStream(&sink) : -1;
+            if (sink.failed()) break;
+            if (sink.written() > antes) fallos = 0;
+            if (valido && w >= 0) {
+                if (sink.written() >= rel.asset_size) break;
+                // Misma conexión; si el servidor la ha cerrado, HTTPClient la abre de nuevo
+                pedir_trozo(sink.written());
+                code = http->GET();
+                if (code == 206) continue;
+            }
+            // Corte, dirección caducada (403) o respuesta que no es la pedida: empezar otra vez desde
+            // github.com y seguir por donde iba
+            if (++fallos > TUNE_FW_RANGE_RETRIES) break;
+            APP_LOGW("FwUpdate", "Trozo en %u: HTTP %d, %d. Se reanuda (%d de %d)", (unsigned)sink.written(), code, w,
+                     fallos, TUNE_FW_RANGE_RETRIES);
+            vTaskDelay(pdMS_TO_TICKS(1000 * fallos));
+            code = abrir(sink.written());
+        }
+    }
     http->end();
     wifi_rx_pool_log();
 
     if (sink.failed()) { abort_install(true); fail("%s", sink.why()); return; }
-    if (w < 0 || sink.written() != rel.asset_size) {
+    if ((w < 0 && !por_trozos) || sink.written() != rel.asset_size) {
         abort_install(true);
         fail("Descarga incompleta (%u de %u bytes)", (unsigned)sink.written(), (unsigned)rel.asset_size);
         return;

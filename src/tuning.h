@@ -175,6 +175,18 @@
 #ifndef TUNE_FW_CHUNK_DELAY_MS
   #define TUNE_FW_CHUNK_DELAY_MS     4     // ms de pausa tras cada bloque escrito (0 = sin freno)
 #endif
+// La pausa no basta: la ventana TCP de las P4 (64 KB) deja que lleguen ~75 KB mientras se escribe. Pidiendo el
+// fichero por trozos (HTTP Range) nunca hay más de uno de camino. La Sunton (ventana de 5760 B) no lo necesita.
+#ifndef TUNE_FW_RANGE_BYTES
+ #if defined(BOARD_GUITION_JC1060P470) || defined(BOARD_GUITION_JC4880P443C)
+  #define TUNE_FW_RANGE_BYTES       16384  // B por petición (0 = el fichero entero de una vez)
+ #else
+  #define TUNE_FW_RANGE_BYTES       0
+ #endif
+#endif
+#ifndef TUNE_FW_RANGE_RETRIES
+  #define TUNE_FW_RANGE_RETRIES     5      // reanudaciones seguidas sin recibir nada nuevo antes de rendirse
+#endif
 
 // ── Interfaz ─────────────────────────────────────────────────────────────
 #ifndef TUNE_FLOW_ACTIVE_W
