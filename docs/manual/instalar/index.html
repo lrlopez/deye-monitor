@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Qué placa tengo? · Deye Monitor</title>
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="instalar.css">
+</head>
+<body>
+<header><a href="../index.html">Manual de Deye Monitor</a></header>
+<main>
+  <h1>¿Qué placa tengo?</h1>
+  <p>Conecta la placa al ordenador por USB y esta página te dice qué firmware le corresponde.</p>
+  <p>Solo lee la placa: no instala ni borra nada, y los datos no salen de tu navegador. La placa se reinicia al terminar.</p>
+
+  <button id="conectar" class="principal">Identificar mi placa</button>
+  <p id="estado" role="status" data-tipo="info"></p>
+  <progress id="avance" hidden></progress>
+  <button id="saltar" hidden>No esperar, la elijo yo</button>
+
+  <section id="pregunta" tabindex="-1" hidden>
+    <h2>¿Cuál de las dos es?</h2>
+    <div class="opciones">
+      <button data-env="guition_jc1060p470">
+        <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="10" y="5" width="180" height="110" rx="6"/><rect class="p" x="18" y="13" width="164" height="94"/></svg>
+        <strong>JC1060P470</strong><span>7 pulgadas, unos 18 cm de diagonal</span>
+      </button>
+      <button data-env="guition_jc4880p443c">
+        <svg viewBox="0 0 200 120" aria-hidden="true"><rect x="44" y="25" width="112" height="70" rx="5"/><rect class="p" x="50" y="31" width="100" height="58"/></svg>
+        <strong>JC4880P443C</strong><span>4,3 pulgadas, unos 11 cm de diagonal</span>
+      </button>
+    </div>
+  </section>
+
+  <section id="resultado" tabindex="-1" hidden>
+    <h2 id="r-nombre"></h2>
+    <p id="r-detalle"></p>
+    <p id="r-porque"></p>
+    <p>Comprueba que coincide con lo que tienes delante. Otras placas llevan el mismo chip y, con el firmware equivocado, la pantalla no funciona.</p>
+    <h3>Si ya tiene Deye Monitor</h3>
+    <p>Descarga <code id="r-fichero"></code> de la <a href="https://github.com/lrlopez/deye-monitor/releases/latest">última versión</a> y súbelo desde la página <code>/update</code> del equipo.</p>
+    <h3>Si la placa es nueva</h3>
+    <p>La primera instalación se hace con PlatformIO, con el entorno <code id="r-entorno"></code>:</p>
+    <pre id="r-orden"></pre>
+    <p>Los pasos completos están en <a href="../14-instalacion-del-firmware.html">Instalación y actualización del firmware</a>.</p>
+  </section>
+
+  <h2>Placas compatibles</h2>
+  <table>
+    <thead><tr><th>Placa</th><th>Chip</th><th>Pantalla</th></tr></thead>
+    <tbody>
+      <tr><td><button class="enlace" data-env="sunton_4827s043">Sunton 4827S043</button></td><td>ESP32-S3</td><td>4,3 pulgadas, 480 × 272</td></tr>
+      <tr><td><button class="enlace" data-env="guition_jc1060p470">Guition JC1060P470, original</button></td><td>ESP32-P4 anterior a la revisión 3</td><td>7 pulgadas, 1024 × 600</td></tr>
+      <tr><td><button class="enlace" data-env="guition_jc1060p470_r3">Guition JC1060P470, revisión 3</button></td><td>ESP32-P4 revisión 3</td><td>7 pulgadas, 1024 × 600, «V2» en la trasera</td></tr>
+      <tr><td><button class="enlace" data-env="guition_jc4880p443c">Guition JC4880P443C</button></td><td>ESP32-P4 anterior a la revisión 3</td><td>4,3 pulgadas, 480 × 800</td></tr>
+    </tbody>
+  </table>
+
+  <details><summary>Detalles técnicos</summary><pre id="registro"></pre></details>
+  <noscript>Esta página necesita JavaScript.</noscript>
+</main>
+<footer>Usa <a href="https://github.com/espressif/esptool-js">esptool-js</a> de Espressif (<a href="vendor/LICENSE-esptool-js.txt">licencia Apache 2.0</a>).</footer>
+<script type="module" src="instalar.js"></script>
+</body>
+</html>

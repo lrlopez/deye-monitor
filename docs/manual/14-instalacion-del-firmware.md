@@ -24,6 +24,11 @@ cd deye-monitor
 
 ## Elegir el entorno de tu placa
 
+Si no sabes qué placa tienes, conéctala por USB y abre
+[¿Qué placa tengo?](https://lrlopez.github.io/deye-monitor/instalar/) con Chrome o Edge en un ordenador:
+lee el chip y te dice el entorno que le corresponde. Solo lee, no instala ni borra nada. Las dos Guition
+con chip anterior a la revisión 3 llevan el mismo; si aún no tienen Deye Monitor, te preguntará cuál es.
+
 El fichero `platformio.ini` define un **entorno** por placa. Elige el tuyo:
 
 | Placa | Entorno |

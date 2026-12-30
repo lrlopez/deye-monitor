@@ -14,6 +14,9 @@ ejecutan desde la raíz del repositorio con `make`.
 - `mkdocs.yml` — configuración de MkDocs Material (navegación, tema, exclusiones).
 - `requirements.txt` — dependencias de Python para generar la web.
 - `assets/` — hojas de estilo (`theme.css`, `print.css`) compartidas por el PDF y la web, y el logotipo.
+- `instalar/` — página «¿Qué placa tengo?» (HTML y JavaScript, sin MkDocs; se copia tal cual a la web).
+  Identifica la placa por USB con esptool-js, incluido en `vendor/`. La lógica está en `placas.mjs` y se
+  prueba con `node --test tools/instalar/placas.test.mjs`. Una placa nueva se añade ahí y en `index.html`.
 - `img/` — capturas de pantalla referenciadas desde los capítulos (ver
   [Regenerar las capturas](#regenerar-las-capturas)).
 - `deye-monitor-manual.pdf` y `_build.html` — salidas generadas por `make docs-pdf`; no se versionan ni se editan.

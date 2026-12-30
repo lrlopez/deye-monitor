@@ -110,6 +110,7 @@ Dos vías en `/update`, ambas tras contraseña de administración:
 
 - Fuente en `docs/manual/` (Markdown, MkDocs Material para la web y pandoc + Paged.js para el PDF); `make docs` genera ambos. `docs/manual/README.md` lo explica; `.github/workflows/docs.yml` publica web (GitHub Pages, solo la última versión estable), PDF y ZIP adjuntos a la release.
 - Orden: lo que ve la persona usuaria primero; la instalación del firmware (`14-…`) es el último capítulo técnico. **Al cambiar una pantalla, un ajuste o un comando de Telegram/web, actualizar el capítulo correspondiente en el mismo cambio.**
+- **Página «¿Qué placa tengo?»** (`docs/manual/instalar/`, publicada en `/instalar/`): identifica la placa por USB con Web Serial y esptool-js 0.7.1 (en `vendor/`). S3 → Sunton; P4 rev ≥ 3.0 → `_r3` (solo registros, **sin cargar el stub**: es lo que falla con el esptool de PlatformIO); P4 anterior → busca en la flash la marca `DEYE_FW_ENV:` y, si no está, pregunta. Solo lee. Al añadir una placa o cambiar `partitions.csv` o la marca, actualizar `placas.mjs` y su test (`node --test tools/instalar/placas.test.mjs`).
 - Capturas en `docs/manual/img/`, regeneradas sin hardware con `tools/screenshots/capture-device.sh` (simulador LVGL del firmware, escenas en `sim/scenes.inc`) y `capture-web.sh` (páginas reales de `web_server.cpp` extraídas con `web/gen.py`). Un módulo de UI nuevo puede necesitar stubs en `sim/stubs.cpp`. `/admin` no tiene captura (HTML dinámico).
 
 ---

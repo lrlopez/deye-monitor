@@ -40,6 +40,9 @@ jobs:
       - name: Tests nativos (pio test -e native)
         run: pio test -e native
 
+      - name: Tests de la página «¿Qué placa tengo?»
+        run: node --test tools/instalar/placas.test.mjs
+
       # cppcheck sobre src/ (configurado en platformio.ini, [env:sunton_4827s043]):
       # falla con defectos de severidad alta o media (sin --fail-on-defect, pio check
       # los muestra pero termina bien)

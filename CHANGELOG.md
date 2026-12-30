@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Añadido
+
+- **Página «¿Qué placa tengo?»** en la web del manual (`/instalar/`): con la placa conectada por USB, lee el chip desde el navegador (Chrome o Edge en un ordenador) y dice qué firmware le corresponde. Solo lee; no instala nada.
+
 ### Cambiado
 
 - **Los datos antiguos se distinguen de los actuales fuera de la pantalla**: con el inversor sin comunicación más de 30 s, el panel web atenúa los medidores e indica «Sin datos hace 12 min», `/estado` y `/bateria` de Telegram avisan de la antigüedad y en Home Assistant las medidas instantáneas pasan a «No disponible» (tema nuevo `<prefijo>/live`). `/api/data` añade `live.age_s` y `live.stale`.
