@@ -11,6 +11,8 @@
 #include "alert_engine.h"
 #include "battery_estimate.h"
 #include "bat_capacity.h"
+#include "logger_search.h"
+#include "setup_wizard.h"
 #include "logger_discovery.h"
 #include "psram_cache.h"
 #include "safe_serial.h"
@@ -52,7 +54,8 @@ static bool wifi_service() {
 
     if (WiFi.status() != WL_CONNECTED) {
         g_wifi_connected = false;
-        if (millis() - s_last_reconnect > 15000) {
+        // Con la selección de red abierta, conectar es cosa suya (setup_wizard)
+        if (!wizard_active() && millis() - s_last_reconnect > 15000) {
             APP_LOGI("WiFi", "Reconectando...");
             // Solo desconectar si alguna vez estuvo conectado;
             // en P4 llamar disconnect() antes de la primera conexión puede crashear.
@@ -134,6 +137,8 @@ void solarmanTask(void* /*pv*/) {
     for (;;) {
         if (!wifi_service()) continue;
         heap_watch();
+        // El stick atiende una conexión a la vez: no competir con la búsqueda lanzada desde la pantalla
+        if (logger_search_running()) { vTaskDelay(pdMS_TO_TICKS(250)); continue; }
 
         // ── Lectura del logger: UNA conexión TCP (DEYE-08) ────────────────
         // Diarios cada POLL_DAILY_MS; en los minutos alrededor de medianoche cada

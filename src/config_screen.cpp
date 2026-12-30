@@ -8,7 +8,7 @@
 #include "backlight.h"
 #include "data_store.h"
 #include "input_validators.h"
-#include "logger_scan_ui.h"
+#include "setup_wizard.h"
 #include "tz_presets.h"
 #include "clock_mode.h"
 #include "ui_toast.h"
@@ -45,10 +45,6 @@
 #define CFG_SL_ROW_H     (FONT_SMALL_SIZE + SY(16))                 // fila de deslizador
 #define CFG_VAL_W        SX(64)                                     // valor tocable de un deslizador
 
-// Lista de redes WiFi: se ancla bajo el campo SSID (posición calculada al abrirla, dentro del área desplazable)
-#define SSID_DROPDOWN_W  CFG_FW
-#define SSID_DROPDOWN_H  SY(120)
-
 // Marca de los widgets que no son ajustes guardables (búsqueda de localidad, versión a instalar):
 // no cuentan como «cambios sin guardar»
 #define CFG_NOT_SETTING  LV_OBJ_FLAG_USER_1
@@ -58,11 +54,9 @@ static lv_obj_t* ta_ssid;
 static lv_obj_t* ta_pass;
 static lv_obj_t* ta_logger_ip;
 static lv_obj_t* ta_logger_serial;
-static lv_obj_t* lbl_ip;
-static lv_obj_t* lbl_rssi;
+static lv_obj_t* s_lbl_ip;
 static lv_obj_t* lbl_status;
 static lv_obj_t* kb;
-static lv_obj_t* s_lbl_inv_state = nullptr;   // Inversor: «Conectado, hace 5 s» / «Sin respuesta»
 static lv_obj_t* s_ta_tg_token   = nullptr;
 static lv_obj_t* s_ta_tg_chatid  = nullptr;
 static lv_obj_t* s_slider_tg_warn = nullptr;
@@ -113,13 +107,6 @@ static void bat_auto_refresh_text() {
     else                   snprintf(b, sizeof(b), "Usar la del inversor (sin leer a\xC3\xBAn)");
     lv_checkbox_set_text(s_cb_bat_auto, b);
 }
-
-// ── Widgets scan WiFi ─────────────────────────────────────────────────────
-static lv_obj_t*  scan_btn;
-static lv_obj_t*  scan_btn_lbl;
-static lv_obj_t*  ssid_list;        // lista flotante de redes
-static lv_timer_t* scan_timer = nullptr;
-static bool        s_scanning  = false;
 
 // ── Config gráfica (estáticos para save_btn_cb) ───────────────────────────
 static lv_obj_t* cb_autoscale;
@@ -229,7 +216,6 @@ static lv_obj_t*  s_body        = nullptr;    // área desplazable entre las bar
 static lv_obj_t*  s_bar         = nullptr;    // barra inferior (solo con cambios)
 static lv_obj_t*  s_btn_save    = nullptr;
 static lv_obj_t*  s_save_lbl    = nullptr;
-static lv_obj_t*  s_cfg_parent  = nullptr;
 static lv_obj_t*  s_cb_clock    = nullptr;    // "Reloj en reposo" (DEYE-54)
 static lv_obj_t*  s_dd_tz       = nullptr;    // zona horaria (DEYE-74)
 static lv_obj_t*  s_cb_wx       = nullptr;    // "Mostrar el tiempo"
@@ -325,8 +311,8 @@ static lv_obj_t* make_field(lv_obj_t* parent, int x, int y, int w,
                               bool password, const char* placeholder) {
     lv_obj_t* ta = lv_textarea_create(parent);
     lv_obj_set_pos(ta, x, y);
-    lv_obj_set_size(ta, w, CFG_FIELD_H);
     lv_textarea_set_one_line(ta, true);
+    lv_obj_set_size(ta, w, CFG_FIELD_H);      // después: one_line deja el alto según el contenido
     lv_textarea_set_placeholder_text(ta, placeholder);
     if (password) lv_textarea_set_password_mode(ta, true);
     lv_obj_set_style_bg_color(ta, lv_color_hex(0x21262D), LV_PART_MAIN);
@@ -335,7 +321,7 @@ static lv_obj_t* make_field(lv_obj_t* parent, int x, int y, int w,
     lv_obj_set_style_border_width(ta, 1, LV_PART_MAIN);
     lv_obj_set_style_text_color(ta, C_WHITE, LV_PART_MAIN);
     lv_obj_set_style_text_font(ta, &FONT_SMALL, LV_PART_MAIN);
-    lv_obj_set_style_pad_ver(ta, 4, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(ta, (CFG_FIELD_H - lv_font_get_line_height(&FONT_SMALL)) / 2 - 1, LV_PART_MAIN);
     lv_obj_set_style_pad_hor(ta, 6, LV_PART_MAIN);
     // Cursor: los estilos de LVGL se resuelven por especificidad de estado.
     // El tema tiene estilos para LV_PART_CURSOR|LV_STATE_FOCUSED que ganan
@@ -470,153 +456,10 @@ static void night_set(int start_h, int end_h) {
     night_paint();
 }
 
-// ── Icono de señal WiFi según RSSI ─────────────────────────────────────────
-static const char* rssi_icon(int rssi) {
-    (void)rssi;
-    return LV_SYMBOL_WIFI;   // FA5 Free no tiene iconos de señal parcial; el nivel se indica por color
-}
-
 static lv_color_t rssi_color(int rssi) {
     if (rssi > -60) return C_OK;
     if (rssi > -75) return C_WARN;
     return C_ERR;
-}
-
-// ═════════════════════════════════════════════════════════════════════════
-// Lista desplegable de SSIDs
-// ═════════════════════════════════════════════════════════════════════════
-static void close_ssid_list() {
-    if (ssid_list) {
-        lv_obj_del(ssid_list);
-        ssid_list = nullptr;
-    }
-}
-
-static void ssid_item_cb(lv_event_t* e) {
-    const char* ssid = (const char*)lv_event_get_user_data(e);
-    if (!ssid) return;
-    lv_textarea_set_text(ta_ssid, ssid);
-    close_ssid_list();
-}
-
-static void build_ssid_list(lv_obj_t* parent_screen) {
-    close_ssid_list();   // cerrar si ya había una
-
-    int n = WiFi.scanComplete();
-    if (n <= 0) return;   // sin resultados aún
-
-    // Ordenar índices por RSSI descendente
-    int idx[n];
-    for (int i = 0; i < n; i++) idx[i] = i;
-    for (int i = 0; i < n-1; i++)
-        for (int j = i+1; j < n; j++)
-            if (WiFi.RSSI(idx[j]) > WiFi.RSSI(idx[i])) { int t=idx[i]; idx[i]=idx[j]; idx[j]=t; }
-
-    // Contenedor flotante bajo el campo SSID, dentro del área desplazable (se mueve con ella)
-    (void)parent_screen;
-    lv_area_t a, b;
-    lv_obj_get_coords(ta_ssid, &a);
-    lv_obj_get_coords(s_body, &b);
-    ssid_list = lv_list_create(s_body);
-    lv_obj_set_pos(ssid_list, a.x1 - b.x1, a.y2 - b.y1 + lv_obj_get_scroll_y(s_body) + 2);   // (sin relleno arriba ni a la izquierda)
-    lv_obj_set_size(ssid_list, SSID_DROPDOWN_W, SSID_DROPDOWN_H);
-    lv_obj_set_style_bg_color(ssid_list, C_LIST, 0);
-    lv_obj_set_style_bg_opa(ssid_list, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(ssid_list, C_ACCENT, 0);
-    lv_obj_set_style_border_width(ssid_list, 1, 0);
-    lv_obj_set_style_border_opa(ssid_list, LV_OPA_60, 0);
-    lv_obj_set_style_radius(ssid_list, 6, 0);
-    lv_obj_set_style_pad_all(ssid_list, 2, 0);
-    lv_obj_set_style_pad_row(ssid_list, 1, 0);
-
-    // Cabecera con conteo + botón cerrar
-    lv_obj_t* hdr = lv_list_add_btn(ssid_list, nullptr, "");
-    char hdr_txt[32];
-    snprintf(hdr_txt, sizeof(hdr_txt), "%d redes encontradas", n);
-    lv_obj_t* hdr_lbl = lv_obj_get_child(hdr, 0);
-    if (hdr_lbl) {
-        lv_label_set_text(hdr_lbl, hdr_txt);
-        lv_obj_set_style_text_color(hdr_lbl, C_MUTED, 0);
-        lv_obj_set_style_text_font(hdr_lbl, &FONT_SMALL, 0);
-    }
-    lv_obj_set_style_bg_color(hdr, lv_color_hex(0x0D1117), 0);
-    lv_obj_set_style_bg_opa(hdr, LV_OPA_COVER, 0);
-    lv_obj_add_event_cb(hdr, [](lv_event_t*){ close_ssid_list(); },
-                        LV_EVENT_CLICKED, nullptr);
-
-    // Ítem por red
-    int shown = (n > 8) ? 8 : n;   // máximo 8 para no desbordarse
-    static char s_ssid_bufs[8][33]; // buffers estáticos para el SSID de cada ítem
-    for (int i = 0; i < shown; i++) {
-        int  ri   = idx[i];
-        int  rssi = WiFi.RSSI(ri);
-        bool open = (WiFi.encryptionType(ri) == WIFI_AUTH_OPEN);
-
-        strlcpy(s_ssid_bufs[i], WiFi.SSID(ri).c_str(), sizeof(s_ssid_bufs[i]));
-
-        char txt[64];
-        snprintf(txt, sizeof(txt), "%s %s (%d dBm)",
-                 open ? LV_SYMBOL_WIFI : LV_SYMBOL_WIFI,
-                 s_ssid_bufs[i], rssi);
-
-        lv_obj_t* btn = lv_list_add_btn(ssid_list, nullptr, txt);
-        lv_obj_set_style_bg_color(btn, C_LIST, 0);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x21262D), LV_STATE_PRESSED);
-
-        // Color del texto según señal
-        lv_obj_t* item_lbl = lv_obj_get_child(btn, 0);
-        if (item_lbl) {
-            lv_obj_set_style_text_color(item_lbl, rssi_color(rssi), 0);
-            lv_obj_set_style_text_font(item_lbl, &FONT_SMALL, 0);
-        }
-        lv_obj_add_event_cb(btn, ssid_item_cb, LV_EVENT_CLICKED, s_ssid_bufs[i]);
-    }
-
-    // Mover al frente para que quede sobre otros widgets
-    lv_obj_move_foreground(ssid_list);
-}
-
-// ═════════════════════════════════════════════════════════════════════════
-// Timer de sondeo del escaneo WiFi
-// ═════════════════════════════════════════════════════════════════════════
-static lv_obj_t* s_parent_screen = nullptr;   // guardado en init para el build_ssid_list
-
-static void scan_poll_cb(lv_timer_t* /*t*/) {
-    int result = WiFi.scanComplete();
-
-    if (result == WIFI_SCAN_RUNNING) return;   // todavía escaneando
-
-    // Escaneo terminado (resultado ≥ 0) o error (-1)
-    lv_timer_del(scan_timer);
-    scan_timer = nullptr;
-    s_scanning = false;
-
-    lv_label_set_text(scan_btn_lbl, LV_SYMBOL_REFRESH);
-    lv_obj_set_style_text_color(scan_btn_lbl, C_ACCENT, 0);
-
-    if (result > 0)
-        build_ssid_list(s_parent_screen);
-    else
-        set_status("Sin redes encontradas", C_WARN);
-}
-
-// ── Callback botón scan ───────────────────────────────────────────────────
-static void scan_btn_cb(lv_event_t* /*e*/) {
-    if (s_scanning) return;
-
-    close_ssid_list();
-    WiFi.scanDelete();
-    // async=true, show_hidden=false → no bloquea
-    WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/false);
-
-    s_scanning = true;
-    lv_label_set_text(scan_btn_lbl, LV_SYMBOL_LOOP);
-    lv_obj_set_style_text_color(scan_btn_lbl, C_WARN, 0);
-    set_status("Buscando redes WiFi...", C_MUTED);
-
-    // Comprobar resultado cada 300 ms
-    scan_timer = lv_timer_create(scan_poll_cb, 300, nullptr);
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -654,10 +497,8 @@ static void kb_event_cb(lv_event_t* e) {
 static void ta_event_cb(lv_event_t* e) {
     lv_event_code_t code = lv_event_get_code(e);
     lv_obj_t* ta = (lv_obj_t*)lv_event_get_target(e);
-    if (code == LV_EVENT_FOCUSED) {
+    if (code == LV_EVENT_FOCUSED)
         kb_show_for(ta);
-        if (ta == ta_ssid) close_ssid_list();  // cerrar lista al escribir
-    }
     if (code == LV_EVENT_DEFOCUSED)
         kb_hide();
 }
@@ -1047,7 +888,6 @@ static void set_status(const char* txt, lv_color_t col) {
 // Guardar
 // ═════════════════════════════════════════════════════════════════════════
 static void save_btn_cb(lv_event_t* /*e*/) {
-    close_ssid_list();
     kb_hide();
 
     // DEYE-57: no guardar con campos inválidos; llevar al usuario a la sección del error
@@ -1177,9 +1017,9 @@ static void save_btn_cb(lv_event_t* /*e*/) {
 
 // ── Descartar: volver a lo guardado (con confirmación) ────────────────────
 static void discard_now() {
-    close_ssid_list();
     kb_hide();
     load_saved();
+    wizard_restore_wifi();                     // si se había elegido otra red, volver a la guardada
     ui_toast_show("Cambios descartados");
 }
 
@@ -1393,6 +1233,12 @@ static bool checked(lv_obj_t* o) { return lv_obj_has_state(o, LV_STATE_CHECKED);
 // Estado de la conexión con el inversor: «Conectado, hace 5 s» / «Sin respuesta» / «Conectando...»
 static lv_color_t inv_state_text(char* b, size_t n) {
     if (!lv_textarea_get_text(ta_logger_ip)[0]) { snprintf(b, n, "Sin configurar"); return C_WARN; }
+    // Elegido y sin guardar, o guardado desde la web: el equipo sigue con el anterior hasta reiniciar
+    if (strcmp(lv_textarea_get_text(ta_logger_ip), g_cfg.logger_ip) != 0 ||
+        (uint32_t)strtoul(lv_textarea_get_text(ta_logger_serial), nullptr, 10) != g_cfg.logger_serial) {
+        snprintf(b, n, "Se usar\xC3\xA1 al reiniciar");
+        return C_WARN;
+    }
     const uint32_t now = millis();
     if (!s_last_energy_ms) {
         snprintf(b, n, now < 60000 ? "Conectando..." : "Sin respuesta");
@@ -1483,7 +1329,6 @@ static void menu_update_summaries() {
 
 static void show_menu() {
     s_cur_sec = -1;
-    close_ssid_list();
     kb_hide();
     for (int i = 0; i < SEC_N; i++) {
         ui_flag_on(s_sec[i], LV_OBJ_FLAG_HIDDEN);
@@ -1497,13 +1342,13 @@ static void show_menu() {
 }
 
 static void wx_show_results();            // sección «Tiempo» (más abajo)
-static void inv_state_paint();
+static void inv_paint();
+static void wifi_paint();
 
 static void show_section(int idx) {
     if (idx < 0 || idx >= SEC_N) return;
     s_cur_sec = idx;
     if (idx == SEC_BATT) { inverter_view_request_read(false); inverter_view_refresh(); }   // al abrirla, datos recientes
-    close_ssid_list();
     kb_hide();
     for (int i = 0; i < SEC_N; i++) {
         ui_flag_on(s_menu_btn[i], LV_OBJ_FLAG_HIDDEN);
@@ -1519,8 +1364,8 @@ static void show_section(int idx) {
     lv_obj_scroll_to_y(s_body, 0, LV_ANIM_OFF);
     if (idx == SEC_SYS) { upd_refresh(); }
     if (idx == SEC_WX) wx_show_results();
-    if (idx == SEC_WIFI) s_last_net_refresh = millis() - 10000;   // IP y señal en el siguiente tick
-    if (idx == SEC_INV) inv_state_paint();
+    if (idx == SEC_WIFI) wifi_paint();
+    if (idx == SEC_INV) inv_paint();
     if (idx == SEC_INST) bat_auto_refresh_text();
 }
 
@@ -1762,32 +1607,102 @@ static void build_weather_section(lv_obj_t* body) {
                   "Los datos son de Open-Meteo.");
 }
 
-static void inv_state_paint() {
-    if (!s_lbl_inv_state) return;
-    char b[48];
-    const lv_color_t c = inv_state_text(b, sizeof b);
-    lv_label_set_text(s_lbl_inv_state, b);
-    lv_obj_set_style_text_color(s_lbl_inv_state, c, 0);
-}
-
 // ═════════════════════════════════════════════════════════════════════════
 // Construcción de las secciones
 // ═════════════════════════════════════════════════════════════════════════
-// Botón cuadrado al final de una fila de campo (buscar redes, buscar logger)
-static lv_obj_t* square_btn(lv_obj_t* row, const char* sym, lv_event_cb_t cb, lv_obj_t** lbl_out) {
-    lv_obj_t* b = lv_button_create(row);
-    lv_obj_set_pos(b, CFG_IW - CFG_SCAN_BTN_W, 0);
-    lv_obj_set_size(b, CFG_SCAN_BTN_W, CFG_FIELD_H);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x21262D), 0);
-    lv_obj_set_style_border_color(b, C_ACCENT, 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_radius(b, 6, 0);
-    lv_obj_set_style_shadow_width(b, 0, 0);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* l = mk_text(b, &FONT_NORMAL, C_ACCENT, sym);
-    lv_obj_center(l);
-    if (lbl_out) *lbl_out = l;
-    return b;
+// Tarjeta tocable: icono, valor actual en grande, estado debajo y «Cambiar» a la derecha. La abre el paso
+// correspondiente del asistente (setup_wizard), que devuelve el dato ya comprobado.
+struct ChoiceCard { lv_obj_t *icon, *title, *sub; };
+static ChoiceCard s_cc_wifi, s_cc_inv;
+
+static ChoiceCard choice_card(lv_obj_t* sec, const char* icon, lv_event_cb_t cb) {
+    const int lh = lv_font_get_line_height(&FONT_NORMAL), sh = lv_font_get_line_height(&FONT_SMALL);
+    const int tx = SX(30), chg_w = SX(76);
+    lv_obj_t* c = sec_row(sec, lh + sh + SY(16));
+    lv_obj_set_style_bg_color(c, C_TILE, 0);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(c, C_TILE_PRESS, LV_STATE_PRESSED);
+    lv_obj_set_style_radius(c, UI_RADIUS, 0);
+    lv_obj_set_style_pad_hor(c, SX(8), 0);
+    ui_flag_on(c, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, nullptr);
+    ChoiceCard cc;
+    cc.icon = mk_text(c, &FONT_NORMAL, C_MUTED, icon);
+    lv_obj_align(cc.icon, LV_ALIGN_LEFT_MID, 0, 0);
+    const int w = CFG_IW - 2 * SX(8) - tx - chg_w;
+    cc.title = mk_text(c, &FONT_NORMAL, C_WHITE, "");
+    lv_obj_set_pos(cc.title, tx, SY(6));
+    cc.sub = mk_text(c, &FONT_SMALL, C_MUTED, "");
+    lv_obj_set_pos(cc.sub, tx, SY(9) + lh);
+    lv_label_set_long_mode(cc.title, LV_LABEL_LONG_DOT);
+    lv_label_set_long_mode(cc.sub, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(cc.title, w, lh);
+    lv_obj_set_size(cc.sub, w, sh);
+    lv_obj_align(mk_text(c, &FONT_SMALL, C_RUN, "Cambiar " LV_SYMBOL_RIGHT), LV_ALIGN_RIGHT_MID, 0, 0);
+    return cc;
+}
+
+static void choice_paint(const ChoiceCard& c, const char* title, const char* sub, lv_color_t col) {
+    lv_label_set_text(c.title, title);
+    lv_label_set_text(c.sub, sub);
+    lv_obj_set_style_text_color(c.sub, col, 0);
+    lv_obj_set_style_text_color(c.icon, col, 0);
+}
+
+static void wifi_paint() {
+    const char* ssid = lv_textarea_get_text(ta_ssid);
+    char b[80];
+    if (!ssid[0]) {
+        choice_paint(s_cc_wifi, "Sin configurar", "Toca aqu\xC3\xAD para elegir tu red", C_WARN);
+    } else if (WiFi.status() == WL_CONNECTED && WiFi.SSID().equals(ssid)) {
+        const int rssi = WiFi.RSSI();
+        snprintf(b, sizeof b, "Conectada, se\xC3\xB1\x61l %s (%d dBm)",
+                 rssi > -60 ? "buena" : rssi > -75 ? "justa" : "d\xC3\xA9\x62il", rssi);
+        choice_paint(s_cc_wifi, ssid, b, rssi_color(rssi));
+    } else if (WiFi.status() == WL_CONNECTED) {
+        choice_paint(s_cc_wifi, ssid, "Se usar\xC3\xA1 al reiniciar", C_WARN);
+    } else {
+        choice_paint(s_cc_wifi, ssid, "Sin conexi\xC3\xB3n", C_ERR);
+    }
+    lv_label_set_text(s_lbl_ip, WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "Sin conexi\xC3\xB3n");
+}
+
+static void inv_paint() {
+    const char* ip = lv_textarea_get_text(ta_logger_ip);
+    char t[64], b[48];
+    const lv_color_t c = inv_state_text(b, sizeof b);
+    if (!ip[0]) { choice_paint(s_cc_inv, b, "Toca aqu\xC3\xAD para buscarlo en tu red", c); return; }
+    snprintf(t, sizeof t, "%s  (serie %s)", ip, lv_textarea_get_text(ta_logger_serial));
+    choice_paint(s_cc_inv, t, b, c);
+}
+
+static void wifi_chosen(const char* ssid, const char* pass) {
+    const bool same = !strcmp(lv_textarea_get_text(ta_ssid), ssid) && !strcmp(lv_textarea_get_text(ta_pass), pass);
+    lv_textarea_set_text(ta_ssid, ssid);
+    lv_textarea_set_text(ta_pass, pass);
+    wifi_paint();
+    dirty_poll();
+    if (same) ui_toast_show("Ya est\xC3\xA1s conectado a esa red");   // si cambia, lo dice la barra de guardar
+}
+
+static void inv_chosen(const char* ip, uint32_t serial) {
+    char sn[12];
+    snprintf(sn, sizeof sn, "%lu", (unsigned long)serial);
+    const bool same = !strcmp(lv_textarea_get_text(ta_logger_ip), ip) && !strcmp(lv_textarea_get_text(ta_logger_serial), sn);
+    lv_textarea_set_text(ta_logger_ip, ip);
+    lv_textarea_set_text(ta_logger_serial, sn);
+    inv_paint();
+    dirty_poll();
+    if (same) ui_toast_show("Es el inversor que ya estaba configurado");
+}
+
+// Dato que se elige con una tarjeta: el campo no se ve, pero guarda el valor como los demás (huella de
+// cambios, validación y guardado)
+static lv_obj_t* hidden_field(lv_obj_t* sec, bool password, int max_len) {
+    lv_obj_t* ta = make_field(sec, 0, 0, CFG_FW, password, "");
+    lv_textarea_set_max_length(ta, max_len);
+    ui_flag_on(ta, LV_OBJ_FLAG_HIDDEN);
+    return ta;
 }
 
 static lv_obj_t* style_dropdown(lv_obj_t* dd) {
@@ -1805,29 +1720,23 @@ static lv_obj_t* style_dropdown(lv_obj_t* dd) {
     return dd;
 }
 
-static const int SCAN_FIELD_W = CFG_FW - CFG_SCAN_BTN_W - SX(6);   // campo con botón de búsqueda al lado
-
 static void build_wifi_section(lv_obj_t* body) {
     lv_obj_t* sec = make_section(body);
     s_sec[SEC_WIFI] = sec;
 
-    lv_obj_t* r;
-    ta_ssid = field_row(sec, "SSID", SCAN_FIELD_W, false, "Nombre red WiFi", 32, &r);
-    scan_btn = square_btn(r, LV_SYMBOL_REFRESH, scan_btn_cb, &scan_btn_lbl);
-    ta_pass = field_row(sec, "Contrase\xC3\xB1\x61", CFG_FW, true, "Contrase\xC3\xB1\x61 WiFi", 63);
-    add_rule(ta_pass, valid_wifi_pass, "Clave WiFi: vac\xC3\xAD\x61 (red abierta) o de 8 a 63 caracteres");
+    s_cc_wifi = choice_card(sec, LV_SYMBOL_WIFI, [](lv_event_t*) { kb_hide(); wizard_open_wifi(wifi_chosen); });
+    ta_ssid = hidden_field(sec, false, 32);
+    ta_pass = hidden_field(sec, true, 63);
+    s_lbl_ip = info_row(sec, "IP del equipo");
 
-    lbl_ip   = info_row(sec, "IP del equipo");
-    lbl_rssi = info_row(sec, "Se\xC3\xB1\x61l WiFi");
-
-    s_ta_mdns = field_row(sec, "mDNS", CFG_FW, false, MDNS_HOSTNAME, 31);
-    add_rule(s_ta_mdns, valid_mdns, "mDNS: letras, n\xC3\xBAmeros y guiones (m\xC3\xA1x. 31), sin guion al principio ni al final",
+    s_ta_mdns = field_row(sec, "Nombre en red", CFG_FW, false, MDNS_HOSTNAME, 31);
+    add_rule(s_ta_mdns, valid_mdns, "Nombre en red: letras, n\xC3\xBAmeros y guiones (m\xC3\xA1x. 31), sin guion al principio ni al final",
              "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-");
-    help_row(sec, "Nombre en la red: con \"deye\" se abre en http://deye.local");
+    help_row(sec, "Con \"deye\", la p\xC3\xA1gina web del equipo se abre en http://deye.local");
 
     // Zona horaria (DEYE-74): un cambio reinicia, porque los epochs de medianoche del
     // histórico y de la caché se calculan con la zona vigente al arrancar
-    r = sec_row(sec, CFG_FIELD_H);
+    lv_obj_t* r = sec_row(sec, CFG_FIELD_H);
     row_label(r, "Zona horaria");
     s_dd_tz = style_dropdown(lv_dropdown_create(r));
     {
@@ -1848,7 +1757,7 @@ static void build_wifi_section(lv_obj_t* body) {
         lv_obj_scroll_to_y(s_body, lv_obj_get_scroll_y(s_body) + (a.y1 - b.y1) - SY(4), LV_ANIM_OFF);
         lv_obj_update_layout(s_body);
     }, LV_EVENT_PRESSED, nullptr);
-    help_row(sec, "Cambiar la WiFi, el nombre mDNS o la zona horaria reinicia el equipo al guardar.");
+    help_row(sec, "Cambiar la WiFi, el nombre en red o la zona horaria reinicia el equipo al guardar.");
     sec_row(sec, SY(90));                   // hueco para que la lista de zonas se abra hacia abajo
 }
 
@@ -1856,17 +1765,14 @@ static void build_inverter_section(lv_obj_t* body) {
     lv_obj_t* sec = make_section(body);
     s_sec[SEC_INV] = sec;
 
-    lv_obj_t* r;
-    ta_logger_ip = field_row(sec, "IP del logger", SCAN_FIELD_W, false, "192.168.1.xxx", 15, &r);
-    add_rule(ta_logger_ip, valid_logger_ip, "IP del logger no v\xC3\xA1lida (ej. 192.168.1.50)", "0123456789.");
-    lv_obj_t* r_ip = r;
-    ta_logger_serial = field_row(sec, "N\xC3\xBAm. de serie", CFG_FW, false, "Decimal (etiqueta)", 10);
-    add_rule(ta_logger_serial, valid_logger_serial, "N\xC3\xBAm. de serie: solo d\xC3\xADgitos, de 1 a 4294967295", "0123456789");
-    // Botón de autodetección de la IP del logger (verifica con el serie si es válido)
-    logger_scan_button(r_ip, CFG_IW - CFG_SCAN_BTN_W, 0, CFG_SCAN_BTN_W, ta_logger_ip, ta_logger_serial);
-    help_row(sec, "El n\xC3\xBAmero de serie est\xC3\xA1 en la etiqueta del datalogger. Con \xC3\xA9l, la lupa busca el "
-                  "logger en la red y comprueba que responde.");
-    s_lbl_inv_state = info_row(sec, "Estado");
+    s_cc_inv = choice_card(sec, LV_SYMBOL_CHARGE, [](lv_event_t*) {
+        if (WiFi.status() != WL_CONNECTED) { ui_toast_error("Conecta antes el equipo a la WiFi"); return; }
+        wizard_open_logger(inv_chosen);
+    });
+    ta_logger_ip = hidden_field(sec, false, 15);
+    ta_logger_serial = hidden_field(sec, false, 10);
+    help_row(sec, "Toca la tarjeta para buscar el inversor en tu red o escribir sus datos. Si el router le cambia la "
+                  "direcci\xC3\xB3n, el equipo lo vuelve a encontrar solo.");
 }
 
 static lv_obj_t* num_field(lv_obj_t* sec, const char* label, const char* ph, int max_len, bool (*ok)(const char*),
@@ -2101,7 +2007,6 @@ static void build_battery_section(lv_obj_t* body) {
 // Inicialización
 // ═════════════════════════════════════════════════════════════════════════
 void config_screen_init(lv_obj_t* parent) {
-    s_cfg_parent = parent;
     lv_obj_set_style_bg_color(parent, C_BG, 0);
     lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
 
@@ -2193,7 +2098,6 @@ void config_screen_set_nav(void (*go_config)(), void (*go_control)()) {
 
 void config_screen_set_active(bool active) {
     if (s_active && !active) {
-        close_ssid_list();
         kb_hide();                                   // el teclado vive en la capa superior: se vería en otra pantalla
         dirty_poll();
         if (s_dirty) leave_warn();
@@ -2221,7 +2125,7 @@ void config_screen_tick() {
 
     // Sección abierta con datos que cambian solos
     if (s_cur_sec == SEC_SYS && now - s_sec_tick >= 500)  { s_sec_tick = now; upd_refresh(); }
-    if (s_cur_sec == SEC_INV && now - s_sec_tick >= 1000) { s_sec_tick = now; inv_state_paint(); }
+    if (s_cur_sec == SEC_INV && now - s_sec_tick >= 1000) { s_sec_tick = now; inv_paint(); }
     if (s_cur_sec == SEC_INST && now - s_sec_tick >= 1000) { s_sec_tick = now; bat_auto_refresh_text(); }
     if (s_cur_sec == SEC_BATT && now - s_sec_tick >= 1000) { s_sec_tick = now; inverter_view_tick(); }
     if (s_cur_sec == SEC_WX && now - s_sec_tick >= 300)   { s_sec_tick = now; wx_show_results(); }
@@ -2230,16 +2134,5 @@ void config_screen_tick() {
     s_last_net_refresh = now;
     if (s_cur_sec < 0) menu_update_summaries();   // conexión con el inversor, objetivo de la batería, WiFi…
 
-    if (WiFi.status() == WL_CONNECTED) {
-        lv_label_set_text(lbl_ip, WiFi.localIP().toString().c_str());
-        int32_t rssi = WiFi.RSSI();
-        const char* qual = rssi > -60 ? "Buena" : rssi > -75 ? "Regular" : "D\xC3\xA9\x62il";
-        char buf[32]; snprintf(buf, sizeof(buf), "%s (%d dBm)", qual, (int)rssi);
-        lv_label_set_text(lbl_rssi, buf);
-        lv_obj_set_style_text_color(lbl_rssi, rssi_color(rssi), 0);
-    } else {
-        lv_label_set_text(lbl_ip,   "Sin conexi\xC3\xB3n");
-        lv_label_set_text(lbl_rssi, "--");
-        lv_obj_set_style_text_color(lbl_rssi, C_ERR, 0);
-    }
+    if (s_cur_sec == SEC_WIFI) wifi_paint();
 }

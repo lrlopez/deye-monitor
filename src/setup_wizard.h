@@ -21,3 +21,13 @@ bool wizard_should_run();
 void wizard_start();
 
 bool wizard_active();
+
+// Los pasos «Red WiFi» e «Inversor» por separado, para Configuración. No guardan nada: al elegir una red
+// (ya conectada) o un inversor se cierran y llaman a `cb`; con Cancelar se cierran sin llamarla.
+typedef void (*WizardWifiCb)(const char* ssid, const char* pass);
+typedef void (*WizardLoggerCb)(const char* ip, uint32_t serial);
+void wizard_open_wifi(WizardWifiCb cb);
+void wizard_open_logger(WizardLoggerCb cb);
+
+// Vuelve a la WiFi guardada si el equipo está conectado a otra (probada y no guardada) o a ninguna
+void wizard_restore_wifi();

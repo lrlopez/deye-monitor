@@ -36,7 +36,8 @@ shot dash_stale pantalla-datos-obsoletos; shot clock pantalla-reloj
 shot stats pantalla-estadisticas;       shot chart pantalla-grafica
 shot chart_week pantalla-grafica-semana; shot chart_hidden pantalla-grafica-leyenda
 shot profile pantalla-perfil
-shot config_menu config-menu;           shot config_inv_bad config-validacion
+shot config_menu config-menu;           shot config_bad config-validacion
+shot pick_wifi_ok config-wifi-nueva;     shot pick_wifi config-wifi-elegir;  shot pick_inv config-inversor-elegir
 i=0; for n in wifi inversor instalacion pantalla tiempo avisos seguridad sistema bateria; do shot cfgs$i config-$n; i=$((i+1)); done
 shot cfg_dirty config-cambios;          shot cfg_dirty_rst config-guardar-reiniciar
 shot cfg_leave config-salir;            shot cfg_picker config-selector

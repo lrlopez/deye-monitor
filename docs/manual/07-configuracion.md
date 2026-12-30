@@ -48,7 +48,7 @@ Los cambios no se aplican hasta que los guardas, y **se ven siempre**:
 
 !!! note "¿Cuándo reinicia el equipo al guardar?"
     Solo cuando cambias algo que se aplica al arrancar: la **WiFi**, la **IP o el número de serie del
-    inversor**, el **nombre mDNS** o la **zona horaria**. Entonces el botón lo dice: **Guardar y
+    inversor**, el **nombre en red** o la **zona horaria**. Entonces el botón lo dice: **Guardar y
     reiniciar**, en ámbar. El brillo, los avisos, la gráfica, el reloj y el resto de ajustes se
     aplican al instante, sin reiniciar.
 
@@ -62,9 +62,8 @@ te deja **Volver**, **Descartar** o **Guardar**.
 ## Validación inmediata
 
 Cada campo se comprueba **mientras escribes**. Si un dato no es válido, el campo se rodea de rojo y un
-aviso en la parte superior te explica el motivo (IP del inversor mal escrita, número de serie con
-letras, clave demasiado corta…). Además, solo se pueden teclear los caracteres que tienen sentido
-(por ejemplo, dígitos y puntos en una IP). **Guardar** se niega mientras haya un campo inválido y te
+aviso te explica el motivo (puerto fuera de rango, PIN incompleto, clave demasiado corta…). Además, solo se pueden teclear los caracteres que tienen sentido
+(por ejemplo, dígitos en un puerto). **Guardar** se niega mientras haya un campo inválido y te
 lleva a la sección con el error.
 
 ![Aviso de un campo no válido](img/config-validacion.png)
@@ -75,11 +74,17 @@ lleva a la sección con el error.
 
 Reúne todo lo relativo a la conexión del equipo:
 
-- **SSID** y **Contraseña** de tu red. El botón de **búsqueda** escanea las redes cercanas y te las
-  lista por intensidad de señal; tocar una rellena el nombre.
-- La contraseña, vacía (red abierta) o de 8 a 63 caracteres.
-- **IP del equipo** e **intensidad de la señal WiFi** (solo lectura, se refrescan solas).
-- **mDNS**: el nombre con el que se accede desde la red (`inversor` → `http://inversor.local`).
+- **La red WiFi**, con el estado de la conexión y la señal. Toca la tarjeta para cambiarla: sale la
+  lista de redes cercanas, tocas la tuya, escribes la contraseña y el equipo **se conecta en el
+  momento** para comprobarla. Si no es correcta, te lo dice. Con **Cancelar** vuelve a la de antes.
+
+  ![Elegir la red WiFi](img/config-wifi-elegir.png)
+
+  La red nueva no se conserva hasta que pulses **Guardar y reiniciar**.
+
+  ![Red nueva, sin guardar todavía](img/config-wifi-nueva.png)
+- **IP del equipo** (solo lectura).
+- **Nombre en red** (mDNS): el nombre con el que se accede desde la red (`inversor` → `http://inversor.local`).
   Solo letras, números y guiones (máximo 31, sin guion al principio ni al final).
 - **Zona horaria**: un desplegable con las zonas más habituales (España y Europa central, Canarias,
   Portugal y Reino Unido, Europa oriental, UTC, México, Colombia y Perú, Argentina y Uruguay, Chile y
@@ -91,19 +96,18 @@ Reúne todo lo relativo a la conexión del equipo:
 
 ![Sección Inversor](img/config-inversor.png)
 
-Cómo se conecta el equipo con el datalogger del inversor:
+La tarjeta muestra la dirección y el número de serie del stick WiFi del inversor y si el equipo recibe
+datos: «Conectado, hace 5 s» en verde o «Sin respuesta» en rojo, con el tiempo desde la última lectura.
 
-| Campo | Qué es |
-|---|---|
-| **IP del logger** | La dirección del stick WiFi del inversor. El botón de **localización** junto al campo la **busca automáticamente** (ver más abajo). |
-| **Núm. de serie** | Número de serie del stick, en decimal (etiqueta del stick o app SolarmanPV). |
-| **Estado** | Si el equipo recibe datos: «Conectado, hace 5 s» en verde o «Sin respuesta» en rojo, con el tiempo desde la última lectura. |
+Tócala para cambiarlo. El equipo **busca el stick en tu red**, averigua su número de serie y comprueba
+con una lectura que responde; **Usar este** lo elige y **Guardar y reiniciar** lo aplica. Si hay varios,
+te deja elegir. Si no aparece, **Escribir los datos** te pide el número de serie (está en la etiqueta del
+stick y en la aplicación SolarmanPV) y la dirección IP.
 
-**Búsqueda automática.** Pulsa el botón de localización: el equipo busca el stick en tu red, averigua
-su número de serie, comprueba con una lectura que responde y rellena **los dos campos**. Si ya hay un
-número de serie escrito, prueba primero con ese. Si hay varios, te deja elegir. Es útil si tu
-router cambia la IP del stick: además, el equipo **lo redescubre solo** cuando pierde la
-comunicación durante un rato, y actualiza la IP guardada.
+![Buscar el inversor](img/config-inversor-elegir.png)
+
+Si tu router cambia la IP del stick, el equipo **lo redescubre solo** cuando pierde la comunicación
+durante un rato, y actualiza la IP guardada.
 
 ## Mi instalación
 

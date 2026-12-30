@@ -32,6 +32,10 @@ static lv_obj_t *s_ov = nullptr, *s_body, *s_lbl_title, *s_lbl_step, *s_btn_back
 static lv_obj_t* s_kb = nullptr;
 static lv_timer_t* s_timer = nullptr;
 static int s_step = ST_WELCOME;
+// Un solo paso, abierto desde Configuración: el resultado se entrega a quien lo pidió, sin guardarlo
+static WizardWifiCb   s_wifi_cb   = nullptr;
+static WizardLoggerCb s_logger_cb = nullptr;
+static bool single() { return s_wifi_cb || s_logger_cb; }
 
 // Lo que se guardará al terminar
 static struct {
@@ -72,6 +76,8 @@ static uint32_t    s_man_serial = 0;
 
 static void render();
 static void go(int step);
+static void close_wizard();
+static void wifi_done();
 
 bool wizard_active() { return s_ov != nullptr; }
 
@@ -406,7 +412,7 @@ static void connect_tick() {
         strlcpy(s_d.pass, s_try_pass, sizeof(s_d.pass));
         s_lg = LG_IDLE;                    // otra red: hay que volver a buscar el datalogger
         s_d.has_logger = false;
-        go(ST_LOGGER);
+        wifi_done();
         return;
     }
     if (s_ev_count != s_ev_seen) {
@@ -434,7 +440,7 @@ static void net_cb(lv_event_t* e) {
                    "Escr\xC3\xAD\x62\x65lo igual que en el router, con sus may\xC3\xBAsculas y min\xC3\xBAsculas.");
         return;
     }
-    if (wifi_ready() && !strcmp(s_net[i].ssid, s_d.ssid)) { go(ST_LOGGER); return; }   // ya conectada
+    if (wifi_ready() && !strcmp(s_net[i].ssid, s_d.ssid)) { wifi_done(); return; }   // ya conectada
     const bool same = !strcmp(s_try_ssid, s_net[i].ssid);
     strlcpy(s_try_ssid, s_net[i].ssid, sizeof(s_try_ssid));
     if (!same || s_net[i].open) s_try_pass[0] = '\0';         // si se repite, conserva lo escrito
@@ -710,17 +716,30 @@ static void set_next(const char* txt, bool primary) {
     lv_obj_set_style_bg_color(s_btn_next, primary ? C_BTN : C_GBTN, 0);
 }
 
+static void wifi_done() {
+    if (!s_wifi_cb) { go(ST_LOGGER); return; }
+    const WizardWifiCb cb = s_wifi_cb;
+    close_wizard();
+    cb(s_d.ssid, s_d.pass);
+}
+
 static void render() {
     static const char* const TITLES[] = { "", "Red WiFi", "Inversor", "Clave web", "Resumen" };
     lv_obj_clean(s_body);
     lv_label_set_text(s_lbl_title, s_step == ST_WELCOME ? LV_SYMBOL_SETTINGS "  Configuraci\xC3\xB3n inicial" : TITLES[s_step]);
-    if (s_step == ST_WELCOME) lv_label_set_text(s_lbl_step, "");
+    if (s_step == ST_WELCOME || single()) lv_label_set_text(s_lbl_step, "");
     else lv_label_set_text_fmt(s_lbl_step, "Paso %d de %d", s_step, STEPS_SHOWN);
     if (s_step == ST_WELCOME) ui_flag_on(s_btn_back, LV_OBJ_FLAG_HIDDEN);
     else                      ui_flag_off(s_btn_back, LV_OBJ_FLAG_HIDDEN);
 
     static const char* const NEXT  = "Siguiente " LV_SYMBOL_RIGHT;
     static const char* const LATER = "Dejar para luego";
+    if (single()) {
+        lv_label_set_text(lv_obj_get_child(s_btn_back, 0), "Cancelar");
+        if (s_wifi_cb) { render_wifi(); set_next(nullptr, true); }
+        else { render_logger(); set_next(s_d.has_logger ? "Usar este" : nullptr, true); }
+        return;
+    }
     switch (s_step) {
     case ST_WELCOME: render_welcome(); set_next("Empezar " LV_SYMBOL_RIGHT, true); break;
     case ST_WIFI:    render_wifi();    set_next(wifi_ready() ? NEXT : nullptr, true); break;
@@ -743,6 +762,8 @@ static void close_wizard() {
     entry_close();
     if (s_kb) { lv_obj_delete(s_kb); s_kb = nullptr; }
     if (s_ov) { lv_obj_delete(s_ov); s_ov = nullptr; }
+    s_wifi_cb = nullptr;
+    s_logger_cb = nullptr;
     WiFi.setAutoReconnect(true);
 }
 
@@ -771,10 +792,30 @@ static void finish_and_restart() {
 }
 
 static void next_cb(lv_event_t*) {
+    if (s_logger_cb) {
+        const WizardLoggerCb cb = s_logger_cb;
+        close_wizard();
+        cb(s_d.logger.ip, s_d.logger.serial);
+        return;
+    }
     if (s_step == ST_SUMMARY) finish_and_restart();
     else go(s_step + 1);
 }
+void wizard_restore_wifi() {
+    AppConfig c{};
+    Storage.loadConfig(c);
+    if (!c.wifi_ssid[0] || (wifi_up() && WiFi.SSID().equals(c.wifi_ssid))) return;
+    if (wifi_up()) WiFi.disconnect();
+    WiFi.begin(c.wifi_ssid, c.wifi_pass);
+}
+
 static void back_cb(lv_event_t*) {
+    if (single()) {
+        const bool wifi = s_wifi_cb != nullptr;
+        close_wizard();
+        if (wifi) wizard_restore_wifi();       // por si se había probado otra red
+        return;
+    }
     if (s_step > ST_WELCOME) go(s_step - 1);
 }
 
@@ -819,9 +860,8 @@ static void tick_cb(lv_timer_t*) {
 }
 
 // ── Construcción ──────────────────────────────────────────────────────────
-void wizard_start() {
-    if (s_ov) return;
-    s_step = ST_WELCOME;
+static void open_at(int step) {
+    s_step = step;
     s_d = {};
     s_try_ssid[0] = s_try_pass[0] = '\0';
     s_lg = LG_IDLE;
@@ -843,6 +883,7 @@ void wizard_start() {
     ui_flag_on(skip, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(skip, SY(10));
     lv_obj_add_event_cb(skip, skip_cb, LV_EVENT_CLICKED, nullptr);
+    if (single()) ui_flag_on(skip, LV_OBJ_FLAG_HIDDEN);
 
     s_body = mk_box(s_ov, WZ_MARGIN, WZ_HDR_H, WZ_W, WZ_BODY_H);
 
@@ -865,9 +906,43 @@ void wizard_start() {
     lv_obj_add_event_cb(s_kb, entry_cancel_cb, LV_EVENT_CANCEL, nullptr);
     ui_flag_on(s_kb, LV_OBJ_FLAG_HIDDEN);
 
-    // Las redes se buscan ya, durante la bienvenida: la lista suele estar lista al llegar
-    s_scan_tries = 0;
-    scan_start();
+    s_scan = SC_DONE;
     s_timer = lv_timer_create(tick_cb, 200, nullptr);
+}
+
+static void scan_begin() {
+    s_scan_tries = 0;
+    s_net_n = 0;
+    // Sin conexión, los reintentos del driver no dejan buscar redes
+    if (!wifi_up()) WiFi.setAutoReconnect(false);
+    scan_start();
+}
+
+void wizard_start() {
+    if (s_ov) return;
+    open_at(ST_WELCOME);
+    scan_begin();                              // ya durante la bienvenida: la lista suele estar lista al llegar
     render();
+}
+
+void wizard_open_wifi(WizardWifiCb cb) {
+    if (s_ov) return;
+    s_wifi_cb = cb;
+    open_at(ST_WIFI);
+    AppConfig c{};
+    Storage.loadConfig(c);
+    if (wifi_up() && WiFi.SSID().equals(c.wifi_ssid)) {   // la de ahora sale como «Conectada»
+        strlcpy(s_d.ssid, c.wifi_ssid, sizeof(s_d.ssid));
+        strlcpy(s_d.pass, c.wifi_pass, sizeof(s_d.pass));
+    }
+    scan_begin();
+    render();
+}
+
+void wizard_open_logger(WizardLoggerCb cb) {
+    if (s_ov) return;
+    s_logger_cb = cb;
+    open_at(ST_LOGGER);
+    strlcpy(s_d.ssid, WiFi.SSID().c_str(), sizeof(s_d.ssid));
+    go(ST_LOGGER);                             // empieza a buscar
 }

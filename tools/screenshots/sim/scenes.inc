@@ -273,8 +273,20 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         tap("Aceptar"); tap("Siguiente " LV_SYMBOL_RIGHT);
         if (is("skip")) { lv_obj_send_event(find_label(top, "Omitir"), LV_EVENT_CLICKED, nullptr); run(300); }
     }
-    else if (!strcmp(name, "cfg_inv_scan")) {          // Configuración → Inversor con el botón de búsqueda
-        config_screen_init(scr); click_label(scr, "Inversor"); run(300);
+    else if (!strncmp(name, "pick_", 5)) {             // tarjetas «WiFi y red» e «Inversor»: elegir otra red u otro inversor
+        const bool wifi = !strncmp(name + 5, "wifi", 4);
+        g_scan_mode = 1;
+        config_screen_init(scr); click_label(scr, wifi ? "WiFi y red" : "Inversor"); run(300);
+        lv_obj_send_event(lv_obj_get_parent(find_label(scr, wifi ? "MiRed" : "192.168.1.50  (serie 2712345678)")), LV_EVENT_CLICKED, nullptr);
+        run(3500);
+        lv_obj_t* top = lv_layer_top();
+        if (!strcmp(name, "pick_wifi_ok")) {
+            click_label(top, "MiRed_invitados"); run(300);
+            lv_textarea_set_text(find_textarea(top), "secreta123"); click_label(top, "Conectar"); run(700);
+        }
+        if (!strcmp(name, "pick_wifi_cancel")) { click_label(top, "Cancelar"); run(300); }
+        if (!strcmp(name, "pick_inv_ok")) { click_label(top, "Usar este"); run(300); }
+        g_now_ms += 400; config_screen_tick(); run(300);
     }
     else if (!strcmp(name, "cfg_net") || !strcmp(name, "cfg_net_open")) {   // «WiFi y red» con la zona horaria
         config_screen_init(scr); click_label(scr, "WiFi y red"); run(300);
@@ -494,9 +506,10 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         config_screen_init(scr); run(300);
     } else if (!strcmp(name, "config_wifi")) {
         config_screen_init(scr); click_label(scr, "WiFi y red"); run(300);
-    } else if (!strcmp(name, "config_inv_bad")) {   // IP inválida escrita a mano
-        config_screen_init(scr); click_label(scr, "Inversor"); run(100);
-        lv_obj_t* ip = find_ta(scr, "192.168.1.50"); if (ip) { lv_textarea_set_text(ip, "192.168.1.30"); lv_textarea_add_text(ip, "0"); }
+    } else if (!strcmp(name, "config_bad")) {       // puerto MQTT que no vale, escrito a mano
+        config_screen_init(scr); click_label(scr, "Avisos"); run(100);
+        lv_obj_t* ta = find_ta(scr, "1883");
+        if (ta) { lv_textarea_set_text(ta, "9999"); lv_textarea_add_text(ta, "9"); lv_obj_scroll_to_view_recursive(ta, LV_ANIM_OFF); }
         run(300);
     }
     else if (!strcmp(name, "msgbox_long")) {            // botones con textos largos (borrado de datos, paso final)
@@ -520,7 +533,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     // Las pantallas que no son el dashboard llevan el botón «inicio» (como en main.cpp)
-    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_", "batt_", "upd_", "wx_cfg", "wx_search", "wx_pick" };
+    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_", "batt_", "upd_", "wx_cfg", "wx_search", "wx_pick", "pick_wifi_", "pick_inv_" };
     for (const char* p : with_home)
         if (!strncmp(name, p, strlen(p))) {
             home_button_init(scr, []() {}); home_button_set_dashboard(false); run(100);

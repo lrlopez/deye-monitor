@@ -78,7 +78,7 @@ SemaphoreHandle_t g_mutex = (SemaphoreHandle_t)1;
 volatile bool g_inv_write_req = false; InvConfig g_inv_write_target; uint32_t g_inv_write_fields = 0;
 InvWriteResult g_inv_write_result; uint32_t g_inv_write_seq = 0; volatile bool g_ota_active = false;
 bool g_inv_wr = true;
-AppConfig g_cfg = [] { AppConfig c{}; c.logger_serial = 1123366755u; return c; }();
+AppConfig g_cfg = [] { AppConfig c{}; c.logger_serial = 2712345678UL; strcpy(c.logger_ip, "192.168.1.50"); return c; }();
 bool StorageManager::loadInvWritable() { return g_inv_wr; } void StorageManager::saveInvWritable(bool v) { g_inv_wr = v; }
 char g_inv_pin[5] = "";
 String StorageManager::loadInvPin() { return String(g_inv_pin); }
