@@ -20,7 +20,11 @@ static const int      MAX_CANDIDATES   = 4;
 // por unicast) pero sí aceptan conexiones en el 8899. Se prueban en lotes pequeños porque lwIP solo
 // tiene 16 sockets y los comparten el servidor web, Telegram y MQTT.
 static const int      TCP_BATCH        = 6;
-static const uint32_t TCP_WAIT_MS      = 350;
+// Cuando contesta, el stick lo hace en menos de 90 ms, pero a veces se pierde el paquete (2 de 16 barridos
+// medidos en una JC1060P470 el 2026-12-30) y la pila no lo repite hasta pasado 1 s: sale más a cuenta
+// repetir el barrido que alargar la espera de cada dirección.
+static const uint32_t TCP_WAIT_MS      = 250;
+static const int      TCP_PASSES       = 3;        // ~11 s cada uno en una red /24
 
 // Devuelve cuántas IP de la subred local aceptan una conexión TCP al puerto del logger (<= max).
 static int logger_scan_tcp(char (*ips)[16], int max) {
@@ -122,8 +126,10 @@ int logger_scan(char (*ips)[16], int max) {
     DBGSERIAL.printf("[Discovery] UDP: %d candidato(s)\n", n);
     if (n == 0) {
         // Hay loggers que no contestan al UDP (comprobado con un LSW-3 real): buscar el puerto 8899 abierto
-        n = logger_scan_tcp(ips, max);
-        DBGSERIAL.printf("[Discovery] Barrido TCP %u: %d candidato(s)\n", (unsigned)LOGGER_PORT, n);
+        for (int pass = 1; pass <= TCP_PASSES && n == 0 && WiFi.status() == WL_CONNECTED; pass++) {
+            n = logger_scan_tcp(ips, max);
+            APP_LOGI("Discovery", "Barrido TCP %u (%d de %d): %d candidato(s)", (unsigned)LOGGER_PORT, pass, TCP_PASSES, n);
+        }
     }
     return n;
 }

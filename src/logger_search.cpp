@@ -17,7 +17,15 @@ static void search_task(void*) {
     int n = 1;
     if (s_job.ip[0]) strlcpy(ips[0], s_job.ip, sizeof(ips[0]));
     else             n = logger_scan(ips, LOGGER_SEARCH_MAX);
-    for (int i = 0; i < n; i++) logger_probe(ips[i], s_job.hint, MODBUS_UNIT_ID, s_job.res[i]);
+    for (int i = 0; i < n; i++) {
+        logger_probe(ips[i], s_job.hint, MODBUS_UNIT_ID, s_job.res[i]);
+        if (s_job.res[i].status == LOGGER_OK) continue;
+        // El stick atiende una conexión a la vez: si otro equipo lo estaba consultando, a la segunda contesta
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        LoggerFound again;
+        logger_probe(ips[i], s_job.hint, MODBUS_UNIT_ID, again);
+        if (again.status > s_job.res[i].status) s_job.res[i] = again;
+    }
     s_job.n = n;
     s_job.done = true;
     s_job.running = false;
