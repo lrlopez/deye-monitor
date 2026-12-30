@@ -18,7 +18,8 @@ bool clock_mode_enabled();
 // Último dato de energía (para los valores del reloj)
 void clock_mode_set_energy(const EnergyData& e);
 
-// Llamar en cada vuelta de loop(): `active` = debe estar visible ahora
+// Llamar en cada vuelta de loop(): `active` = debe estar visible ahora. Mientras el equipo no tenga
+// hora no se muestra.
 void clock_mode_tick(bool active);
 
 bool clock_mode_visible();

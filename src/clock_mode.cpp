@@ -57,7 +57,7 @@ static void create_overlay()
     s_lbl_time = lv_label_create(s_ov);
     lv_obj_set_style_text_font(s_lbl_time, &FONT_CLOCK, 0);
     lv_obj_set_style_text_color(s_lbl_time, C_WHITE, 0);
-    lv_label_set_text(s_lbl_time, "--:--");
+    lv_label_set_text(s_lbl_time, "");      // FONT_CLOCK solo tiene cifras y «:» (un guion saldría como un cuadro)
     lv_obj_align(s_lbl_time, LV_ALIGN_TOP_MID, 0, SY(30));
 
     s_row_date = lv_obj_create(s_ov);
@@ -149,6 +149,9 @@ void clock_mode_set_enabled(bool en)   { s_enabled = en; Storage.saveClockMode(e
 void clock_mode_tick(bool active)
 {
     active = active && s_enabled;      // desactivado en el ajuste: nunca se muestra (y se retira si estaba)
+    // Sin hora (equipo sin configurar o sin internet desde el arranque) no hay reloj que enseñar
+    struct tm ti;
+    if (active && !s_visible && !getLocalTime(&ti, 0)) active = false;
     if (active) {
         if (!s_visible) {
             if (!s_ov) create_overlay();

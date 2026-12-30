@@ -115,7 +115,7 @@ Si no tocas la pantalla durante un rato (el mismo tiempo de inactividad que redu
 [Pantalla](07-configuracion.md#pantalla)), el panel se sustituye por un **reloj grande** con la
 fecha y tres cifras clave: producción solar, consumo y nivel de batería. Un toque en cualquier punto
 lo retira y vuelve a donde estabas. Se puede desactivar en **Configuración → Pantalla → Reloj en
-reposo**.
+reposo**. No aparece mientras el equipo no sepa la hora, que toma de internet al conectarse.
 
 ![Reloj en reposo](img/pantalla-reloj.png)
 

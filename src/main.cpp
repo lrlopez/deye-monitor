@@ -779,7 +779,7 @@ void loop() {
     Backlight.tick();
     // DEYE-54: en reposo (misma inactividad que atenúa el brillo) se muestra el reloj;
     // el toque que lo retira ya llegó a Backlight.onTouch() más arriba en esta vuelta
-    clock_mode_tick(Backlight.isIdle());
+    clock_mode_tick(Backlight.isIdle() && !wizard_active());   // nunca encima del asistente
 
     // DEYE-11: copiar los datos nuevos bajo el mutex y soltarlo ANTES de tocar
     // LVGL, para no bloquear a solarmanTask mientras se redibuja.
@@ -805,7 +805,7 @@ void loop() {
     // DEYE-56: una sola vez, ya en marcha y con el dashboard a la vista, avisar de que
     // la barra superior cambia entre tarjetas y flujo de energía
     static bool s_dash_hint_done = false;
-    if (!s_dash_hint_done && millis() - g_uptime_start > 8000) {
+    if (!s_dash_hint_done && !wizard_active() && millis() - g_uptime_start > 8000) {
         s_dash_hint_done = true;
         if (!(s_hints & HINT_DASH_VIEW) && g_tileview &&
             lv_tileview_get_tile_active(g_tileview) == g_tile_dash) {
