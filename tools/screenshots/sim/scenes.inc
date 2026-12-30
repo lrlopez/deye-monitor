@@ -155,12 +155,13 @@ static void build_scene(const char* name, lv_obj_t* scr) {
     }
     else if (!strncmp(name, "wx_", 3)) {                // tiempo: wx_dash / wx_popup / wx_clock / wx_cfg
         extern bool g_wx_on; g_wx_on = true;
-        if (!strcmp(name, "wx_cfg") || !strcmp(name, "wx_search")) {   // wx_search: con resultados de búsqueda
+        if (!strcmp(name, "wx_cfg") || !strcmp(name, "wx_search") || !strcmp(name, "wx_pick")) {   // wx_search: con resultados; wx_pick: uno elegido (sin aviso de error)
             config_screen_init(scr); click_label(scr, "Tiempo"); run(300);
-            if (!strcmp(name, "wx_search")) {
+            if (strcmp(name, "wx_cfg")) {
                 lv_obj_t* q = find_ph(scr, "Ej.: Vigo"); if (q) lv_textarea_set_text(q, "Vigo");
                 click_label(scr, "Buscar"); run(100);
                 g_now_ms += 400; config_screen_tick(); run(300);
+                if (!strcmp(name, "wx_pick")) { click_label(scr, "Vigo, Pontevedra, Espa\xC3\xB1\x61"); run(300); }
             }
         } else {
             dashboard_init(scr);
@@ -491,7 +492,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         run(300);
     }
     // Las pantallas que no son el dashboard llevan el botón «inicio» (como en main.cpp)
-    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_", "batt_", "upd_", "wx_cfg", "wx_search" };
+    static const char* const with_home[] = { "chart", "stats", "profile", "config", "cfg", "ctl_", "batt_", "upd_", "wx_cfg", "wx_search", "wx_pick" };
     for (const char* p : with_home)
         if (!strncmp(name, p, strlen(p))) {
             home_button_init(scr, []() {}); home_button_set_dashboard(false); run(100);

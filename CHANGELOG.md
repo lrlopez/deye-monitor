@@ -8,6 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- **Aviso de error falso al elegir la localidad en la pantalla**: con longitud (o latitud) negativa, como en casi toda España, salía «Longitud: entre -180 y 180…» aunque las coordenadas quedaran bien puestas. Tampoco salta ya al empezar a escribir a mano un número negativo.
 - **`/admin` se veía incompleta**: si en Tiempo no había una localidad elegida (sin configurar o con las coordenadas escritas a mano), la página se cortaba en esa tarjeta y faltaban el botón de guardar, las copias de seguridad, borrar el historial y reiniciar.
 
 ## [v4.12.0] - 2026-12-22

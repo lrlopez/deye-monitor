@@ -159,10 +159,21 @@ static void rule_event_cb(lv_event_t* e) {
         if (s_rules[i].ta != ta) continue;
         rule_apply_style(s_rules[i]);
         const bool ok = s_rules[i].ok(lv_textarea_get_text(ta));
+        if (!strcmp(lv_textarea_get_text(ta), "-")) return;   // número negativo a medio escribir: aún no hay que avisar
         if (!ok && s_rules[i].last_ok && !s_populating) ui_toast_error(s_rules[i].hint);   // solo al empezar a ser inválido
         s_rules[i].last_ok = ok;
         return;
     }
+}
+
+// Escribe un valor desde el código. Con límite de longitud o caracteres permitidos, lv_textarea_set_text()
+// los añade de uno en uno y avisa del cambio en cada uno: un «-3.6340» pasa por «-», que no es válido, y
+// saltaba el aviso de error con el campo bien relleno. Aquí solo cuenta el valor final.
+static void ta_set_value(lv_obj_t* ta, const char* txt) {
+    const bool prev = s_populating;
+    s_populating = true;
+    lv_textarea_set_text(ta, txt);
+    s_populating = prev;
 }
 
 // Registra una regla sobre `ta`. `accepted`: caracteres permitidos (los demás ni
@@ -1057,7 +1068,7 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         cfg.bat_vnom_dv = vdv ? vdv : old_cfg.bat_vnom_dv;
     }
     clean_mdns(lv_textarea_get_text(s_ta_mdns), cfg.mdns_hostname, sizeof cfg.mdns_hostname);
-    lv_textarea_set_text(s_ta_mdns, cfg.mdns_hostname);
+    ta_set_value(s_ta_mdns, cfg.mdns_hostname);
 
     ChartConfig ccfg{};
     ccfg.autoscale = lv_obj_has_state(cb_autoscale, LV_STATE_CHECKED);
@@ -1618,8 +1629,8 @@ static void wx_pick_cb(lv_event_t* e) {
     const WxPlace* p = (const WxPlace*)lv_event_get_user_data(e);
     char b[16];
     s_wx_setting = true;
-    snprintf(b, sizeof b, "%.4f", (double)p->lat); lv_textarea_set_text(s_ta_wx_lat, b);
-    snprintf(b, sizeof b, "%.4f", (double)p->lon); lv_textarea_set_text(s_ta_wx_lon, b);
+    snprintf(b, sizeof b, "%.4f", (double)p->lat); ta_set_value(s_ta_wx_lat, b);
+    snprintf(b, sizeof b, "%.4f", (double)p->lon); ta_set_value(s_ta_wx_lon, b);
     s_wx_setting = false;
     strlcpy(s_wx_place, p->name, sizeof s_wx_place);
     lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);          // quien busca su localidad quiere ver el tiempo
