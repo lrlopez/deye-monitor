@@ -333,6 +333,9 @@ void setup() {
     gfx->begin();
 #ifdef BOARD_ESP32_SUNTON_4827S043
     rgb_refresh_begin(panel);   // el refresco del panel no se detiene al acceder a la flash
+#ifdef RGB_REFRESH_DIAG
+    rgb_refresh_diag_start();
+#endif
 #else
     dsi_refresh_log();
 #endif

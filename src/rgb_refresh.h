@@ -9,6 +9,9 @@
 // rgb_refresh_begin() sustituye esa interrupción por una propia, en IRAM, que hace lo mismo
 // escribiendo directamente en los registros. El framebuffer sigue en PSRAM: el DMA lo lee sin pasar
 // por la caché, de modo que puede hacerlo también con la caché desactivada.
+//
+// Además amplía de 128 a 512 B la memoria FIFO del canal DMA del panel: la flash y la PSRAM comparten bus y,
+// en una escritura larga (restaurar el historial), el LCD se quedaba sin datos a mitad de un fotograma.
 #pragma once
 
 #if defined(BOARD_ESP32_SUNTON_4827S043)
@@ -20,10 +23,15 @@ class Arduino_ESP32RGBPanel;
 bool rgb_refresh_begin(Arduino_ESP32RGBPanel *panel);
 
 #ifdef RGB_REFRESH_BENCH
-// Banco de pruebas (entorno sunton_4827s043_bench): alterna cada 20 s entre la interrupción en IRAM
-// y una como la original mientras escribe y lee un fichero temporal, y registra la pausa más larga
-// entre fotogramas en cada fase.
+// Banco de pruebas (entorno sunton_4827s043_bench), unos 40 s: escribe seguido en un fichero temporal en tres
+// fases (interrupción original, en IRAM, y en IRAM con la FIFO ampliada) y registra la pausa más larga entre
+// fotogramas y cuántos llegan incompletos al panel.
 void rgb_refresh_bench_start();
+#endif
+
+#ifdef RGB_REFRESH_DIAG
+// Medida en uso normal (entorno sunton_4827s043_diag): registra cada segundo con fotogramas incompletos.
+void rgb_refresh_diag_start();
 #endif
 
 #endif
