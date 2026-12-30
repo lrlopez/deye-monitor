@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <string>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -2234,6 +2235,54 @@ void test_fw_range_accept() {
     TEST_ASSERT_FALSE(fw_range_accept(req, tam, 100000, 16384));
 }
 
+// Servidor simulado: cada petición consume un paso del guion
+struct FakeSink { uint32_t n = 0; bool f = false; uint32_t written() const { return n; } bool failed() const { return f; } };
+struct FakeHttp {
+    std::string rango, resp; int len = 0; int gets = 0;
+    const char* guion = ""; bool sin_cabecera = false;
+    void addHeader(const char*, const char* v) { rango = v; }
+    std::string header(const char*) const { return sin_cabecera ? "" : resp; }
+    int getSize() const { return len; }
+    char paso = '.';
+    int GET() {
+        gets++;
+        paso = *guion ? *guion++ : '.';
+        unsigned long a = 0, b = 0;
+        sscanf(rango.c_str(), "bytes=%lu-%lu", &a, &b);
+        char t[64]; snprintf(t, sizeof t, "bytes %lu-%lu/%d", a, b, paso == 't' ? 999 : 1000);
+        resp = t; len = (int)(b - a + 1);
+        return paso == 'x' ? -1 : paso == '3' ? 403 : paso == '2' ? 200 : 206;
+    }
+    int writeToStream(FakeSink* s) {
+        if (paso == 'c') { s->n += len / 2; return -10; }      // corte a mitad del trozo
+        if (paso == 'd') { s->f = true; return -10; }          // el destino lo rechaza
+        s->n += len; return len;
+    }
+};
+static FwRangeResult baja(FakeHttp& h, FakeSink& s, int& reab) {
+    FakeHttp* p = &h; reab = 0;
+    auto abrir = [&](uint32_t d) { fw_range_request(h, d, 1000, 100); return h.GET(); };
+    const int code = abrir(0);
+    return fw_range_download(p, code, 1000, 100, 5, s, abrir, [&](int, const FwRangeResult&) { reab++; });
+}
+void test_fw_range_download_ok_and_resume() {
+    int reab;
+    { FakeHttp h; FakeSink s; TEST_ASSERT_TRUE(baja(h, s, reab).fail == FwRangeFail::NONE);
+      TEST_ASSERT_EQUAL_UINT32(1000, s.n); TEST_ASSERT_EQUAL(10, h.gets); TEST_ASSERT_EQUAL(0, reab); }
+    { FakeHttp h; h.guion = "..c.3.x2t."; FakeSink s;          // corte, 403, sin red, 200 y otro tamaño, a mitad
+      TEST_ASSERT_TRUE(baja(h, s, reab).fail == FwRangeFail::NONE); TEST_ASSERT_EQUAL_UINT32(1000, s.n); TEST_ASSERT_EQUAL(5, reab); }
+}
+void test_fw_range_download_failures() {
+    int reab;
+    { FakeHttp h; h.guion = "..xxxxxxxxxx"; FakeSink s; const FwRangeResult r = baja(h, s, reab);
+      TEST_ASSERT_TRUE(r.fail == FwRangeFail::RED); TEST_ASSERT_EQUAL(-1, r.code); TEST_ASSERT_EQUAL(5, reab); TEST_ASSERT_EQUAL_UINT32(200, s.n); }
+    { FakeHttp h; h.sin_cabecera = true; FakeSink s; const FwRangeResult r = baja(h, s, reab);   // el fallo del 2026-12-30
+      TEST_ASSERT_TRUE(r.fail == FwRangeFail::RESPUESTA); TEST_ASSERT_EQUAL(0, reab); TEST_ASSERT_EQUAL_UINT32(0, s.n); }
+    { FakeHttp h; h.guion = "3"; FakeSink s; const FwRangeResult r = baja(h, s, reab);
+      TEST_ASSERT_TRUE(r.fail == FwRangeFail::HTTP); TEST_ASSERT_EQUAL(403, r.code); TEST_ASSERT_EQUAL(0, reab); }
+    { FakeHttp h; h.guion = ".d"; FakeSink s; TEST_ASSERT_TRUE(baja(h, s, reab).fail == FwRangeFail::DESTINO); TEST_ASSERT_EQUAL(0, reab); }
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_inv_config_parse_real_dump);
@@ -2356,6 +2405,8 @@ int main(int, char**) {
     RUN_TEST(test_fw_range_limits);
     RUN_TEST(test_fw_content_range_parse);
     RUN_TEST(test_fw_range_accept);
+    RUN_TEST(test_fw_range_download_ok_and_resume);
+    RUN_TEST(test_fw_range_download_failures);
     RUN_TEST(test_bat_cap_uses_inverter_when_valid);
     RUN_TEST(test_bat_cap_manual_when_not_wanted_or_unavailable);
     RUN_TEST(test_bat_cap_ignores_implausible_values);

@@ -58,3 +58,70 @@ inline bool fw_range_accept(const FwRange& req, const FwContentRange& got, uint3
     if (got.first != req.first || got.last > req.last || got.total != size) return false;
     return len < 0 || (uint32_t)len == got.last - got.first + 1;
 }
+
+// ── Descarga ──────────────────────────────────────────────────────────────
+enum class FwRangeFail : uint8_t {
+    NONE,
+    RED,          // sin respuesta o conexión cortada (code < 0, o a mitad del cuerpo)
+    HTTP,         // el servidor contesta otra cosa que 206
+    RESPUESTA,    // 206, pero no del trozo pedido
+    DESTINO       // el sumidero ha rechazado los datos (el motivo lo sabe él)
+};
+
+struct FwRangeResult {
+    FwRangeFail fail;     // NONE: está el fichero entero
+    int         code;     // última respuesta (<0: error de HTTPClient)
+};
+
+// Pide el siguiente trozo en la cabecera Range de la próxima petición
+template <class Http>
+inline void fw_range_request(Http& http, uint32_t done, uint32_t size, uint32_t chunk) {
+    FwRange r;
+    if (!fw_next_range(done, size, chunk, r)) return;
+    char v[40];
+    fw_range_header(r, v, sizeof(v));
+    http.addHeader("Range", v);
+}
+
+// Descarga lo que falte de `size` bytes en `sink`, trozo a trozo y sobre la misma conexión. `http` es un puntero
+// (inteligente) a HTTPClient, con el primer trozo ya pedido y `code` su respuesta; debe recoger «Content-Range».
+//   abrir(done)        conecta de nuevo, pide el trozo que empieza en `done` y devuelve la respuesta
+//   avisar(fallos, r)  antes de cada reanudación: registro y espera
+// Se rinde tras `max_fallos` reanudaciones seguidas sin recibir nada nuevo. Si el servidor no sirve trozos desde el
+// principio (HTTP o RESPUESTA sin nada escrito) vuelve enseguida: se puede pedir el fichero entero.
+template <class HttpPtr, class Sink, class Abrir, class Avisar>
+FwRangeResult fw_range_download(HttpPtr& http, int code, uint32_t size, uint32_t chunk, int max_fallos,
+                                Sink& sink, Abrir abrir, Avisar avisar) {
+    FwRangeResult res = {FwRangeFail::NONE, code};
+    FwRange req;
+    int fallos = 0;
+    while (fw_next_range(sink.written(), size, chunk, req)) {
+        const uint32_t antes = sink.written();
+        FwContentRange cr;
+        res.code = code;
+        if (code < 0)         res.fail = FwRangeFail::RED;
+        else if (code != 206) res.fail = FwRangeFail::HTTP;
+        else if (!fw_parse_content_range(http->header("Content-Range").c_str(), cr) ||
+                 !fw_range_accept(req, cr, size, http->getSize())) res.fail = FwRangeFail::RESPUESTA;
+        else {
+            const int w = http->writeToStream(&sink);
+            if (sink.failed()) { res.fail = FwRangeFail::DESTINO; return res; }
+            const bool avanza = sink.written() > antes;
+            if (avanza) fallos = 0;
+            if (w >= 0 && avanza) {
+                res.fail = FwRangeFail::NONE;
+                if (sink.written() >= size) break;
+                // Misma conexión; si el servidor la ha cerrado, HTTPClient la abre de nuevo
+                fw_range_request(*http, sink.written(), size, chunk);
+                code = http->GET();
+                continue;
+            }
+            res.fail = FwRangeFail::RED;
+        }
+        if (sink.written() == 0 && res.fail != FwRangeFail::RED) return res;
+        if (++fallos > max_fallos) return res;
+        avisar(fallos, res);
+        code = abrir(sink.written());
+    }
+    return res;
+}

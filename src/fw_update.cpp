@@ -401,15 +401,9 @@ static void do_install() {
     const char* kHdr[] = {"Location", "Content-Range"};
     std::unique_ptr<WiFiClientSecure> client;
     std::unique_ptr<HTTPClient> http;
-    auto pedir_trozo = [&](uint32_t done) {
-        FwRange r;
-        if (!fw_next_range(done, rel.asset_size, TUNE_FW_RANGE_BYTES, r)) return;
-        char v[40];
-        fw_range_header(r, v, sizeof(v));
-        http->addHeader("Range", v);
-    };
-    // Conecta desde github.com (la dirección final va firmada y caduca) y pide el fichero a partir de `done`
-    auto abrir = [&](uint32_t done) -> int {
+    // Conecta desde github.com (la dirección final va firmada y caduca) y pide el trozo que empieza en `done`, o el
+    // fichero entero si no `trozos`
+    auto abrir = [&](uint32_t done, bool trozos) -> int {
         String url = rel.asset_url;
         int code = 0;
         bool otro_grupo = false;
@@ -429,7 +423,7 @@ static void do_install() {
             if (!http->begin(*client, url)) {
                 return HTTPC_ERROR_NOT_CONNECTED;
             }
-            pedir_trozo(done);
+            if (trozos) fw_range_request(*http, done, rel.asset_size, TUNE_FW_RANGE_BYTES);
             code = http->GET();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 url = http->header("Location");
@@ -445,8 +439,12 @@ static void do_install() {
         return code;
     };
 
-    int code = abrir(0);
-    const bool por_trozos = TUNE_FW_RANGE_BYTES > 0 && code == 206;
+    int code = abrir(0, true);
+    if (TUNE_FW_RANGE_BYTES > 0 && code > 0 && code != 200 && code != 206) {
+        APP_LOGW("FwUpdate", "HTTP %d al pedir el primer trozo: se descarga entero", code);
+        code = abrir(0, false);
+    }
+    bool por_trozos = TUNE_FW_RANGE_BYTES > 0 && code == 206;
     if (code != 200 && !por_trozos) {
         char tls[80] = {0};
         if (code < 0) client->lastError(tls, sizeof(tls));
@@ -471,43 +469,44 @@ static void do_install() {
 
     UpdateSink sink;
     int w = 0;
+    FwRangeResult rr = {FwRangeFail::NONE, code};
+    if (por_trozos) {
+        APP_LOGI("FwUpdate", "Descarga por trozos de %u B", (unsigned)TUNE_FW_RANGE_BYTES);
+        // Corte, dirección caducada (403) o respuesta que no es la pedida: se entra otra vez por github.com
+        rr = fw_range_download(http, code, rel.asset_size, TUNE_FW_RANGE_BYTES, TUNE_FW_RANGE_RETRIES, sink,
+            [&](uint32_t done) { return abrir(done, true); },
+            [&](int fallos, const FwRangeResult& f) {
+                APP_LOGW("FwUpdate", "Trozo en %u: fallo %d, HTTP %d, «%s», %d B. Se reanuda (%d de %d)",
+                         (unsigned)sink.written(), (int)f.fail, f.code, http->header("Content-Range").c_str(),
+                         http->getSize(), fallos, TUNE_FW_RANGE_RETRIES);
+                vTaskDelay(pdMS_TO_TICKS(1000 * fallos));
+            });
+        if (sink.written() == 0 && (rr.fail == FwRangeFail::HTTP || rr.fail == FwRangeFail::RESPUESTA)) {
+            APP_LOGW("FwUpdate", "El servidor no sirve trozos (HTTP %d, «%s», %d B): se descarga entero", rr.code,
+                     http->header("Content-Range").c_str(), http->getSize());
+            rr.code = code = abrir(0, false);
+            const int n = http->getSize();
+            rr.fail = code < 0 ? FwRangeFail::RED : code != 200 ? FwRangeFail::HTTP
+                    : (n > 0 && (uint32_t)n != rel.asset_size) ? FwRangeFail::RESPUESTA : FwRangeFail::NONE;
+            por_trozos = rr.fail != FwRangeFail::NONE;
+        }
+    }
     if (!por_trozos) {
         w = http->writeToStream(&sink);
-    } else {
-        APP_LOGI("FwUpdate", "Descarga por trozos de %u B", (unsigned)TUNE_FW_RANGE_BYTES);
-        FwRange req;
-        int fallos = 0;                    // seguidos y sin recibir nada nuevo
-        while (fw_next_range(sink.written(), rel.asset_size, TUNE_FW_RANGE_BYTES, req)) {
-            const uint32_t antes = sink.written();
-            FwContentRange cr;
-            const bool valido = code == 206 && fw_parse_content_range(http->header("Content-Range").c_str(), cr) &&
-                                fw_range_accept(req, cr, rel.asset_size, http->getSize());
-            w = valido ? http->writeToStream(&sink) : -1;
-            if (sink.failed()) break;
-            if (sink.written() > antes) fallos = 0;
-            if (valido && w >= 0) {
-                if (sink.written() >= rel.asset_size) break;
-                // Misma conexión; si el servidor la ha cerrado, HTTPClient la abre de nuevo
-                pedir_trozo(sink.written());
-                code = http->GET();
-                if (code == 206) continue;
-            }
-            // Corte, dirección caducada (403) o respuesta que no es la pedida: empezar otra vez desde
-            // github.com y seguir por donde iba
-            if (++fallos > TUNE_FW_RANGE_RETRIES) break;
-            APP_LOGW("FwUpdate", "Trozo en %u: HTTP %d, %d, «%s», %d B. Se reanuda (%d de %d)", (unsigned)sink.written(),
-                     code, w, http->header("Content-Range").c_str(), http->getSize(), fallos, TUNE_FW_RANGE_RETRIES);
-            vTaskDelay(pdMS_TO_TICKS(1000 * fallos));
-            code = abrir(sink.written());
-        }
+        if (w < 0) rr.fail = FwRangeFail::RED;
     }
     http->end();
     wifi_rx_pool_log();
 
     if (sink.failed()) { abort_install(true); fail("%s", sink.why()); return; }
-    if ((w < 0 && !por_trozos) || sink.written() != rel.asset_size) {
+    if (w < 0 || sink.written() != rel.asset_size) {
         abort_install(true);
-        fail("Descarga incompleta (%u de %u bytes)", (unsigned)sink.written(), (unsigned)rel.asset_size);
+        char motivo[32];
+        if (rr.fail == FwRangeFail::HTTP)           snprintf(motivo, sizeof(motivo), "HTTP %d", rr.code);
+        else if (rr.fail == FwRangeFail::RESPUESTA) fw_copy(motivo, sizeof(motivo), "respuesta inesperada");
+        else if (rr.code < 0) snprintf(motivo, sizeof(motivo), "%s", HTTPClient::errorToString(rr.code).c_str());
+        else                                        fw_copy(motivo, sizeof(motivo), "conexión cortada");
+        fail("Descarga incompleta: %s (%u de %u bytes)", motivo, (unsigned)sink.written(), (unsigned)rel.asset_size);
         return;
     }
 
