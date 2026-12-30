@@ -1,14 +1,12 @@
 #pragma once
 #include <lvgl.h>
 
-// Botón «buscar logger» para los campos IP / serie del datalogger (asistente de
-// primer arranque y pantalla Configuración → Inversor).
+// Botón «buscar logger» para los campos IP / serie del datalogger (Configuración → Inversor).
 //
-// Al pulsarlo lanza el descubrimiento UDP (logger_discovery) en una tarea aparte y,
-// mientras tanto, muestra un icono de espera. Si el campo de serie contiene un número
-// válido, los candidatos se verifican con una lectura Modbus real y solo se ofrecen los
-// verificados (si ninguno lo está, se ofrecen todos avisando de que no se han podido
-// verificar). Un único resultado se rellena directamente; varios se ofrecen en una lista.
+// Al pulsarlo lanza la búsqueda en segundo plano (logger_search) y, mientras tanto, muestra un icono
+// de espera. Cada candidato se comprueba con una lectura real, con el serie escrito en el campo si
+// vale o, si no, con el que anuncia el propio stick. Un único resultado se rellena directamente (IP y
+// serie); varios se ofrecen en una lista.
 //
 // Requiere WiFi conectada. Se llama desde el hilo LVGL.
 //

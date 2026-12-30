@@ -99,9 +99,9 @@ Cómo se conecta el equipo con el datalogger del inversor:
 | **Núm. de serie** | Número de serie del stick, en decimal (etiqueta del stick o app SolarmanPV). |
 | **Estado** | Si el equipo recibe datos: «Conectado, hace 5 s» en verde o «Sin respuesta» en rojo, con el tiempo desde la última lectura. |
 
-**Búsqueda automática de la IP.** Escribe primero el número de serie y pulsa el botón de
-localización: el equipo busca el stick en tu red, **verifica** que el dispositivo encontrado responde
-con ese número de serie y rellena la IP. Si hay varios candidatos, te deja elegir. Es útil si tu
+**Búsqueda automática.** Pulsa el botón de localización: el equipo busca el stick en tu red, averigua
+su número de serie, comprueba con una lectura que responde y rellena **los dos campos**. Si ya hay un
+número de serie escrito, prueba primero con ese. Si hay varios, te deja elegir. Es útil si tu
 router cambia la IP del stick: además, el equipo **lo redescubre solo** cuando pierde la
 comunicación durante un rato, y actualiza la IP guardada.
 

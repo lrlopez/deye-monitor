@@ -2,6 +2,10 @@
 #include "solarman.h"
 #include "solarman_proto.h"
 #include "config.h"
+#include "tuning.h"
+#include "safe_serial.h"
+#include <Arduino.h>
+#include <WiFi.h>
 #include <WiFiUdp.h>
 #include <lwip/sockets.h>
 #include <errno.h>
@@ -129,6 +133,60 @@ bool logger_verify(const char* ip, uint32_t serial, uint8_t unit_id) {
     SolarmanClient probe(ip, LOGGER_PORT, serial, unit_id);
     EnergyData e{};
     return probe.fetchEnergyData(e) && e.valid;
+}
+
+uint32_t logger_read_serial(const char* ip, uint8_t unit_id) {
+    WiFiClient client;
+    client.setTimeout((TUNE_LOGGER_TIMEOUT_MS + 999) / 1000);
+    if (!client.connect(ip, LOGGER_PORT, TUNE_LOGGER_TIMEOUT_MS)) return 0;
+    uint8_t frame[SOLARMAN_FRAME_LEN];
+    const int len = solarman_build_frame(frame, unit_id, 0, 1, 184, 1);   // lectura (FC 03) del SOC
+    client.write(frame, len);
+
+    uint8_t resp[SOLARMAN_HEADER_LEN];
+    int got = 0;
+    const uint32_t t0 = millis();
+    while (got < (int)sizeof(resp) && millis() - t0 < TUNE_LOGGER_TIMEOUT_MS) {
+        const int n = client.available() > 0 ? client.read(resp + got, sizeof(resp) - got) : 0;
+        if (n > 0) { got += n; continue; }
+        if (!client.connected()) break;
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    client.stop();
+    const uint32_t serial = solarman_frame_serial(resp, got);
+    APP_LOGI("Discovery", "%s: serie %lu", ip, (unsigned long)serial);
+    return serial;
+}
+
+void logger_probe(const char* ip, uint32_t serial_hint, uint8_t unit_id, LoggerFound& out) {
+    out = LoggerFound();
+    strlcpy(out.ip, ip, sizeof(out.ip));
+    out.serial = serial_hint;
+
+    auto try_serial = [&](uint32_t serial) {
+        SolarmanClient probe(ip, LOGGER_PORT, serial, unit_id);
+        EnergyData e{};
+        if (!probe.fetchEnergyData(e) || !e.valid) return false;
+        out.serial = serial;
+        out.status = LOGGER_OK;
+        out.soc    = e.batt_soc;
+        out.pv_w   = e.pv_power;
+        return true;
+    };
+
+    if (serial_hint && try_serial(serial_hint)) return;
+    const uint32_t found = logger_read_serial(ip, unit_id);
+    if (found == 0) {
+        WiFiClient client;                       // ¿hay algo escuchando o la IP no es de nadie?
+        if (client.connect(ip, LOGGER_PORT, TUNE_LOGGER_TIMEOUT_MS)) out.status = LOGGER_NO_SERIAL;
+        client.stop();
+        return;
+    }
+    out.serial = found;
+    out.status = LOGGER_NO_DATA;
+    // Si coincide con el que ya ha fallado se prueba otra vez: el stick atiende una conexión a la vez y
+    // la primera lectura puede perderse
+    try_serial(found);
 }
 
 bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size) {

@@ -42,13 +42,16 @@ static bool wifi_service() {
     static bool s_ever_connected = false;
     static uint32_t s_last_reconnect = 0;
 
+    // Sin SSID configurado no hay nada que intentar. Aunque haya conexión: es la de prueba del asistente
+    // de primer arranque, y sondear un logger sin configurar acabaría sacando su aviso encima.
+    if (g_cfg.wifi_ssid[0] == '\0') {
+        g_wifi_connected = false;
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        return false;
+    }
+
     if (WiFi.status() != WL_CONNECTED) {
         g_wifi_connected = false;
-        // Sin SSID configurado no hay nada que intentar
-        if (g_cfg.wifi_ssid[0] == '\0') {
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            return false;
-        }
         if (millis() - s_last_reconnect > 15000) {
             APP_LOGI("WiFi", "Reconectando...");
             // Solo desconectar si alguna vez estuvo conectado;

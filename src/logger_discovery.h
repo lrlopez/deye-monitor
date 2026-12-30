@@ -1,5 +1,6 @@
 #pragma once
-#include <Arduino.h>
+#include <stdint.h>
+#include <stddef.h>
 
 // Descubrimiento del datalogger en la red local — DEYE-09 (redescubrimiento si
 // cambia su IP por DHCP) y búsqueda manual desde el asistente / Configuración.
@@ -18,6 +19,31 @@ int logger_scan(char (*ips)[16], int max);
 
 // true si `ip` contesta una lectura Modbus real firmada con `serial`.
 bool logger_verify(const char* ip, uint32_t serial, uint8_t unit_id);
+
+// Nº de serie del datalogger que hay en `ip`, o 0 si no contesta. No hace falta conocerlo: al recibir
+// una lectura firmada con el serie 0 el stick la rechaza, pero contesta con el suyo en la cabecera de
+// la trama (comprobado con un LSW-3 real).
+uint32_t logger_read_serial(const char* ip, uint8_t unit_id);
+
+// De peor a mejor
+enum LoggerStatus : uint8_t {
+    LOGGER_NO_REPLY = 0,   // no acepta la conexión o no contesta
+    LOGGER_NO_SERIAL,      // hay algo en el puerto del datalogger, pero no se ha podido leer su serie
+    LOGGER_NO_DATA,        // es un datalogger, pero el inversor no ha dado una lectura
+    LOGGER_OK,             // lectura correcta
+};
+
+struct LoggerFound {
+    char         ip[16];
+    uint32_t     serial;   // el que funciona; si ninguno, el averiguado o el de `serial_hint` (0 = desconocido)
+    LoggerStatus status;
+    int32_t      soc;      // % de batería y W de placas de la lectura (solo con LOGGER_OK)
+    int32_t      pv_w;
+};
+
+// Comprueba lo que hay en `ip`: prueba con `serial_hint` (0 = ninguno) y, si no vale, averigua el serie.
+// Solo lee; nunca escribe en el inversor.
+void logger_probe(const char* ip, uint32_t serial_hint, uint8_t unit_id, LoggerFound& out);
 
 // Escaneo + verificación con el serie configurado (redescubrimiento automático).
 // Devuelve true y rellena ip_out (>= 16 bytes) si encuentra el logger.

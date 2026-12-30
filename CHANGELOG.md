@@ -12,6 +12,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Cambiado
 
+- **Asistente de primer arranque más sencillo**: la lista de redes WiFi sale ya buscada; se toca la propia, se escribe la contraseña (con los números siempre en el teclado y la opción de verla) y el equipo se conecta en el momento, avisando si no es correcta. El inversor se busca solo, **con su número de serie**, y se comprueba con una lectura que enseña la carga de la batería y la potencia de las placas; a mano se pide primero el número de serie y después la IP. El inversor y la clave web se pueden dejar para luego.
+- **El botón de búsqueda de Configuración → Inversor rellena también el número de serie**, que ya no hace falta escribir antes.
 - **Los datos antiguos se distinguen de los actuales fuera de la pantalla**: con el inversor sin comunicación más de 30 s, el panel web atenúa los medidores e indica «Sin datos hace 12 min», `/estado` y `/bateria` de Telegram avisan de la antigüedad y en Home Assistant las medidas instantáneas pasan a «No disponible» (tema nuevo `<prefijo>/live`). `/api/data` añade `live.age_s` y `live.stale`.
 - **Telegram y el brillo se aplican al guardar en `/admin`** o al restaurar una copia de la configuración, sin reiniciar. El bot también arranca sin reiniciar la primera vez que se configura.
 - **La copia de la configuración incluye MQTT**, con su contraseña en claro (como la de la WiFi). Las copias anteriores siguen valiendo y no lo tocan.
@@ -19,6 +21,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- **Cuadros en lugar de la hora en el reloj en reposo**: ocurría sin hora, por ejemplo en un equipo recién instalado con el asistente abierto. Ahora el reloj no sale hasta que el equipo sabe la hora, y nunca encima del asistente.
 - **Guition: la pantalla ya no parpadea en gris al escribir en la flash**, sobre todo al actualizar el firmware. Es la misma causa que el desgarro de la Sunton: la interrupción que relanza cada fotograma quedaba bloqueada durante esas escrituras y la imagen se paraba hasta 52 ms, frente a los 16 ms normales. Ahora sigue funcionando (`dsi_refresh.cpp`) y la pausa se mantiene en 16 ms. Medido y visto el 2026-12-30 en una JC1060P470 revisión 3; en la JC1060P470 original y la JC4880P443C solo se ha comprobado que compila.
 - **Sunton: la imagen ya no se desplaza ni se desgarra al escribir en la flash** (cada 5 minutos al guardar el histórico, al guardar ajustes, al restaurar una copia o al actualizar). Eran dos causas: la interrupción que relanza cada fotograma quedaba bloqueada durante esos accesos (pausas de hasta 55 ms, frente a los 17 ms normales), y el búfer que alimenta el panel era demasiado pequeño para una escritura larga, porque la flash y la PSRAM comparten bus: al restaurar una copia, 1 de cada 4 fotogramas llegaba incompleto. Ahora la interrupción es propia y está en RAM interna, y el búfer pasa de 128 a 512 bytes (`rgb_refresh.cpp`). Medido en la placa el 2026-12-30: ninguna pausa ni ningún fotograma incompleto, tampoco durante una restauración real.
 - **El campo Localidad parecía vacío al volver a Configuración → Tiempo**, aunque el nombre estaba guardado y salía debajo: ahora el propio campo muestra la localidad guardada. Al tocarlo y escribir se busca otra.

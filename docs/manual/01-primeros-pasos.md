@@ -5,14 +5,12 @@ tus datos en pantalla, y explica cómo moverte entre las pantallas.
 
 ## Qué necesitas antes de empezar
 
-Ten a mano estos datos; el asistente de configuración te los pedirá:
+Solo necesitas **la contraseña de tu red WiFi**. Tiene que ser una red de 2,4 GHz, la misma a la que
+está conectado el stick WiFi del inversor.
 
-- **El nombre y la contraseña de tu red WiFi** (de 2,4 GHz: es la misma a la que está conectado el
-  stick del inversor).
-- **La dirección IP del stick WiFi** del inversor. La puedes ver en la lista de dispositivos de tu
-  router, pero el equipo también la puede **buscar solo** (ver más abajo).
-- **El número de serie del stick**, que está en su etiqueta o en la aplicación SolarmanPV
-  (*Dispositivo → S/N*). Es un número de unas diez cifras.
+El inversor lo busca el propio equipo. Por si no lo encontrara, conviene tener localizado el **número
+de serie del stick**, que está en su etiqueta y en la aplicación SolarmanPV (*Dispositivo → S/N*). Es
+un número de unas diez cifras.
 
 ## Pantalla de arranque
 
@@ -30,66 +28,68 @@ hace el asistente se puede hacer más tarde desde [Configuración](07-configurac
 
 ![Bienvenida del asistente](img/asistente-0.png)
 
-**Bienvenida.** Pulsa **Empezar**.
+**Bienvenida.** Pulsa **Empezar**. Mientras la lees, el equipo ya está buscando las redes cercanas.
 
 ### Paso 1 — Red WiFi
 
-![Paso de WiFi](img/asistente-1.png)
+![Lista de redes](img/asistente-wifi.png)
 
-Escribe el nombre de tu red o pulsa el botón de **búsqueda** (el icono de flechas circulares) junto
-al campo: el equipo escanea las redes cercanas y te las muestra **ordenadas por intensidad de
-señal** (verde: buena, amarillo: justa, rojo: débil). Toca la tuya para rellenar el campo y escribe
-la contraseña. Si tu red es abierta, deja la contraseña vacía; si no, debe tener entre 8 y 63
-caracteres.
+Aparecen las redes que ve el equipo, **ordenadas por intensidad de señal** (verde: buena, amarillo:
+justa, rojo: débil). **Toca la tuya** y escribe su contraseña:
 
-![Lista de redes encontradas](img/asistente-5.png)
+![Contraseña de la red](img/asistente-clave.png)
 
-Si dejas el nombre vacío, el campo se marca en rojo y un aviso te explica qué falta.
+El teclado tiene los números siempre a la vista, y **Mostrar la contraseña** te permite comprobar lo
+que has escrito. Si tu red es abierta, no se pide nada.
 
-![Aviso de dato no válido](img/asistente-7.png)
+Al pulsar **Conectar**, el equipo **se conecta en ese momento**. Si la contraseña no es correcta te lo
+dice y puedes corregirla sin volver a escribirla entera; si todo va bien, pasa solo al paso siguiente.
 
-Al pulsar **Siguiente**, el equipo se conecta ya a tu red para que el paso siguiente pueda buscar el
-inversor.
+![Contraseña incorrecta](img/asistente-clave-mal.png)
+
+Si tu red no aparece, pulsa **Buscar otra vez**. Si está oculta, elige **Otra red (oculta)**, al final
+de la lista, y escribe su nombre.
 
 ### Paso 2 — Inversor
 
-![Paso del inversor](img/asistente-2.png)
+El equipo busca el stick WiFi del inversor en tu red. Puede tardar medio minuto.
 
-Aquí indicas dónde está el stick WiFi del inversor:
+![Buscando el inversor](img/asistente-buscando.png)
 
-1. Escribe el **número de serie** (solo dígitos).
-2. Pulsa el botón de **localización** junto al campo de la IP. El equipo busca el stick en tu red
-   (tarda unos dos segundos). Como ya conoce el número de serie, **verifica** cada dispositivo que
-   responde con una lectura real y solo te ofrece los que realmente son tu inversor.
-3. Si encuentra uno, rellena la IP y te lo indica; si encuentra varios, te los muestra para que
-   elijas.
+Cuando lo encuentra, averigua también su **número de serie** y hace una lectura de prueba: si ves la
+carga de tu batería y la potencia de tus placas, es el tuyo. Pulsa **Siguiente**.
 
-![Elegir entre varios dispositivos](img/asistente-9.png)
+![Inversor encontrado](img/asistente-inversor.png)
 
-Si no encuentra ninguno, te avisa y puedes escribir la IP a mano.
+Si encuentra varios, toca el tuyo:
 
-![Sin resultados en la búsqueda](img/asistente-10.png)
+![Elegir entre varios inversores](img/asistente-varios.png)
 
-!!! note "El número de serie no se puede detectar solo"
-    El stick no envía su número de serie al ser buscado, por eso hay que escribirlo. Sin él, la
-    búsqueda encuentra el dispositivo pero no puede confirmar que sea el tuyo (lo indica como «sin
-    verificar»).
+Si no encuentra ninguno, comprueba que el stick está encendido y conectado a la misma red, y pulsa
+**Buscar otra vez**. También puedes pulsar **Escribir los datos**: te pedirá primero el número de serie
+y después la dirección IP, que verás en la lista de dispositivos de tu router, y los probará.
+
+![No se ha encontrado el inversor](img/asistente-nada.png)
+
+![Número de serie a mano](img/asistente-serie.png)
+
+Con **Dejar para luego** sigues sin inversor; lo puedes añadir en **Configuración → Inversor**.
 
 ### Paso 3 — Clave de administración
 
-![Paso de la clave web](img/asistente-3.png)
+![Paso de la clave web](img/asistente-web.png)
 
-Define la **clave de la web de administración** (mínimo 8 caracteres, escrita dos veces). Con ella
-podrás entrar en la página de administración y actualizar el firmware desde el navegador. Es
+Pulsa **Crear clave** para definir la **clave de la web de administración** (mínimo 8 caracteres). Con
+ella podrás entrar en la página de administración y actualizar el firmware desde el navegador. Es
 opcional, pero **sin clave esas páginas quedan bloqueadas** (ver [Interfaz web](08-interfaz-web.md)).
 Se puede definir más tarde en **Configuración → Seguridad**.
 
 ### Paso 4 — Resumen
 
-![Resumen del asistente](img/asistente-4.png)
+![Resumen del asistente](img/asistente-resumen.png)
 
 Revisa los datos y pulsa **Guardar y reiniciar**. El equipo guarda la configuración, se reinicia y
-arranca ya conectado a tu red y leyendo tu inversor.
+arranca ya conectado a tu red y leyendo tu inversor. Hasta ese momento no se guarda nada.
 
 ## Moverse por las pantallas
 

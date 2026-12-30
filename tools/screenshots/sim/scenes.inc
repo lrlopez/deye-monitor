@@ -36,6 +36,14 @@ static lv_obj_t* find_ph(lv_obj_t* o, const char* txt) {
     return nullptr;
 }
 #include "setup_wizard.h"
+static lv_obj_t* find_class(lv_obj_t* o, const lv_obj_class_t* k) {
+    if (lv_obj_check_type(o, k)) return o;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+        if (lv_obj_t* r = find_class(lv_obj_get_child(o, i), k)) return r;
+    return nullptr;
+}
+static lv_obj_t* find_textarea(lv_obj_t* o) { return find_class(o, &lv_textarea_class); }
+static lv_obj_t* find_keyboard(lv_obj_t* o) { return find_class(o, &lv_keyboard_class); }
 lv_obj_t* find_dropdown(lv_obj_t* o) {
     if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return nullptr;   // las secciones de Configuración ocultas no cuentan
     if (lv_obj_check_type(o, &lv_dropdown_class)) return o;
@@ -226,24 +234,44 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         click_label(scr, "PV"); click_label(scr, "Carga"); run(400);
     }
     else if (!strncmp(name, "wiz", 3)) {
-        wizard_start(); run(300);
+        // Asistente: wiz_<escena>.
+        const char* w = name + 4;
+        auto is = [&](const char* k) { return !strcmp(w, k); };
         lv_obj_t* top = lv_layer_top();
-        auto ph = [&](const char* p) -> lv_obj_t* { return find_ph(top, p); };
-        auto next = [&]() { click_label(top, "Siguiente " LV_SYMBOL_RIGHT); run(200); };
-        int n = atoi(name + 3);                       // wiz0..wiz4, wiz5 = lista de redes, wiz6 = teclado, wiz7 = error
-        if (n >= 1) { click_label(top, "Empezar " LV_SYMBOL_RIGHT); run(200); }
-        if (n == 5) { click_label(top, LV_SYMBOL_REFRESH); run(100); extern void wz_scan_done(); WiFi.scanNetworks(true, false); lv_timer_handler(); g_now_ms += 400; run(500); }
-        if (n == 6) { lv_obj_send_event(ph("Nombre de tu red"), LV_EVENT_FOCUSED, nullptr); run(200); }
-        if (n == 7) { next(); }                       // WiFi vacío → error rojo + toast
-        if (n >= 2 && n != 5 && n != 6 && n != 7) { lv_textarea_set_text(ph("Nombre de tu red"), "MiRed_5G"); lv_textarea_set_text(ph("Clave de tu WiFi"), "secreta123"); next(); }
-        if (n >= 3 && n < 5) { lv_textarea_set_text(ph("192.168.1.xxx"), "192.168.1.50"); lv_textarea_set_text(ph("Ver etiqueta del stick"), "2712345678"); next(); }
-        if (n >= 4 && n < 5) { lv_textarea_set_text(ph("M\xC3\xADnimo 8 caracteres"), "claveweb1"); lv_textarea_set_text(ph("Repite la clave"), "claveweb1"); next(); }
-        if (n >= 8) {                                 // wiz8 = 1 logger, wiz9 = 2 loggers (lista), wiz10 = ninguno
-            g_scan_mode = (n == 8) ? 1 : (n == 9 ? 2 : 0);
-            lv_textarea_set_text(ph("Ver etiqueta del stick"), "2712345678");
-            click_label(top, LV_SYMBOL_GPS); run(700);
+        auto tap = [&](const char* t) { click_label(top, t); run(300); };
+        auto type = [&](const char* t) { lv_textarea_set_text(find_textarea(top), t); run(100); };
+        WiFi.state = 6;
+        g_scan_mode = is("log2") ? 2 : is("lognone") || is("logbad") || is("serial") || is("ip") ? 0 : is("logsn") ? 4 : 1;
+        if (is("scan")) WiFi.scanning = true;
+        wizard_start(); run(300);
+        if (is("welcome")) { run(300); return; }
+        tap("Empezar " LV_SYMBOL_RIGHT);
+        if (is("scan") || is("wifi")) { run(300); return; }
+        if (is("ssid")) { tap("Otra red (oculta)"); return; }
+        tap("MiRed");
+        if (is("pass")) { type("secreta"); return; }
+        if (is("upper")) { type("Secreta"); lv_keyboard_set_mode(find_keyboard(top), LV_KEYBOARD_MODE_USER_2); run(200); return; }
+        type("secreta123");
+        if (is("conn")) { WiFi.fail_reason = -1; tap("Conectar"); return; }
+        if (is("badpass")) { WiFi.fail_reason = 15; tap("Conectar"); run(4000); return; }
+        if (is("logsearch")) g_task_hold = true;
+        tap("Conectar"); run(400);
+        run(3500);
+        if (is("log1") || is("log2") || is("lognone") || is("logsearch") || is("logsn")) return;
+        if (is("back")) { tap(LV_SYMBOL_LEFT " Atr\xC3\xA1s"); return; }
+        if (is("serial") || is("ip") || is("logbad")) {
+            tap(LV_SYMBOL_EDIT " Escribir los datos");
+            if (is("serial")) return;
+            type("2712345678"); tap("Seguir");
+            if (is("ip")) return;
+            type("192.168.1.50"); tap("Probar"); run(500); return;
         }
-        run(300);
+        tap("Siguiente " LV_SYMBOL_RIGHT);
+        if (is("web")) return;
+        tap("Crear clave"); type("claveweb1");
+        if (is("webkey")) return;
+        tap("Aceptar"); tap("Siguiente " LV_SYMBOL_RIGHT);
+        if (is("skip")) { lv_obj_send_event(find_label(top, "Omitir"), LV_EVENT_CLICKED, nullptr); run(300); }
     }
     else if (!strcmp(name, "cfg_inv_scan")) {          // Configuración → Inversor con el botón de búsqueda
         config_screen_init(scr); click_label(scr, "Inversor"); run(300);

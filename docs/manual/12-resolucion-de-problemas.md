@@ -16,8 +16,8 @@ El equipo no recibe lecturas del inversor.
   cambiado (en **Configuración → WiFi y red**).
 - **¿Ha cambiado la IP del stick?** Si tu router le asigna una dirección distinta tras un reinicio,
   el equipo deja de encontrarlo. Se **redescubre solo** al cabo de un rato sin comunicación, pero
-  puedes forzarlo pulsando el botón de localización en **Configuración → Inversor** (con el número
-  de serie escrito). Para que no vuelva a pasar, reserva una IP fija para el stick en tu router.
+  puedes forzarlo pulsando el botón de localización en **Configuración → Inversor**.
+  Para que no vuelva a pasar, reserva una IP fija para el stick en tu router.
 - **¿Es correcto el número de serie?** Debe coincidir con el del stick, en decimal.
 - **¿Hay otra aplicación consultando al stick?** El stick atiende a pocos clientes a la vez; si
   tienes otra herramienta conectada de forma permanente, puede competir con el equipo.

@@ -341,6 +341,14 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - `lv_timer_handler()` + `delay(5)` en cada `splash_update()` para render inmediato
 - **Pasos:** LittleFS → DataStore → PSRAM Cache → NTP → WiFi (no bloqueante) → Webserver → Telegram
 
+### Asistente de primer arranque — `setup_wizard.cpp`
+- Capa en `lv_layer_top()`: el cuerpo se reconstruye entero (`render()`) y encima van la capa de escribir un dato (`entry_*`) y la de espera (`busy_*`). `tick_cb` (200 ms) sigue la búsqueda de redes, la conexión y la del datalogger. No guarda nada hasta el final.
+- Conexión: `WifiAttempt` (`wifi_attempt.h`, puro y probado) decide reintentos y motivo del fallo con los avisos `STA_DISCONNECTED`; mientras dura, la reconexión automática va desactivada.
+- Datalogger: `logger_search.h/.cpp` (tarea única, compartida con el botón de Configuración → Inversor) → `logger_scan()` + `logger_probe()`. **El número de serie no hace falta**: el stick rechaza una lectura firmada con el serie 0, pero contesta con el suyo en la cabecera (`logger_read_serial()`, visto en un LSW-3 real).
+- Teclado propio con fila de cifras en los modos `USER_1/USER_2` (los mapas de LVGL son globales: no tocar los normales).
+- El reloj en reposo no sale con el asistente abierto ni sin hora: `FONT_CLOCK` solo tiene cifras y «:».
+- Capturas: escenas `wiz_*` de `tools/screenshots`.
+
 ### Tiempo (opcional) — `weather.cpp`, `weather_ui.cpp`
 - Tarea `weather` (núcleo 0, `TUNE_WX_STACK` = 6 KB): Open-Meteo por **HTTP** (`api.open-meteo.com:80`, sin TLS a propósito: RAM de la Sunton) cada `TUNE_WX_PERIOD_MS`; caduca a `TUNE_WX_STALE_MS`. Recarga al cambiar `Storage.weatherConfigVersion()`. **Nada en RAM interna por consulta**: el cuerpo se lee del socket (HTTP/1.0) a un búfer fijo en PSRAM y ArduinoJson usa un asignador de PSRAM (con String y el asignador por defecto fragmentaba la RAM interna cada 30 min). No consulta mientras `g_fw_tls_busy`/`g_ota_request`/`g_ota_active`. El log de cada consulta da la pila libre.
 - Lógica pura y probada: `weather_logic.h` (iconos WMO, colores, textos, estimación kWh = MJ/3,6 × kWp × 0,8) y `weather_parse.h` (ArduinoJson; aparte para que la UI y el simulador no dependan de ella).

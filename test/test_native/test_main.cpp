@@ -25,6 +25,7 @@
 #include "pin_lock.h"
 #include "sht4x.h"
 #include "data_age.h"
+#include "wifi_attempt.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -192,6 +193,56 @@ void test_discovery_reply_parse() {
 }
 
 // Barrido TCP de respaldo del descubrimiento: rango de hosts de la subred local
+// Nº de serie en la cabecera de una trama (asistente: averiguarlo sin conocerlo)
+void test_frame_serial() {
+    uint8_t f[SOLARMAN_FRAME_LEN];
+    const int n = solarman_build_frame(f, 1, 2712345678u, 1, 184, 1);
+    TEST_ASSERT_EQUAL_UINT32(2712345678u, solarman_frame_serial(f, n));
+    TEST_ASSERT_EQUAL_UINT32(2712345678u, solarman_frame_serial(f, SOLARMAN_HEADER_LEN));   // basta la cabecera
+    TEST_ASSERT_EQUAL_UINT32(0, solarman_frame_serial(f, SOLARMAN_HEADER_LEN - 1));
+    TEST_ASSERT_EQUAL_UINT32(0, solarman_frame_serial(f, 0));
+    f[0] = 'H';                                                                              // otro protocolo
+    TEST_ASSERT_EQUAL_UINT32(0, solarman_frame_serial(f, n));
+}
+
+// Conexión WiFi del asistente
+void test_wifi_attempt_wrong_password() {
+    WifiAttempt a;
+    a.start(1000);
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(1200));
+    a.on_disconnect(15);                                   // un fallo suelto: reintentar, sin prisa
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(1400));
+    TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(1000 + WIFI_ATTEMPT_RETRY_MS));
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(2600));              // un solo reintento por aviso
+    a.on_disconnect(202);
+    TEST_ASSERT_EQUAL(WA_FAIL, a.tick(3000));
+    TEST_ASSERT_EQUAL(WF_PASSWORD, a.fail);
+}
+
+void test_wifi_attempt_not_found_and_timeout() {
+    WifiAttempt a;
+    a.start(0);
+    a.on_disconnect(201);
+    a.on_disconnect(201);
+    TEST_ASSERT_EQUAL(WA_FAIL, a.tick(100));
+    TEST_ASSERT_EQUAL(WF_NOT_FOUND, a.fail);
+
+    const uint32_t t0 = 0xFFFFF000u;                       // millis() da la vuelta a mitad del intento
+    a.start(t0);
+    TEST_ASSERT_EQUAL(WF_NONE, a.fail);
+    a.on_disconnect(8);                                    // corte de la red anterior: no cuenta como fallo
+    a.on_disconnect(8);
+    TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(t0 + 2000));
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(t0 + WIFI_ATTEMPT_MAX_MS - 1));
+    TEST_ASSERT_EQUAL(WA_FAIL, a.tick(t0 + WIFI_ATTEMPT_MAX_MS));
+    TEST_ASSERT_EQUAL(WF_TIMEOUT, a.fail);
+
+    a.start(0);
+    a.on_disconnect(204);                                  // un único aviso de clave: es lo más probable
+    TEST_ASSERT_EQUAL(WA_FAIL, a.tick(WIFI_ATTEMPT_MAX_MS));
+    TEST_ASSERT_EQUAL(WF_PASSWORD, a.fail);
+}
+
 void test_scan_range() {
     uint32_t a = 0, b = 0;
     // 192.168.1.102 / 24 -> .1 a .254
@@ -2133,6 +2184,9 @@ int main(int, char**) {
     RUN_TEST(test_ipv4_validation);
     RUN_TEST(test_discovery_reply_parse);
     RUN_TEST(test_scan_range);
+    RUN_TEST(test_frame_serial);
+    RUN_TEST(test_wifi_attempt_wrong_password);
+    RUN_TEST(test_wifi_attempt_not_found_and_timeout);
     RUN_TEST(test_daily_block_fits_buffer);
     RUN_TEST(test_fw_version_parse);
     RUN_TEST(test_fw_is_newer);

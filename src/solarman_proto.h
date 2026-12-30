@@ -76,6 +76,16 @@ inline int solarman_frame_total_len(const uint8_t* r, int n) {
     return (int)(r[1] | (r[2] << 8)) + 13;
 }
 
+// Cabecera V5: A5 + longitud (2) + control (2) + secuencia (2) + nº de serie (4, LE)
+static constexpr int SOLARMAN_HEADER_LEN = 11;
+
+// Nº de serie del datalogger que firma una trama, o 0 si no es una trama V5 o aún no ha llegado entera
+// la cabecera. Vale también para las respuestas de error, que es como se averigua sin conocerlo.
+inline uint32_t solarman_frame_serial(const uint8_t* r, int n) {
+    if (n < SOLARMAN_HEADER_LEN || r[0] != 0xA5) return 0;
+    return (uint32_t)r[7] | ((uint32_t)r[8] << 8) | ((uint32_t)r[9] << 16) | ((uint32_t)r[10] << 24);
+}
+
 // true si la respuesta es una excepción Modbus (FC con el bit 7 activo, p.ej.
 // 0x83). Sirve para abortar de inmediato en vez de esperar el timeout: la
 // trama de excepción es más corta que la esperada.

@@ -6,7 +6,8 @@ typedef void* SemaphoreHandle_t;
 #define MODBUS_UNIT_ID 1
 typedef void (*TaskFunction_t)(void*);
 extern int g_scan_mode;
-static inline int xTaskCreatePinnedToCore(TaskFunction_t f, const char*, int, void*, int, void*, int) { f(nullptr); return 1; }
+extern bool g_task_hold;   // la tarea «no acaba nunca» (para fotografiar la espera)
+static inline int xTaskCreatePinnedToCore(TaskFunction_t f, const char*, int, void*, int, void*, int) { if (!g_task_hold) f(nullptr); return 1; }
 static inline void vTaskDelete(void*) {}
 #define pdTRUE 1
 #define portMAX_DELAY 0xFFFFFFFF

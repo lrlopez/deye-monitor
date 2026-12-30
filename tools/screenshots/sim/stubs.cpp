@@ -100,9 +100,18 @@ void sim_seed_profiles() {   // «Invierno» = lo que tiene el inversor (en uso)
     g_prof[2] = inv_profile_from(nb, "Noche barata", INV_G_TOU, 1123366755u); g_prof_st[2] = StorageManager::PROF_OK;
     g_prof_act = 0;
 }
-int g_scan_mode = 0;
-int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode > max ? max : g_scan_mode; for (int i = 0; i < n; i++) snprintf(ips[i], 16, "192.168.1.%d", 50 + i * 17); return n; }
-bool logger_verify(const char*, uint32_t, uint8_t) { return true; }
+#include "logger_discovery.h"
+int g_scan_mode = 0; bool g_task_hold = false;
+int logger_scan(char (*ips)[16], int max) { int n = g_scan_mode == 4 ? 1 : g_scan_mode > max ? max : g_scan_mode; for (int i = 0; i < n; i++) snprintf(ips[i], 16, "192.168.1.%d", 50 + i * 17); return n; }
+// Datalogger simulado: con g_scan_mode = 4, uno que no dice su serie; con 0, una IP a mano no responde
+void logger_probe(const char* ip, uint32_t hint, uint8_t, LoggerFound& o) {
+    o = LoggerFound(); snprintf(o.ip, sizeof o.ip, "%s", ip); o.serial = hint;
+    if (g_scan_mode == 0) return;
+    if (g_scan_mode == 4 && !hint) { o.status = LOGGER_NO_SERIAL; return; }
+    const int last = atoi(strrchr(ip, '.') + 1);
+    if (!hint) o.serial = 2712345678u + (last - 50) * 131;
+    o.status = LOGGER_OK; o.soc = 78 - (last - 50); o.pv_w = 3240 - (last - 50) * 20;
+}
 EspMock ESP; TelegramMock g_tg; BacklightMock g_bl; FakeFS LittleFS; FakeStore g_store;
 #include "telegram.h"
 MqttConfig StorageManager::loadMqttConfig() { MqttConfig c{}; c.port = 1883; strcpy(c.prefix, "deye"); return c; }

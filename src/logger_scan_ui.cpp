@@ -2,25 +2,13 @@
 #include <WiFi.h>
 #include "ui_constants.h"
 #include "ui_toast.h"
-#include "logger_discovery.h"
+#include "logger_search.h"
 #include "input_validators.h"
-#include "config.h"
 
-#define SCAN_MAX 4
-
-// Estado del escaneo en curso. Lo rellena la tarea; la UI solo lo lee cuando `done` es true.
-static struct {
-    volatile bool running;
-    volatile bool done;
-    uint32_t      serial;          // 0 = sin serie válido: no se verifica
-    char          ips[SCAN_MAX][16];
-    bool          verified[SCAN_MAX];
-    int           n;
-    bool          any_verified;
-    lv_obj_t*     ta_ip;
-    lv_obj_t*     lbl;
-} s_job;
-
+static LoggerFound s_res[LOGGER_SEARCH_MAX];
+static int         s_n = 0;
+static bool        s_waiting = false;
+static lv_obj_t   *s_ta_ip, *s_ta_serial, *s_lbl;
 static lv_timer_t* s_timer = nullptr;
 static lv_obj_t*   s_modal = nullptr;
 
@@ -28,35 +16,27 @@ static void modal_close() {
     if (s_modal) { lv_obj_delete(s_modal); s_modal = nullptr; }
 }
 
-static void scan_task(void*) {
-    s_job.n = logger_scan(s_job.ips, SCAN_MAX);
-    s_job.any_verified = false;
-    for (int i = 0; i < s_job.n; i++) {
-        s_job.verified[i] = s_job.serial && logger_verify(s_job.ips[i], s_job.serial, MODBUS_UNIT_ID);
-        if (s_job.verified[i]) s_job.any_verified = true;
+static void pick(const LoggerFound& f) {
+    if (lv_obj_is_valid(s_ta_ip)) lv_textarea_set_text(s_ta_ip, f.ip);
+    if (f.serial && s_ta_serial && lv_obj_is_valid(s_ta_serial)) {
+        char b[12];
+        snprintf(b, sizeof(b), "%lu", (unsigned long)f.serial);
+        lv_textarea_set_text(s_ta_serial, b);
     }
-    s_job.done = true;
-    vTaskDelete(nullptr);
-}
-
-static void pick(const char* ip) {
-    if (lv_obj_is_valid(s_job.ta_ip)) lv_textarea_set_text(s_job.ta_ip, ip);
 }
 
 static void item_cb(lv_event_t* e) {
-    pick((const char*)lv_event_get_user_data(e));
+    pick(s_res[(int)(intptr_t)lv_event_get_user_data(e)]);
     modal_close();
 }
 
-// Índices de los candidatos que se ofrecen: los verificados si hay alguno, si no todos
-static int offered(int* idx) {
-    int m = 0;
-    for (int i = 0; i < s_job.n; i++)
-        if (!s_job.any_verified || s_job.verified[i]) idx[m++] = i;
-    return m;
+static void describe(const LoggerFound& f, char* out, size_t size) {
+    if (f.serial) snprintf(out, size, "%s, serie %lu%s", f.ip, (unsigned long)f.serial,
+                           f.status == LOGGER_OK ? " (verificado)" : " (sin verificar)");
+    else          snprintf(out, size, "%s (sin verificar)", f.ip);
 }
 
-static void modal_open(const int* idx, int m) {
+static void modal_open() {
     modal_close();
     s_modal = lv_obj_create(lv_layer_top());
     lv_obj_set_size(s_modal, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -86,21 +66,20 @@ static void modal_open(const int* idx, int m) {
     lv_obj_set_style_pad_all(list, 2, 0);
     lv_obj_set_style_pad_row(list, 1, 0);
 
-    for (int k = 0; k < m; k++) {
-        const int i = idx[k];
-        char txt[48];
-        snprintf(txt, sizeof(txt), LV_SYMBOL_WIFI " %s%s", s_job.ips[i],
-                 s_job.verified[i] ? "  (verificado)" : "");
+    for (int i = 0; i < s_n; i++) {
+        char d[64], txt[80];
+        describe(s_res[i], d, sizeof(d));
+        snprintf(txt, sizeof(txt), LV_SYMBOL_WIFI " %s", d);
         lv_obj_t* b = lv_list_add_btn(list, nullptr, txt);
         lv_obj_set_style_bg_color(b, C_LIST, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(b, lv_color_hex(0x21262D), LV_STATE_PRESSED);
         lv_obj_t* l = lv_obj_get_child(b, 0);
         if (l) {
-            lv_obj_set_style_text_color(l, s_job.verified[i] ? C_OK : C_WHITE, 0);
+            lv_obj_set_style_text_color(l, s_res[i].status == LOGGER_OK ? C_OK : C_WHITE, 0);
             lv_obj_set_style_text_font(l, &FONT_SMALL, 0);
         }
-        lv_obj_add_event_cb(b, item_cb, LV_EVENT_CLICKED, s_job.ips[i]);
+        lv_obj_add_event_cb(b, item_cb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
     }
 
     lv_obj_t* c = lv_btn_create(s_modal);
@@ -116,33 +95,35 @@ static void modal_open(const int* idx, int m) {
     lv_obj_center(cl);
 }
 
+static void stop_waiting() {
+    s_waiting = false;
+    if (lv_obj_is_valid(s_lbl)) {
+        lv_label_set_text(s_lbl, LV_SYMBOL_GPS);
+        lv_obj_set_style_text_color(s_lbl, C_ACCENT, 0);
+    }
+}
+
 static void poll_cb(lv_timer_t*) {
-    if (!s_job.done) return;
+    if (!logger_search_take(s_res, &s_n)) return;
     lv_timer_delete(s_timer);
     s_timer = nullptr;
-    s_job.running = false;
-    if (lv_obj_is_valid(s_job.lbl)) {
-        lv_label_set_text(s_job.lbl, LV_SYMBOL_GPS);
-        lv_obj_set_style_text_color(s_job.lbl, C_ACCENT, 0);
-    }
+    stop_waiting();
 
-    int idx[SCAN_MAX];
-    const int m = offered(idx);
-    if (m == 0) {
+    if (s_n == 0) {
         ui_toast_error("No se ha encontrado ning\xC3\xBAn logger. Escribe su IP a mano");
-    } else if (m == 1) {
-        pick(s_job.ips[idx[0]]);
-        char b[80];
-        snprintf(b, sizeof(b), "Logger encontrado: %s%s", s_job.ips[idx[0]],
-                 s_job.verified[idx[0]] ? " (verificado)" : " (sin verificar)");
+    } else if (s_n == 1) {
+        pick(s_res[0]);
+        char d[64], b[96];
+        describe(s_res[0], d, sizeof(d));
+        snprintf(b, sizeof(b), "Logger encontrado: %s", d);
         ui_toast_show(b);
     } else {
-        modal_open(idx, m);
+        modal_open();
     }
 }
 
 static void btn_cb(lv_event_t* e) {
-    if (s_job.running) return;
+    if (s_waiting) return;
     lv_obj_t* btn = (lv_obj_t*)lv_event_get_target(e);
     lv_obj_t** pair = (lv_obj_t**)lv_event_get_user_data(e);   // {ta_ip, ta_serial}
 
@@ -150,24 +131,18 @@ static void btn_cb(lv_event_t* e) {
         ui_toast_error("Sin conexi\xC3\xB3n WiFi: no se puede buscar el logger");
         return;
     }
-    s_job.ta_ip = pair[0];
-    s_job.lbl   = lv_obj_get_child(btn, 0);
-    const char* sn = pair[1] ? lv_textarea_get_text(pair[1]) : "";
-    s_job.serial = valid_logger_serial(sn) ? (uint32_t)strtoul(sn, nullptr, 10) : 0;
-    s_job.n = 0;
-    s_job.done = false;
-    s_job.running = true;
-    lv_label_set_text(s_job.lbl, LV_SYMBOL_LOOP);
-    lv_obj_set_style_text_color(s_job.lbl, C_WARN, 0);
-    ui_toast_show("Buscando el logger en la red...", 2500);
-
-    if (xTaskCreatePinnedToCore(scan_task, "logger_scan", 8192, nullptr, 1, nullptr, 0) != pdPASS) {
-        s_job.running = false;
-        lv_label_set_text(s_job.lbl, LV_SYMBOL_GPS);
-        lv_obj_set_style_text_color(s_job.lbl, C_ACCENT, 0);
-        ui_toast_error("No hay memoria para buscar el logger");
+    s_ta_ip     = pair[0];
+    s_ta_serial = pair[1];
+    s_lbl       = lv_obj_get_child(btn, 0);
+    const char* sn = s_ta_serial ? lv_textarea_get_text(s_ta_serial) : "";
+    if (!logger_search_start(valid_logger_serial(sn) ? (uint32_t)strtoul(sn, nullptr, 10) : 0)) {
+        ui_toast_error("No se ha podido iniciar la b\xC3\xBAsqueda. Vuelve a intentarlo");
         return;
     }
+    s_waiting = true;
+    lv_label_set_text(s_lbl, LV_SYMBOL_LOOP);
+    lv_obj_set_style_text_color(s_lbl, C_WARN, 0);
+    ui_toast_show("Buscando el logger en la red...", 2500);
     s_timer = lv_timer_create(poll_cb, 250, nullptr);
 }
 
