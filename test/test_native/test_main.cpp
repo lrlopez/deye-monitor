@@ -2150,6 +2150,37 @@ void test_battery_eta_with_limits() {
     TEST_ASSERT_TRUE(est.update(90, -2000, 10000, 20, 90).mode == BatteryEta::Mode::NONE);
 }
 
+// ── Localidad y copia de la configuración ─────────────────────────────────
+void test_wx_place_valid() {
+    const char* buenos[] = {"", "Vigo, Pontevedra, España", "L'Hospitalet de Llobregat", "Donostia / San Sebastián", "東京", "A\xF0\x9F\x98\x80"};
+    for (unsigned i = 0; i < sizeof(buenos) / sizeof(buenos[0]); i++) TEST_ASSERT_TRUE_MESSAGE(wx_place_valid(buenos[i]), buenos[i]);
+    const char* malos[] = {"_kwp\": 5.5,\n  \"", "a\"b", "a\\b", "a\nb", "a\x7F", "Espa\xC3", "Espa\xF1" "a", "\x80", "\xC0\x80",
+                           "\xE0\x80\x80", "\xED\xA0\x80", "\xF4\x90\x80\x80", "\xE6\x9D"};
+    for (unsigned i = 0; i < sizeof(malos) / sizeof(malos[0]); i++) TEST_ASSERT_FALSE_MESSAGE(wx_place_valid(malos[i]), malos[i]);
+    TEST_ASSERT_FALSE(wx_place_valid(nullptr));
+}
+void test_iv_has_control() {
+    TEST_ASSERT_FALSE(iv_has_control("")); TEST_ASSERT_FALSE(iv_has_control(nullptr));
+    TEST_ASSERT_FALSE(iv_has_control("cl\"ave\\ con ñ"));
+    TEST_ASSERT_TRUE(iv_has_control("a\nb")); TEST_ASSERT_TRUE(iv_has_control("\x01")); TEST_ASSERT_TRUE(iv_has_control("a\x7F"));
+}
+// Como handle_config_export(): la cadena es de un objeto const que ya no existe al escribir el JSON. Se simula
+// sobrescribiendo su memoria. Sin (const char*), ArduinoJson guarda solo el puntero.
+void test_config_export_copies_const_strings() {
+    struct Cfg { char place[48]; };
+    static Cfg mem;
+    JsonDocument doc;
+    {
+        strcpy(mem.place, "Vigo, Pontevedra");
+        const Cfg& wc = mem;
+        doc["mal"]  = wc.place;
+        doc["bien"] = (const char*)wc.place;
+    }
+    strcpy(mem.place, "_kwp: 5.5");
+    TEST_ASSERT_EQUAL_STRING("Vigo, Pontevedra", doc["bien"] | "");
+    TEST_ASSERT_EQUAL_STRING_LEN("_kwp: 5.5", doc["mal"] | "", 9);   // si falla, la librería ya copia: sobra la conversión
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_inv_config_parse_real_dump);
@@ -2265,6 +2296,9 @@ int main(int, char**) {
     RUN_TEST(test_fw_env_marker_split_across_chunks);
     RUN_TEST(test_fw_env_marker_missing_or_ignorable);
     RUN_TEST(test_fw_env_marker_resyncs_after_false_start);
+    RUN_TEST(test_wx_place_valid);
+    RUN_TEST(test_iv_has_control);
+    RUN_TEST(test_config_export_copies_const_strings);
     RUN_TEST(test_bat_cap_uses_inverter_when_valid);
     RUN_TEST(test_bat_cap_manual_when_not_wanted_or_unavailable);
     RUN_TEST(test_bat_cap_ignores_implausible_values);

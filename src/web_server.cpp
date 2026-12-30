@@ -16,6 +16,7 @@
 #include "fw_env_marker.h"
 #include "clock_mode.h"
 #include "weather_logic.h"
+#include "input_validators.h"
 #include "weather.h"
 #include "indoor_sensor.h"
 #include "battery_estimate.h"
@@ -2659,22 +2660,24 @@ static void handle_config_export() {
     doc["bl_night_start_h"]    = blcfg.night_start_h;
     doc["bl_night_end_h"]      = blcfg.night_end_h;
     doc["ui_clock_mode"]       = clock_mode_enabled();
+    // (const char*) obligatorio en las cadenas de un objeto const: ArduinoJson toma un «const char[N]» por un
+    // literal y guarda solo el puntero, que aquí ya no valdría al escribir el fichero (salían trozos de la pila).
     {
         const WeatherConfig wc = Storage.loadWeatherConfig();
         doc["wx_on"]  = wc.enabled;
         doc["wx_lat"] = wc.lat;
         doc["wx_lon"] = wc.lon;
         doc["wx_kwp"] = wc.kwp;
-        doc["wx_place"] = wc.place;
+        doc["wx_place"] = (const char*)wc.place;
     }
     {
         const MqttConfig mq = Storage.loadMqttConfig();
         doc["mq_on"]   = mq.enabled;
-        doc["mq_host"] = mq.host;
+        doc["mq_host"] = (const char*)mq.host;
         doc["mq_port"] = mq.port;
-        doc["mq_user"] = mq.user;
-        doc["mq_pass"] = mq.pass;
-        doc["mq_pref"] = mq.prefix;
+        doc["mq_user"] = (const char*)mq.user;
+        doc["mq_pass"] = (const char*)mq.pass;
+        doc["mq_pref"] = (const char*)mq.prefix;
         doc["mq_prof"] = mq.allow_profile;
     }
 
@@ -2806,7 +2809,8 @@ static void handle_config_import() {
             const float la = doc["wx_lat"], lo = doc["wx_lon"];
             if (la >= -90.f && la <= 90.f && lo >= -180.f && lo <= 180.f) {
                 wc.lat = la; wc.lon = lo;
-                wx_utf8_copy(wc.place, sizeof wc.place, doc["wx_place"] | "");   // copias anteriores: sin nombre
+                const char* pl = doc["wx_place"] | "";   // copias anteriores: sin nombre, o (4.12.0) con basura
+                wx_utf8_copy(wc.place, sizeof wc.place, wx_place_valid(pl) ? pl : "");
             }
         }
         if (doc["wx_kwp"].is<float>()) {
@@ -2820,11 +2824,17 @@ static void handle_config_import() {
     if (doc["mq_host"].is<const char*>()) {
         MqttConfig mq = Storage.loadMqttConfig();
         mq.enabled = doc["mq_on"] | mq.enabled;
-        strlcpy(mq.host, doc["mq_host"] | "", sizeof mq.host);
+        // Una cadena con caracteres de control viene de una copia dañada: se conserva la que hubiera
+        auto cadena = [&](const char* k, char* dst, size_t n) {
+            if (!doc[k].is<const char*>()) return;
+            const char* v = doc[k] | "";
+            if (!iv_has_control(v)) strlcpy(dst, v, n);
+        };
+        cadena("mq_host", mq.host, sizeof mq.host);
         const int mp = doc["mq_port"] | (int)mq.port;
         if (mp >= 1 && mp <= 65535) mq.port = (uint16_t)mp;
-        if (doc["mq_user"].is<const char*>()) strlcpy(mq.user, doc["mq_user"] | "", sizeof mq.user);
-        if (doc["mq_pass"].is<const char*>()) strlcpy(mq.pass, doc["mq_pass"] | "", sizeof mq.pass);
+        cadena("mq_user", mq.user, sizeof mq.user);
+        cadena("mq_pass", mq.pass, sizeof mq.pass);
         const char* pref = doc["mq_pref"] | "";
         if (mqtt_valid_prefix(pref)) strlcpy(mq.prefix, pref, sizeof mq.prefix);
         mq.allow_profile = doc["mq_prof"] | mq.allow_profile;

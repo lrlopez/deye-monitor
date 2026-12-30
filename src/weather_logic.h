@@ -148,6 +148,27 @@ struct WxPlace {
     float lon;
 };
 
+// ¿Es un nombre de localidad admisible? Vacío vale. Se rechazan los caracteres de control, las comillas dobles,
+// la barra invertida y el UTF-8 incorrecto: las copias de configuración hechas con la 4.12.0 traen en su lugar
+// un trozo del propio fichero («_kwp": 5.5,…»).
+inline bool wx_place_valid(const char* s) {
+    if (!s) return false;
+    const unsigned char* p = (const unsigned char*)s;
+    while (*p) {
+        const unsigned char c = *p++;
+        if (c < 0x20 || c == 0x7F || c == '"' || c == '\\') return false;
+        if (c < 0x80) continue;
+        const int extra = (c >= 0xC2 && c <= 0xDF) ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c >= 0xF0 && c <= 0xF4) ? 3 : 0;
+        if (!extra) return false;
+        // Segundo byte: ni formas más largas de lo debido, ni sustitutos UTF-16, ni más allá de U+10FFFF
+        if ((c == 0xE0 && p[0] < 0xA0) || (c == 0xED && p[0] > 0x9F) ||
+            (c == 0xF0 && p[0] < 0x90) || (c == 0xF4 && p[0] > 0x8F)) return false;
+        for (int i = 0; i < extra; i++, p++)
+            if ((*p & 0xC0) != 0x80) return false;      // también corta en el '\0'
+    }
+    return true;
+}
+
 // Copia `src` en `dst` (capacidad `n`) sin partir un carácter UTF-8 por la mitad
 inline void wx_utf8_copy(char* dst, size_t n, const char* src) {
     if (!n) return;

@@ -2,6 +2,7 @@
 #include "config.h"   // fallbacks de compilación
 #include "tz_presets.h"
 #include "bat_capacity.h"
+#include "weather_logic.h"
 
 // ── Namespaces NVS ────────────────────────────────────────────────────────
 // Preferences::getString() registra un error («nvs_get_str len fail … NOT_FOUND») cada vez que la
@@ -276,6 +277,7 @@ WeatherConfig StorageManager::loadWeatherConfig() {
     c.lon     = p.getFloat("wx_lon", 0);
     c.kwp     = p.getFloat("wx_kwp", 0);
     strlcpy(c.place, nvs_str(p, "wx_place", "").c_str(), sizeof(c.place));
+    if (!wx_place_valid(c.place)) c.place[0] = '\0';   // basura de una copia de la 4.12.0: quedan las coordenadas
     p.end();
     return c;
 }

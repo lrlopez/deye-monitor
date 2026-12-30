@@ -15,6 +15,12 @@ static inline bool iv_all_digits(const char* s) {
     return true;
 }
 
+// ¿Lleva caracteres de control (saltos de línea incluidos)? Delata una cadena dañada.
+static inline bool iv_has_control(const char* s) {
+    for (; s && *s; s++) if ((unsigned char)*s < 0x20 || *s == 0x7F) return true;
+    return false;
+}
+
 // Dirección IPv4 del datalogger
 static inline bool valid_logger_ip(const char* s) { return s && solarman_is_valid_ipv4(s); }
 
