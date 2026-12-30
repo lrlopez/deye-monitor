@@ -8,7 +8,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Añadido
 
-- **Página «¿Qué placa tengo?»** en la web del manual (`/instalar/`): con la placa conectada por USB, lee el chip desde el navegador (Chrome, Edge o Firefox 151 o posterior, en un ordenador) y dice qué firmware le corresponde. Solo lee; no instala nada.
+- **Página «¿Qué placa tengo?»** en la web del manual (`/instalar/`): con la placa conectada por USB, identifica el modelo desde el navegador (Chrome, Edge o Firefox 151 o posterior, en un ordenador) e instala la última versión estable, sin PlatformIO. Se puede actualizar conservando los ajustes y el historial, o instalar desde cero borrando la placa. Identificar solo lee: no se graba nada hasta confirmar el modelo.
 
 ### Cambiado
 

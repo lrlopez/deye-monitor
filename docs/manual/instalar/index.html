@@ -11,8 +11,8 @@
 <header><a href="../index.html">Manual de Deye Monitor</a></header>
 <main>
   <h1>¿Qué placa tengo?</h1>
-  <p>Conecta la placa al ordenador por USB y esta página te dice qué firmware le corresponde. Funciona en Chrome, Edge y Firefox 151 o posterior, en un ordenador.</p>
-  <p>Solo lee la placa: no instala ni borra nada, y los datos no salen de tu navegador. La placa se reinicia al terminar.</p>
+  <p>Conecta la placa al ordenador por USB y esta página te dice qué placa es y puede instalarle Deye Monitor. Funciona en Chrome, Edge y Firefox 151 o posterior, en un ordenador.</p>
+  <p>Identificarla solo lee: no graba ni borra nada hasta que tú lo confirmes. Los datos no salen de tu navegador. La placa se reinicia al terminar.</p>
 
   <button id="conectar" class="principal">Identificar mi placa</button>
   <p id="estado" role="status" data-tipo="info"></p>
@@ -38,12 +38,23 @@
     <p id="r-detalle"></p>
     <p id="r-porque"></p>
     <p>Comprueba que coincide con lo que tienes delante. Otras placas llevan el mismo chip y, con el firmware equivocado, la pantalla no funciona.</p>
-    <h3>Si ya tiene Deye Monitor</h3>
-    <p>Descarga <code id="r-fichero"></code> de la <a href="https://github.com/lrlopez/deye-monitor/releases/latest">última versión</a> y súbelo desde la página <code>/update</code> del equipo.</p>
-    <h3>Si la placa es nueva</h3>
-    <p>La primera instalación se hace con PlatformIO, con el entorno <code id="r-entorno"></code>:</p>
-    <pre id="r-orden"></pre>
-    <p>Los pasos completos están en <a href="../14-instalacion-del-firmware.html">Instalación y actualización del firmware</a>.</p>
+    <div id="instalacion" hidden>
+      <h3>Instalar Deye Monitor <span id="i-version"></span></h3>
+      <fieldset id="i-modo">
+        <legend>¿Qué quieres hacer?</legend>
+        <label><input type="radio" name="modo" value="actualizar"> <span><strong>Actualizar.</strong> Conserva los ajustes y el historial. La placa ya debe tener Deye Monitor.</span></label>
+        <label><input type="radio" name="modo" value="cero"> <span><strong>Instalar desde cero.</strong> Borra todo lo que haya en la placa, también los ajustes y el historial. Para placas nuevas.</span></label>
+      </fieldset>
+      <label><input type="checkbox" id="i-confirmo"> <span>He comprobado que mi placa es una <strong id="i-placa"></strong>.</span></label>
+      <button id="instalar" class="principal" disabled>Instalar</button>
+    </div>
+    <p id="sin-instalacion" hidden>Ahora mismo no se puede instalar desde esta página: no están publicados los ficheros de esta placa.</p>
+    <details><summary>Instalarlo de otra forma</summary>
+      <p>Si la placa ya tiene Deye Monitor, descarga <code id="r-fichero"></code> de la <a href="https://github.com/lrlopez/deye-monitor/releases/latest">última versión</a> y súbelo desde la página <code>/update</code> del equipo.</p>
+      <p>Si es nueva, compila con PlatformIO el entorno <code id="r-entorno"></code>:</p>
+      <pre id="r-orden"></pre>
+      <p>Los pasos completos están en <a href="../14-instalacion-del-firmware.html">Instalación y actualización del firmware</a>.</p>
+    </details>
   </section>
 
   <h2>Placas compatibles</h2>

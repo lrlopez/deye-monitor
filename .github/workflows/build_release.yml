@@ -114,6 +114,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Lo que además necesita una placa nueva: cargador de arranque, particiones y otadata inicial.
+      # Lo usa la instalación por USB desde la web (docs/manual/instalar)
+      - name: Reunir ficheros para instalar por USB
+        run: |
+          DEST="usb/${{ matrix.env }}"
+          mkdir -p "$DEST"
+          cp .pio/build/${{ matrix.env }}/{bootloader,partitions,firmware}.bin "$DEST/"
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$DEST/"
+
+      - name: Subir ficheros para instalar por USB
+        uses: actions/upload-artifact@v4
+        with:
+          name: usb-${{ matrix.env }}
+          path: usb
+          if-no-files-found: error
+          retention-days: 30
+
   # ── Job 3: Crear GitHub Release con todos los firmwares ───────────────────
   release:
     name: Publicar Release
@@ -130,7 +147,23 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts/
+          pattern: firmware-*
           merge-multiple: true   # todos los firmware-* en un directorio plano
+
+      # Un solo ZIP para todas las placas: cada fichero de la release alarga la lista que descarga el equipo
+      # al buscar actualizaciones
+      - name: Descargar ficheros para instalar por USB
+        uses: actions/download-artifact@v4
+        with:
+          path: usb/
+          pattern: usb-*
+          merge-multiple: true
+
+      - name: Comprimir ficheros para instalar por USB
+        continue-on-error: true   # si falla, la release sale igual, sin este ZIP
+        run: |
+          python3 tools/instalar/publicar.py "${{ needs.get-environments.outputs.version }}" usb /tmp/comprobacion
+          (cd usb && zip -qr "../artifacts/deye_monitor_usb_${{ needs.get-environments.outputs.version }}.zip" .)
 
       - name: Listar firmwares generados
         run: |
@@ -181,18 +214,9 @@ jobs:
 
           ### 🔌 Instalación inicial por USB
 
-          # Clonar el repositorio y compilar localmente:
-          ```bash pio run --environment <entorno> --target upload```
+          Conecta la placa por USB y abre https://lrlopez.github.io/deye-monitor/instalar/ con Chrome, Edge o
+          Firefox en un ordenador: identifica la placa e instala la última versión estable.
 
-          # O usando el fichero .bin directamente:
-          ```bash esptool.py --chip esp32s3 write_flash 0x10000 deye_monitor_<entorno>_<version>.bin```
-
-          ### ⚠️ Primera instalación
-
-          En la primera instalación también es necesario flashear el filesystem:
-
-          ```bash pio run --environment <entorno> --target uploadfs```
-          
           NOTES_EOF
 
           cat release_notes.md
@@ -205,7 +229,9 @@ jobs:
           body_path:     release_notes.md
           draft:         false
           prerelease:    ${{ steps.notes.outputs.is_prerelease == 'true' }}
-          files:         artifacts/*.bin
+          files: |
+            artifacts/*.bin
+            artifacts/*.zip
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

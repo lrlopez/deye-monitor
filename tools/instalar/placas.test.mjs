@@ -1,7 +1,8 @@
 // node --test tools/instalar/placas.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLACAS, candidatas, buscarMarca, crc32, ranuraActiva, trozos, RANURAS } from "../../docs/manual/instalar/placas.mjs";
+import { readFile } from "node:fs/promises";
+import { PLACAS, candidatas, buscarMarca, crc32, ranuraActiva, trozos, RANURAS, ficherosAGrabar, tablaDeye } from "../../docs/manual/instalar/placas.mjs";
 
 const bytes = (s) => new TextEncoder().encode(s);
 const otadata = (a, b) => {
@@ -47,4 +48,30 @@ test("los trozos cubren la ranura y empiezan donde suele estar la marca", () => 
   assert.equal(t[0].dir, 0x490000);
   assert.equal(new Set(t.map((x) => x.dir)).size, 0x2f0000 / 0x10000);
   assert.ok(t.every((x) => x.tam > 0x10000));
+});
+
+test("al actualizar solo se graban la aplicación y, al final, otadata", () => {
+  const placas = { x: [0x2000, 0x8000, 0xe000, 0x10000].map((dir) => ({ dir })) };
+  const dirs = (modo) => ficherosAGrabar({ placas }, "x", modo).map((f) => f.dir);
+  assert.deepEqual(dirs("actualizar"), [0x10000, 0xe000]);
+  assert.deepEqual(dirs("cero"), [0x2000, 0x8000, 0xe000, 0x10000]);
+  assert.equal(ficherosAGrabar({ placas }, "otra", "cero"), null);
+  assert.equal(ficherosAGrabar(null, "x", "cero"), null);
+});
+
+test("tablaDeye coincide con partitions.csv", async () => {
+  const csv = await readFile(new URL("../../partitions.csv", import.meta.url), "utf8");
+  const filas = csv.split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split(",").map((x) => x.trim()));
+  const b = new Uint8Array(0x1000).fill(0xff), v = new DataView(b.buffer);
+  filas.forEach(([nombre, , , dir, tam], i) => {
+    b.fill(0, i * 32, i * 32 + 32);
+    v.setUint16(i * 32, 0x50aa, true);
+    v.setUint32(i * 32 + 4, Number(dir), true);
+    v.setUint32(i * 32 + 8, Number(tam), true);
+    b.set(bytes(nombre), i * 32 + 12);
+  });
+  assert.ok(tablaDeye(b));
+  v.setUint32(2 * 32 + 8, 0x100000, true);   // app0 de otro tamaño
+  assert.ok(!tablaDeye(b));
+  assert.ok(!tablaDeye(new Uint8Array(0x1000).fill(0xff)));
 });

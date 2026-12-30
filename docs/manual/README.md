@@ -15,7 +15,9 @@ ejecutan desde la raíz del repositorio con `make`.
 - `requirements.txt` — dependencias de Python para generar la web.
 - `assets/` — hojas de estilo (`theme.css`, `print.css`) compartidas por el PDF y la web, y el logotipo.
 - `instalar/` — página «¿Qué placa tengo?» (HTML y JavaScript, sin MkDocs; se copia tal cual a la web).
-  Identifica la placa por USB con esptool-js, incluido en `vendor/`. La lógica está en `placas.mjs` y se
+  Identifica la placa por USB e instala el firmware con esptool-js, incluido en `vendor/`. El firmware no
+  está en el repositorio: lo añade `docs.yml` a GitHub Pages con `tools/instalar/publicar.py`. Sin él, la
+  página solo identifica. La lógica está en `placas.mjs` y se
   prueba con `node --test tools/instalar/placas.test.mjs`. Una placa nueva se añade ahí y en `index.html`.
 - `img/` — capturas de pantalla referenciadas desde los capítulos (ver
   [Regenerar las capturas](#regenerar-las-capturas)).

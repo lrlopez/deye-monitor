@@ -63,3 +63,29 @@ export function trozos(inicio, tam = 0x2f0000, paso = 0x10000, solape = 0x40) {
   const cerca = (x) => (x.dir - inicio >= 0x90000 && x.dir - inicio < 0xf0000 ? 0 : 1);
   return t.sort((a, b) => cerca(a) - cerca(b) || a.dir - b.dir);
 }
+
+// ── Instalación ─────────────────────────────────────────────────────────
+export const OTADATA = 0xe000, APP0 = 0x10000;
+
+// La tabla de particiones (0x8000) es la de partitions.csv. Sin esto no se puede actualizar conservando
+// los datos: la placa lleva otro programa, o ninguno.
+export function tablaDeye(b) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), hay = {};
+  for (let p = 0; p + 32 <= b.length && v.getUint16(p, true) === 0x50aa; p += 32) {
+    const nombre = String.fromCharCode(...b.subarray(p + 12, p + 28)).split("\0")[0];
+    hay[nombre] = [v.getUint32(p + 4, true), v.getUint32(p + 8, true)].join();
+  }
+  const esperada = { nvs: [0x9000, 0x5000], otadata: [OTADATA, 0x2000], app0: [APP0, 0x3f0000], app1: [0x400000, 0x3f0000], spiffs: [0x7f0000, 0x800000] };
+  return Object.entries(esperada).every(([n, x]) => hay[n] === x.join());
+}
+
+// Ficheros que se graban, en orden. `indice` es firmware/indice.json (lo crea tools/instalar/publicar.py).
+// Al actualizar, la aplicación va antes que otadata: si se corta con app1 en uso, la placa sigue arrancando
+// la versión anterior. Los ajustes (nvs) y el historial (spiffs) no se tocan.
+export function ficherosAGrabar(indice, env, modo) {
+  const todos = indice?.placas?.[env];
+  if (!todos) return null;
+  const orden = modo === "actualizar" ? [APP0, OTADATA] : todos.map((f) => f.dir);
+  const lista = orden.map((dir) => todos.find((f) => f.dir === dir));
+  return lista.includes(undefined) ? null : lista;
+}

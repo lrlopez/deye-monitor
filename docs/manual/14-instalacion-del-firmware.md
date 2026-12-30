@@ -4,9 +4,35 @@ Este es el único capítulo técnico del manual. Está dirigido a quien **instal
 vez** en una placa o a quien lo **mantiene al día**. Si tu equipo ya viene configurado y funcionando,
 no necesitas leerlo, salvo la parte de [actualizar el firmware](#actualizar-el-firmware).
 
-## Qué necesitas
+## Instalar desde el navegador (recomendado)
 
-- Una de las [placas compatibles](index.md#equipos-compatibles) con su cable USB.
+Necesitas una de las [placas compatibles](index.md#equipos-compatibles), un cable USB **de datos** (algunos solo
+cargan) y un ordenador con Chrome, Edge o Firefox 151 o posterior. No hay que instalar nada más.
+
+1. Conecta la placa al ordenador y abre
+   [¿Qué placa tengo?](https://lrlopez.github.io/deye-monitor/instalar/).
+2. Pulsa **Identificar mi placa** y elige el puerto. Este paso solo lee. Las dos Guition con chip anterior a la
+   revisión 3 llevan el mismo; si aún no tienen Deye Monitor, te preguntará cuál es.
+3. Elige qué quieres hacer:
+    - **Actualizar** conserva los ajustes y el historial. La placa ya debe tener Deye Monitor.
+    - **Instalar desde cero** borra **todo** lo que haya en la placa, también los ajustes y el historial. Es la
+      opción para una placa nueva.
+4. Comprueba que el modelo coincide con tu placa, confírmalo y pulsa el botón. Tarda unos dos minutos: no
+   desconectes la placa ni cierres la página hasta que termine.
+
+La página instala la última versión estable y comprueba lo que ha grabado. Si la instalación se interrumpe,
+desconecta la placa, vuelve a conectarla y repítela.
+
+!!! warning "Si llevas una versión de desarrollo"
+    La página no compara versiones. Si tu equipo lleva una de desarrollo más nueva que la última estable, no
+    uses **Actualizar**: la versión anterior podría no entender los datos guardados.
+
+Con la placa ya instalada, sigue en [Primer arranque](#primer-arranque). Los apartados siguientes, hasta ese,
+solo hacen falta para compilar el firmware.
+
+## Compilar con PlatformIO: qué necesitas
+
+- La placa con su cable USB.
 - Un ordenador con **[PlatformIO](https://platformio.org/)** (la extensión de VS Code o la línea de
   comandos `pio`) y **Python 3.8 o superior**.
 - El código del proyecto:
@@ -16,19 +42,15 @@ git clone https://github.com/lrlopez/deye-monitor.git
 cd deye-monitor
 ```
 
-!!! note "La primera instalación siempre se hace por USB, compilando"
-    Los ficheros `.bin` que se publican en las *Releases* de GitHub contienen **solo la aplicación**:
-    sirven para **actualizar** un equipo que ya tiene el firmware, no para estrenar una placa en
-    blanco (les falta el cargador de arranque y la tabla de particiones). La primera vez hay que
-    volcar el firmware con PlatformIO.
+!!! note "Los `.bin` de las *Releases* no sirven para estrenar una placa"
+    Contienen **solo la aplicación**: valen para **actualizar** un equipo que ya tiene el firmware, pero les
+    faltan el cargador de arranque y la tabla de particiones. Para una placa en blanco, usa la página
+    anterior o PlatformIO.
 
 ## Elegir el entorno de tu placa
 
-Si no sabes qué placa tienes, conéctala por USB y abre
-[¿Qué placa tengo?](https://lrlopez.github.io/deye-monitor/instalar/) con Chrome, Edge o Firefox en un
-ordenador: lee el chip y te dice el entorno que le corresponde. Solo lee, no instala ni borra nada. Las
-dos Guition con chip anterior a la revisión 3 llevan el mismo; si aún no tienen Deye Monitor, te
-preguntará cuál es.
+Si no sabes qué placa tienes, la página [¿Qué placa tengo?](https://lrlopez.github.io/deye-monitor/instalar/)
+también te dice su entorno, en «Instalarlo de otra forma».
 
 El fichero `platformio.ini` define un **entorno** por placa. Elige el tuyo:
 
@@ -180,13 +202,14 @@ se instala nada** y el equipo sigue funcionando con la versión actual.
 2. En `/update`, en el bloque inferior, elige el fichero y pulsa **Actualizar**.
 3. La barra de progreso muestra la subida; al terminar, el equipo se reinicia solo.
 
-### Por cable, con PlatformIO
+### Por cable
 
-Si el equipo está conectado por USB, `pio run -e <entorno> --target upload` actualiza igualmente.
+Con el equipo conectado por USB, la [página de instalación](#instalar-desde-el-navegador-recomendado) lo
+actualiza si eliges **Actualizar**. Con PlatformIO, `pio run -e <entorno> --target upload` hace lo mismo.
 
 !!! note "Tu configuración y tu historial se conservan"
     Actualizar el firmware no borra la configuración ni el historial: viven en zonas de memoria
-    distintas a la del programa.
+    distintas a la del programa. La excepción es **Instalar desde cero**, que borra toda la placa.
 
 ## Versiones y novedades
 

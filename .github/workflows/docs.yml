@@ -112,6 +112,29 @@ jobs:
           name: deye-monitor-manual
           path: _docs-dist/*
 
+      # Firmware que instala la página «¿Qué placa tengo?». Solo va en GitHub Pages, no en el ZIP del manual.
+      # Lo compila build_release.yml, que arranca con la misma etiqueta y tarda más: se espera a que termine.
+      # Si no hay ficheros, la web se publica igual y la página solo identifica la placa.
+      - name: Añadir el firmware para instalar por USB
+        if: steps.stable.outputs.deploy == 'true'
+        continue-on-error: true
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="$(gh release view --json tagName --jq .tagName)"
+          fi
+          ZIP="deye_monitor_usb_${TAG}.zip"
+          until gh release download "$TAG" --pattern "$ZIP" --dir /tmp/usb; do
+            [[ "${{ github.ref_type }}" == "tag" ]] || exit 1
+            sleep 60
+          done
+          unzip -q "/tmp/usb/$ZIP" -d /tmp/usb/placas
+          python3 tools/instalar/publicar.py "$TAG" /tmp/usb/placas docs/manual-site/instalar/firmware
+
       - name: Subir artefacto de Pages
         if: steps.stable.outputs.deploy == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

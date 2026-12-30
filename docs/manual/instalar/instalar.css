@@ -34,3 +34,8 @@ code, pre { background: var(--suave); border-radius: .25rem; font-size: .9em; ov
 code { padding: .1em .3em; }
 pre { padding: .7rem; white-space: pre-wrap; }
 details { margin-top: 2rem; }
+fieldset { border: 1px solid var(--borde); border-radius: .4rem; margin: 1rem 0; }
+label { display: flex; align-items: baseline; gap: .5rem; margin: .5rem 0; }
+#instalar { margin-top: .6rem; }
+#instalar.peligro { background: #b42318; border-color: #b42318; }
+#resultado details { margin-top: 1.2rem; }
