@@ -25,6 +25,7 @@
 #include "psram_alloc.h"
 #include "ppa_rotate.h"
 #include "rgb_refresh.h"
+#include "dsi_refresh.h"
 #include "psram_cache.h"
 #include "backlight.h"
 #include "pagination_dots.h"
@@ -326,9 +327,14 @@ void setup() {
     touch_init();
 
     // Init Display
+#ifndef BOARD_ESP32_SUNTON_4827S043
+    dsi_refresh_prepare();
+#endif
     gfx->begin();
 #ifdef BOARD_ESP32_SUNTON_4827S043
     rgb_refresh_begin(panel);   // el refresco del panel no se detiene al acceder a la flash
+#else
+    dsi_refresh_log();
 #endif
 
     Backlight.begin(TFT2_BL);
@@ -668,6 +674,9 @@ void setup() {
 
 #ifdef RGB_REFRESH_BENCH
     rgb_refresh_bench_start();
+#endif
+#ifdef DSI_REFRESH_BENCH
+    dsi_refresh_bench_start();
 #endif
 
     // ── Telegram — solo si está configurado ───────────────────────────────

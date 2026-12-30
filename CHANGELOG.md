@@ -19,6 +19,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- **Guition: la pantalla ya no parpadea en gris al escribir en la flash**, sobre todo al actualizar el firmware. Es la misma causa que el desgarro de la Sunton: la interrupción que relanza cada fotograma quedaba bloqueada durante esas escrituras y la imagen se paraba hasta 52 ms, frente a los 16 ms normales. Ahora sigue funcionando (`dsi_refresh.cpp`) y la pausa se mantiene en 16 ms. Medido y visto el 2026-12-30 en una JC1060P470 revisión 3; en la JC1060P470 original y la JC4880P443C solo se ha comprobado que compila.
 - **Sunton: la imagen ya no se desgarra al acceder a la flash** (cada 5 minutos al guardar el histórico, al guardar ajustes o al actualizar). El panel necesita que una interrupción relance cada fotograma, y el SDK de Arduino la registra de forma que queda bloqueada durante esos accesos: la imagen se paraba hasta 52 ms, frente a los 17 ms normales entre fotogramas. Ahora la sustituye una propia en RAM interna (`rgb_refresh.cpp`) y la pausa se mantiene en 17 ms también al escribir. Medido y visto en la placa el 2026-12-30.
 - **El campo Localidad parecía vacío al volver a Configuración → Tiempo**, aunque el nombre estaba guardado y salía debajo: ahora el propio campo muestra la localidad guardada. Al tocarlo y escribir se busca otra.
 - **Restaurar una copia del historial no funcionaba**: el fichero se recibía entero, pero se rechazaba siempre como incompleto.
