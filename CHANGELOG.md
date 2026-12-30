@@ -15,6 +15,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Corregido
 
+- **El campo Localidad parecía vacío al volver a Configuración → Tiempo**, aunque el nombre estaba guardado y salía debajo: ahora el propio campo muestra la localidad guardada. Al tocarlo y escribir se busca otra.
 - **Restaurar una copia del historial no funcionaba**: el fichero se recibía entero, pero se rechazaba siempre como incompleto.
 - **Historial tras un corte de luz**: los registros guardados desde la última actualización del índice (hasta una hora) se daban por perdidos y se sobrescribían; ahora se recuperan al arrancar. Un error pasajero al leer el índice ya no borra el historial, y una escritura fallida no deja un hueco.
 - **Horas y días mal atribuidos** en el historial al arrancar cerca de un cambio de hora o de día, tras varias horas sin datos o en los cambios de horario de verano, y totales a cero que podían pisar los buenos.

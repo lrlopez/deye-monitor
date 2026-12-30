@@ -158,7 +158,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         if (!strcmp(name, "wx_cfg") || !strcmp(name, "wx_search") || !strcmp(name, "wx_pick")) {   // wx_search: con resultados; wx_pick: uno elegido (sin aviso de error)
             config_screen_init(scr); click_label(scr, "Tiempo"); run(300);
             if (strcmp(name, "wx_cfg")) {
-                lv_obj_t* q = find_ph(scr, "Ej.: Vigo"); if (q) lv_textarea_set_text(q, "Vigo");
+                lv_obj_t* q = find_ph(scr, "Madrid, Comunidad de Madrid, Espa\xC3\xB1\x61"); if (q) lv_textarea_set_text(q, "Vigo");
                 click_label(scr, "Buscar"); run(100);
                 g_now_ms += 400; config_screen_tick(); run(300);
                 if (!strcmp(name, "wx_pick")) { click_label(scr, "Vigo, Pontevedra, Espa\xC3\xB1\x61"); run(300); }

@@ -1616,8 +1616,18 @@ static void wx_set_status(const char* txt, lv_color_t col) {
     lv_obj_set_style_text_color(s_lbl_wx_st, col, 0);
 }
 
+// El campo de búsqueda vacío enseña la localidad guardada, en blanco como un valor, o el ejemplo en gris.
+// Va como texto de fondo: al escribir desaparece, y no cuenta como búsqueda ni como cambio sin guardar.
+static void wx_show_place() {
+    const char* t = s_wx_place[0] ? s_wx_place : "Ej.: Vigo";
+    if (!strcmp(lv_textarea_get_placeholder_text(s_ta_wx_q), t)) return;   // se llama cada 300 ms
+    lv_textarea_set_placeholder_text(s_ta_wx_q, t);
+    lv_obj_set_style_text_color(s_ta_wx_q, s_wx_place[0] ? C_WHITE : C_MUTED, LV_PART_TEXTAREA_PLACEHOLDER);
+}
+
 // Estado sin búsqueda en curso: la localidad elegida, coordenadas a mano o nada
 static void wx_status_idle() {
+    wx_show_place();
     char b[80];
     float la, lo;
     const bool coords = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &la) &&
@@ -1635,6 +1645,7 @@ static void wx_pick_cb(lv_event_t* e) {
     snprintf(b, sizeof b, "%.4f", (double)p->lon); ta_set_value(s_ta_wx_lon, b);
     s_wx_setting = false;
     strlcpy(s_wx_place, p->name, sizeof s_wx_place);
+    lv_textarea_set_text(s_ta_wx_q, "");                  // deja ver la localidad elegida
     lv_obj_add_state(s_cb_wx, LV_STATE_CHECKED);          // quien busca su localidad quiere ver el tiempo
     ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);       // (sin borrar: este botón está dentro; se vacía en la próxima búsqueda)
     wx_status_idle();
