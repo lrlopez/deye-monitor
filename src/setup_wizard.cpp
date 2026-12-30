@@ -551,7 +551,7 @@ static void render_logger() {
         lv_obj_align(mk_spinner(s_body, SY(50)), LV_ALIGN_TOP_MID, 0, SY(24));
         lv_obj_t* a = mk_label(s_body, 0, SY(88), WZ_W, "Buscando el inversor en tu red...", &FONT_NORMAL, C_WHITE);
         char t[112];
-        snprintf(t, sizeof(t), LV_SYMBOL_WIFI " Conectado a %s\nPuede tardar medio minuto. No tienes que hacer nada.", s_d.ssid);
+        snprintf(t, sizeof(t), LV_SYMBOL_WIFI " Conectado a %s\nPuede tardar hasta un minuto. No tienes que hacer nada.", s_d.ssid);
         lv_obj_t* b = mk_label(s_body, 0, SY(88) + FONT_NORMAL_SIZE + SY(10), WZ_W, t, &FONT_SMALL, C_MUTED2, true);
         lv_obj_set_style_text_align(a, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);

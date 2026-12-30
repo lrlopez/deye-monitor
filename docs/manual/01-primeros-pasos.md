@@ -52,7 +52,7 @@ de la lista, y escribe su nombre.
 
 ### Paso 2 — Inversor
 
-El equipo busca el stick WiFi del inversor en tu red. Puede tardar medio minuto.
+El equipo busca el stick WiFi del inversor en tu red. Puede tardar hasta un minuto.
 
 ![Buscando el inversor](img/asistente-buscando.png)
 
