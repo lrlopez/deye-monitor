@@ -142,8 +142,13 @@
 // de ~16,7 KB cada uno más ~10-15 KB de certificados y claves: el bloque debe admitir los dos búferes
 // y el total, todo lo demás. Antes se pedían 50.000 B de bloque medidos ya sin la pila (≈ 66 KB antes
 // de crear la tarea) y un equipo con 133 KB libres y un bloque de 57 KB no podía actualizar.
+// En las Guition el TLS va en PSRAM (tls_psram.h): no necesita un bloque interno grande.
 #ifndef TUNE_FW_TLS_MIN_BLOCK
+ #if defined(BOARD_GUITION_JC1060P470) || defined(BOARD_GUITION_JC4880P443C)
+  #define TUNE_FW_TLS_MIN_BLOCK     8000
+ #else
   #define TUNE_FW_TLS_MIN_BLOCK     36000  // B: mayor bloque libre de RAM interna
+ #endif
 #endif
 #ifndef TUNE_FW_TLS_MIN_FREE
   #define TUNE_FW_TLS_MIN_FREE      60000  // B: RAM interna libre en total

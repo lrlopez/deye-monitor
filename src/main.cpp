@@ -27,6 +27,7 @@
 #include "rgb_refresh.h"
 #include "dsi_refresh.h"
 #include "wifi_rx_pool.h"
+#include "tls_psram.h"
 #include "psram_cache.h"
 #include "backlight.h"
 #include "pagination_dots.h"
@@ -345,6 +346,7 @@ void setup() {
     dsi_refresh_log();
 #endif
     wifi_rx_pool_begin();       // solo Guition: cuanto antes, con la RAM interna sin partir
+    tls_psram_begin();          // solo Guition
 
     Backlight.begin(TFT2_BL);
 

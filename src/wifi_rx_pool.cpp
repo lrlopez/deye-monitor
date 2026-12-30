@@ -72,8 +72,8 @@ void wifi_rx_pool_begin()
 
 void wifi_rx_pool_log()
 {
-    APP_LOGI("WiFiRx", "mayor ráfaga pedida: %u B; fuera de los búferes fijos: %u",
-             (unsigned)s_max_req, (unsigned)s_fuera);
+    APP_LOGI("WiFiRx", "mayor ráfaga pedida: %u B; fuera de los búferes fijos: %u; mínimo de RAM interna %u B",
+             (unsigned)s_max_req, (unsigned)s_fuera, (unsigned)ESP.getMinFreeHeap());
 }
 
 #endif
