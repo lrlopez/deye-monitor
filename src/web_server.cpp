@@ -34,6 +34,7 @@ extern uint32_t      g_energy_ms;      // main.cpp: millis() de la última lectu
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 extern volatile uint16_t g_batt_cap_ah;   // main.cpp: capacidad configurada en el inversor (reg. 204, Ah; 0 = sin leer)
 extern volatile uint32_t g_batt_cap_wh;   // main.cpp: capacidad efectiva en uso (Wh)
+extern volatile uint32_t g_ota_up_done, g_ota_up_total;   // main.cpp: avance de la subida manual
 extern volatile bool g_ota_cancel;   // main.cpp: retira el overlay OTA si la actualización falla
 
 // Con Content-Length desconocido, un trozo vacío ("0\r\n\r\n") es el final de la respuesta: un
@@ -1912,6 +1913,9 @@ static void handle_upload() {
             DBGSERIAL.println("[OTA] Rechazado: hay otra actualización en curso");
             return;                 // se responde al terminar de recibir (UPLOAD_FILE_END)
         }
+        g_ota_up_done  = 0;
+        // La petición trae además las cabeceras del formulario (unos cientos de bytes): no se nota en el %
+        g_ota_up_total = server.clientContentLength() > 0 ? server.clientContentLength() : 0;
         g_ota_request = true;
         uint32_t t0 = millis();
         while (!g_ota_active && (millis() - t0 < 1500)) delay(10);
@@ -1932,6 +1936,7 @@ static void handle_upload() {
             DBGSERIAL.print("[OTA] Error escribiendo: ");
             Update.printError(DBGSERIAL);
         }
+        g_ota_up_done = upload.totalSize;
         s_ota_env.feed(upload.buf, upload.currentSize);
         s_ota_model.feed(upload.buf, upload.currentSize);
         if (s_ota_model.found() > 0 && !fw_model_allows(s_ota_model.found(), fw_data_model()))

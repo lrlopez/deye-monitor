@@ -173,9 +173,8 @@ está bloqueada).
    Puedes elegir otra, también una **anterior** (el botón pasa a «Volver a vX.Y.Z»). Pulsa el botón
    y **confirma** en el segundo paso. Hay un enlace a las notas de la versión.
 3. El equipo **descarga** el fichero de **tu placa**, comprueba su integridad y, solo si todo es
-   correcto, lo instala y **se reinicia**. Mientras tanto, la pantalla muestra el avance y se congela
-   el resto de la interfaz. Durante la instalación la pantalla **puede parpadear**; es normal y no
-   hay que desconectar el equipo.
+   correcto, lo instala y **se reinicia**. Mientras tanto, la pantalla muestra una barra con el
+   avance y el resto de la interfaz queda parado. No desconectes el equipo hasta que se reinicie.
 
 La descarga se verifica antes de instalar: conexión cifrada con certificado comprobado, tamaño,
 cabecera del fichero y **huella SHA-256** publicada por GitHub. Si cualquier comprobación falla, **no

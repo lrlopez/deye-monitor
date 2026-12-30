@@ -227,7 +227,7 @@ Información del equipo, actualización del firmware **desde la propia pantalla*
 
 ![Elegir la versión a instalar](img/config-actualizaciones-version.png)
 
-Durante la instalación la pantalla muestra el avance y se congela el resto de la interfaz; al
+Durante la instalación la pantalla muestra una barra con el avance y el resto de la interfaz queda parado; al
 terminar, el equipo **se reinicia solo**. Si algo falla (sin WiFi, sin memoria, versión
 incompatible…), no se instala nada y el motivo aparece en esta misma sección.
 

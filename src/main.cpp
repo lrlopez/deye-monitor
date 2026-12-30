@@ -40,6 +40,7 @@
 #include "tz_presets.h"
 #include "mqtt_client.h"
 #include "ota_overlay.h"
+#include "fw_update.h"
 
 
 /* Change to your screen resolution */
@@ -307,11 +308,14 @@ AppConfig g_cfg;
 volatile bool g_wifi_connected = false;
 // Flags OTA (protocolo Core0→Core1):
 //   g_ota_request: webserver pide mostrar overlay
-//   g_ota_active:  loop confirma que el overlay está pintado y el render está congelado
+//   g_ota_active:  loop confirma que el overlay está pintado y la interfaz está parada (solo se repinta el avance)
 //   g_ota_cancel:  la actualización falló: loop retira el overlay y descongela el render
 volatile bool g_ota_request = false;
 volatile bool g_ota_active  = false;
 volatile bool g_ota_cancel  = false;
+// Avance de la subida manual (/update); el de la descarga desde GitHub está en fw_update_status()
+volatile uint32_t g_ota_up_done  = 0;
+volatile uint32_t g_ota_up_total = 0;
 
 // Pantalla principal (tileview vive aquí)
 lv_obj_t* g_main_screen = nullptr;
@@ -751,8 +755,16 @@ void loop() {
         g_ota_active = false;
     }
 
-    // Render congelado durante escritura flash OTA
-    if (g_ota_active) { delay(10); return; }
+    // Con una actualización en marcha la interfaz está parada: solo se repinta su avance
+    if (g_ota_active) {
+        static FwStatus st;
+        fw_update_status(st);
+        if (st.state == FwState::DOWNLOADING)    ota_overlay_progress(st.done, st.size, false);
+        else if (st.state == FwState::INSTALLED) ota_overlay_progress(st.size, st.size, true);
+        else                                     ota_overlay_progress(g_ota_up_done, g_ota_up_total, false);
+        delay(50);
+        return;
+    }
 
     // Solicitud de overlay OTA: dibujar, renderizar y señalizar listo
     if (g_ota_request) {

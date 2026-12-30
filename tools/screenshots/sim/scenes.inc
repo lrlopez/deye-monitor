@@ -160,6 +160,7 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         dashboard_update(sample(3200, -1100, -900, 78, 1200));
         run(300);
         ota_overlay_show(); run(300);
+        ota_overlay_progress(1254400, 2744320, false); run(100);
     }
     else if (!strncmp(name, "wx_", 3)) {                // tiempo: wx_dash / wx_popup / wx_clock / wx_cfg
         extern bool g_wx_on; g_wx_on = true;
