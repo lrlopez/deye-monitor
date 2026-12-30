@@ -26,6 +26,7 @@
 #include "ppa_rotate.h"
 #include "rgb_refresh.h"
 #include "dsi_refresh.h"
+#include "wifi_rx_pool.h"
 #include "psram_cache.h"
 #include "backlight.h"
 #include "pagination_dots.h"
@@ -343,6 +344,7 @@ void setup() {
 #else
     dsi_refresh_log();
 #endif
+    wifi_rx_pool_begin();       // solo Guition: cuanto antes, con la RAM interna sin partir
 
     Backlight.begin(TFT2_BL);
 

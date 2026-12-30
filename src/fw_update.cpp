@@ -1,4 +1,5 @@
 #include "fw_update.h"
+#include "wifi_rx_pool.h"
 #include "fw_update_logic.h"
 #include "fw_update_ca.h"
 #include "fw_env_marker.h"
@@ -452,6 +453,7 @@ static void do_install() {
     UpdateSink sink;
     const int w = http->writeToStream(&sink);
     http->end();
+    wifi_rx_pool_log();
 
     if (sink.failed()) { abort_install(true); fail("%s", sink.why()); return; }
     if (w < 0 || sink.written() != rel.asset_size) {
