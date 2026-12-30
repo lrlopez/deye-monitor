@@ -598,6 +598,9 @@ void setup() {
     lv_obj_set_size(tv, SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_obj_set_pos(tv, 0, 0);
     lv_obj_set_scrollbar_mode(tv, LV_SCROLLBAR_MODE_OFF);
+    // El tema cambia el estilo de la barra (aunque esté oculta) al empezar y al acabar cada desplazamiento, y LVGL
+    // recalcula entonces el estilo y la posición de TODOS los objetos de las seis pantallas: ~250 ms en la Sunton.
+    lv_obj_remove_style(tv, nullptr, (lv_style_selector_t)LV_PART_SCROLLBAR | (lv_style_selector_t)LV_STATE_ANY);
     lv_obj_set_style_bg_color(tv, lv_color_hex(0x0D1117), 0);
 
     // Config(0) → Control(1) → Dashboard(2, inicio) → Chart(3) → Stats(4) → Perfil energía(5)
