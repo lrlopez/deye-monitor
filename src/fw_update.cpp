@@ -423,7 +423,7 @@ static void do_install() {
             http->setTimeout(20000);
             http->setUserAgent("DeyeMonitor/" APP_VERSION);
             http->setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-            http->collectHeaders(kHdr, 1);
+            http->collectHeaders(kHdr, sizeof(kHdr) / sizeof(kHdr[0]));
             APP_LOGI("FwUpdate", "Conectando a %s (heap libre %u, mayor bloque %u)", url_host(url).c_str(),
                      (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
             if (!http->begin(*client, url)) {
@@ -495,8 +495,8 @@ static void do_install() {
             // Corte, dirección caducada (403) o respuesta que no es la pedida: empezar otra vez desde
             // github.com y seguir por donde iba
             if (++fallos > TUNE_FW_RANGE_RETRIES) break;
-            APP_LOGW("FwUpdate", "Trozo en %u: HTTP %d, %d. Se reanuda (%d de %d)", (unsigned)sink.written(), code, w,
-                     fallos, TUNE_FW_RANGE_RETRIES);
+            APP_LOGW("FwUpdate", "Trozo en %u: HTTP %d, %d, «%s», %d B. Se reanuda (%d de %d)", (unsigned)sink.written(),
+                     code, w, http->header("Content-Range").c_str(), http->getSize(), fallos, TUNE_FW_RANGE_RETRIES);
             vTaskDelay(pdMS_TO_TICKS(1000 * fallos));
             code = abrir(sink.written());
         }
