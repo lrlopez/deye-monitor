@@ -43,6 +43,11 @@ solo cada cinco segundos, sin recargar la página:
 
 En una pantalla estrecha (un móvil) los cuatro medidores pasan a disponerse en dos columnas.
 
+Si el equipo lleva más de medio minuto sin lecturas del inversor, los medidores conservan el último
+valor pero **atenuado**, y la barra superior indica cuánto hace: «Sin datos hace 12 min». Las
+integraciones que leen `/api/data` tienen lo mismo en `live.stale` (`true` si el dato es antiguo) y
+`live.age_s` (antigüedad en segundos; `null` si aún no ha habido ninguna lectura).
+
 ### Instalarla como aplicación
 
 El panel puede instalarse en el móvil o el ordenador como si fuera una aplicación (con su icono):
@@ -98,8 +103,9 @@ ajustes que su equivalente en [Configuración](07-configuracion.md):
 | **Copia de seguridad de datos históricos** | Descargar y restaurar el historial. |
 | **Borrar historial** | Vacía el historial (con doble confirmación). |
 
-Un botón **Guardar** aplica los cambios y otro permite **reiniciar** el equipo, necesario para los
-que se aplican al arrancar.
+Un botón **Guardar** aplica los cambios y otro permite **reiniciar** el equipo. Solo hace falta reiniciar
+si cambias la **IP o el número de serie del datalogger** o el **nombre mDNS**, o si restauras una copia con
+otra WiFi: un aviso amarillo al principio de la página lo recuerda mientras esté pendiente.
 
 ### Clave de administración {#clave-de-administracion}
 

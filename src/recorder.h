@@ -23,11 +23,9 @@ public:
     // los últimos minutos del día (ver DailyTracker). now_ep debe ser válido (NTP).
     void onDailyFetched(const DailyStats& d, uint32_t now_ep, bool reject_decrease);
 
-    // Procesa una lectura de energía. `last_daily`: la última lectura diaria
-    // conocida (puede no ser válida). `solar_active` se guarda en NVS junto al
+    // Procesa una lectura de energía. `solar_active` se guarda en NVS junto al
     // registro de sesión. Requiere now_ep válido (NTP sincronizado).
-    Result onSample(const EnergyData& e, const DailyStats& last_daily,
-                    uint32_t now_ep, bool solar_active);
+    Result onSample(const EnergyData& e, uint32_t now_ep, bool solar_active);
 
     bool started() const { return _started; }
 
@@ -36,8 +34,10 @@ private:
 
     bool    _started       = false;
     int32_t _cur_5min_slot = -1;
-    int32_t _cur_hour      = -1;
-    int32_t _cur_day       = -1;
+    // Hora y día EN CURSO como epochs de su inicio, no como número: tras un hueco de varias
+    // horas (o días) sin lecturas hay que saber a qué día pertenece lo que se cierra.
+    uint32_t _cur_hour_ep  = 0;
+    uint32_t _cur_day_ep   = 0;
 
     // Acumulador de la hora en curso (potencias; los registros de 5 min ya
     // guardados se vuelcan aquí tras un reinicio — ver startup())
@@ -48,16 +48,13 @@ private:
     SlotAverager _slot;                 // media del slot de 5 min en curso
     uint32_t _session_saved_ep = 0;     // último guardado de la sesión en NVS
 
-    // Acumulados diarios (0.1 kWh) al cerrar la última hora
-    uint16_t _snap_pv = 0, _snap_exp = 0, _snap_imp = 0;
-    uint16_t _snap_load = 0, _snap_bchg = 0, _snap_bdis = 0;
-    bool     _snap_valid = false;
+    bool     _today_published = false;   // el DailyRecord de hoy ya se ha guardado desde el arranque
 
     uint8_t  _soc_start_of_day = 0;
 
-    void startup(const EnergyData& e, const DailyStats& d, const struct tm& now_tm, uint32_t now_ep);
+    void startup(const EnergyData& e, uint32_t now_ep);
     void closeSlot(const EnergyData& e, uint32_t record_ts, bool solar_active);
-    void closeHour(const EnergyData& e, const struct tm& now_tm, int new_hour);
-    void closeDay(const EnergyData& e, const struct tm& now_tm);
-    void snapFrom(const DailyStats& d);
+    void closeHour(uint32_t new_hour_ep);
+    void closeDay(const EnergyData& e, uint32_t new_day_ep);
+    void publishToday();   // DailyRecord parcial de hoy, si hay lectura diaria buena de hoy
 };

@@ -105,7 +105,13 @@ static void maybe_rediscover_logger(uint16_t consecutive_failures) {
     APP_LOGI("Discovery", "IP del logger: %s -> %s (guardada)", g_cfg.logger_ip, found_ip);
     strncpy(g_cfg.logger_ip, found_ip, sizeof(g_cfg.logger_ip) - 1);
     g_cfg.logger_ip[sizeof(g_cfg.logger_ip) - 1] = '\0';
-    Storage.saveConfig(g_cfg);   // el SolarmanClient apunta a g_cfg.logger_ip: ya usa la nueva
+    // Guardar solo la IP sobre la configuración vigente: g_cfg es la copia del arranque y escribirla
+    // entera desharía lo cambiado después desde la pantalla o la web. El SolarmanClient apunta a
+    // g_cfg.logger_ip, así que ya usa la nueva.
+    AppConfig cur{};
+    Storage.loadConfig(cur);
+    strlcpy(cur.logger_ip, found_ip, sizeof(cur.logger_ip));
+    Storage.saveConfig(cur);
 }
 
 // ── Tarea ─────────────────────────────────────────────────────────────────
@@ -182,6 +188,8 @@ void solarmanTask(void* /*pv*/) {
                                                           cap.wh, lim.floor, lim.target));
             if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
                 g_energy = local_e;
+                const uint32_t ms = millis();
+                g_energy_ms = ms ? ms : 1;
                 g_energy_seq++;
                 g_inv_cfg    = client.config();
                 g_inv_cfg_ms = client.configMs();
@@ -216,8 +224,7 @@ void solarmanTask(void* /*pv*/) {
 
         // ── Grabación del histórico ───────────────────────────────────────
         if (now_ep >= NTP_VALID_EPOCH) {
-            Recorder::Result res = recorder.onSample(local_e, local_d, now_ep,
-                                                     alerts.solarActive());
+            Recorder::Result res = recorder.onSample(local_e, now_ep, alerts.solarActive());
             if (res.startup_done_now) alerts.restoreSolarState(now_ep);
             // Resetear el estado solar al cambiar de día: de noche no hay producción
             if (res.day_changed)      alerts.onNewDay();

@@ -87,6 +87,9 @@ public:
     // ── Config ────────────────────────────────────────────────────────────
     void      loadConfig(AppConfig& out);
     void      saveConfig(const AppConfig& cfg);
+    // Sube después de cada guardado de un ajuste que se pueda cambiar fuera de la pantalla (web, Telegram,
+    // redescubrimiento del datalogger). Con ella la pantalla sabe que lo que enseña ya no es lo guardado.
+    uint32_t  configVersion() const { return _cfg_ver; }
 
     // ── Histórico diario ──────────────────────────────────────────────────
     // Añade o sobreescribe el registro del día indicado por timestamp.
@@ -167,6 +170,7 @@ private:
 private:
     volatile uint32_t _prof_ver = 1;
     volatile uint32_t _wx_ver = 1;
+    volatile uint32_t _cfg_ver = 1;
 };
 
 // Acceso global

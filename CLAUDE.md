@@ -115,7 +115,7 @@ Dos vías en `/update`, ambas tras contraseña de administración:
 
 ## CI, versión y constantes de ajuste
 
-- `.github/workflows/ci.yml` (push a main y PR): `pio test -e native`, `pio check -e sunton_4827s043` (cppcheck sobre `src/`, config en `platformio.ini`; falla con defectos altos/medios) y build de las 3 placas con informe de tamaño. `build_release.yml` sigue siendo solo para tags.
+- `.github/workflows/ci.yml` (push a main y PR): `pio test -e native`, `pio check -e sunton_4827s043 --fail-on-defect=high --fail-on-defect=medium` (cppcheck sobre `src/`, config en `platformio.ini`; falla con defectos altos/medios, y sin esas opciones solo los muestra) y build de las 3 placas con informe de tamaño. `build_release.yml` sigue siendo solo para tags.
 - `APP_VERSION` lo fija `scripts/git_version.py` desde `git describe` (`3.7.0` sobre el tag; `3.6.0+24.gSHA[.dirty]` en desarrollo; el `+…` lo ignora `fw_parse_version`). El valor de `config.h` es el respaldo.
 - Umbrales/antirrebotes/tiempos con nombre en `src/tuning.h` (`TUNE_*`, sobreescribibles con `-D`); no volver a escribir números mágicos en alertas, antirrebotes o timeouts del logger.
 
@@ -223,7 +223,7 @@ Cambiar `STORE_DAYS` cambia la capacidad de los tres ficheros, del índice y de 
 - **File handles abiertos permanentemente** (no open/close en cada lectura)
 - **Sin pre-alocación**: los ficheros crecen bajo demanda (pre-alocar agotaba los bloques LittleFS necesarios para los COW de metadatos)
 - **Índice de días en PSRAM** (`DayIdx[]`, ordenado y estrictamente ascendente): `readDay()` busca por búsqueda binaria (`dayidx_find`)
-- **Meta guardada cada 12 pushes** en raw; en hourly solo al añadir registro nuevo (las actualizaciones in situ del `DailyRecord` no reescriben la meta)
+- **Meta guardada cada 12 pushes** en raw; en hourly solo al añadir registro nuevo (las actualizaciones in situ del `DailyRecord` no reescriben la meta). Tras un corte, `begin()` recupera los registros que la meta no cuenta (`ring_recover_tail()`, `ring_index.h`: avanza mientras los epochs crecen). Un error de E/S al leer la meta (`MetaLoad::IO_ERROR`) no borra nada: `begin()` devuelve false. Llamar a `Store.flush()` antes de cualquier `ESP.restart()`
 - **Tres buffers circulares independientes** con mismo número de días
 
 ### `PsramCache` — caché en PSRAM
@@ -234,7 +234,6 @@ Cambiar `STORE_DAYS` cambia la capacidad de los tres ficheros, del índice y de 
 | Hourly | 730 | 547 KB | Eager últimos 7 + background |
 | Daily | 730 | 23 KB | Eager completo en `begin()` |
 | DayIdx | 730 | 6 KB | En `DataStore` |
-| Bitmap has_data | 730 bits | <1 KB | Desde daily cache |
 
 **Total PSRAM usado:** ~1.000 KB aprox. (sin contar buffers de LVGL)
 
@@ -256,6 +255,8 @@ Detalles:
 - `DailyRecord` actualizado en cada cambio de hora (parcial) y en medianoche (completo). Los totales salen de `DailyTracker` (`daily_tracker.h`): última lectura diaria BUENA por día local, no de `local_d` (a medianoche puede ser un fallo o ya los ceros del día nuevo)
 - Los diarios se leen cada `POLL_DAILY_MS` (60 s; cada 10 s entre 23:58 y 00:02) **en la misma conexión TCP** que los instantáneos (`SolarmanClient::fetchAll`) — **crítico: deben seguir leyéndose para que `g_daily` y la cache estén actualizados**
 - Con el logger caído: backoff del sondeo desde el 5º fallo (×2 hasta 60 s) y, tras ≥8 fallos, redescubrimiento por UDP 48899 (`logger_discovery.cpp`) verificado con lectura Modbus real
+- Antigüedad del dato: `g_energy_ms` (bajo `g_mutex`) + `data_age()`/`format_age()` (`data_age.h`, umbral `TUNE_STALE_LOST_MS`), para `/api/data` (`live.age_s`, `live.stale`), Telegram y MQTT (`<prefix>/live`; los sensores con `MqttSensor.live` llevan `avty` doble con `avty_mode: all`)
+- `Recorder` cierra horas y días por epoch (`local_hour_start()`, `local_midnight_of()`), no por número de hora o de día
 - UI ↔ red: `g_energy_seq`/`g_daily_seq` (contadores incrementados bajo `g_mutex`); `loop()` copia bajo el mutex y redibuja fuera de él
 - `loop()` alimenta el watchdog (`feedLoopWDT`, activado con `enableLoopWDT()` al final de `setup()`)
 - `DataStore` mantiene en PSRAM los epochs de hourly y daily por posición física (`_hrly_eps`/`_day_eps`) para buscar sin leer flash
@@ -324,6 +325,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 - Disposición fija (desde la 4.10): barra superior (`CFG_TOP_H` = `NAV_H`, título «‹ Sección» a la izquierda junto a la casa de `main.cpp`, hace de «volver») y área desplazable `s_body` (menú y secciones son hijos suyos; la pantalla ya no se desplaza). Con el teclado abierto `s_body` gana un relleno inferior de su altura y el campo enfocado sube (`kb_show_for()`); usar siempre `kb_hide()`. La lista de SSID se crea dentro de `s_body`, bajo el campo. La zona horaria sube al tope al pulsarla (PRESSED, antes de abrir) y deja un hueco debajo.
 - Menú de **9 tarjetas en 3×3** (desde la 4.11; enum `SEC_*`, mismo orden que las escenas `cfgsN` de `tools/screenshots`): WiFi y red, Inversor (IP/serie del logger y estado de la conexión, por `g_energy_seq`), Mi instalación (potencias, capacidad y tensión de la batería), Pantalla (brillo, reposo, reloj y la gráfica), Tiempo (`weather_geo.cpp`), Avisos (Telegram y MQTT, `Storage.saveMqttConfig` solo si cambia; la tarea MQTT lo recoge en ≤5 s), Seguridad (clave web, `inv_wr`, PIN), Sistema (actualizaciones `fw_update_*` repintadas cada 0,5 s con la sección abierta, información, Reiniciar y Borrar historial) y Batería del inversor (`inverter_view.cpp`, solo consulta, con «Cambiar en Control» → `config_screen_set_nav()`). `layout_menu(body_h)` reparte las celdas según la altura del área (título en 1-2 líneas, resumen en 1-2). Las secciones son columnas flex sin título (helpers `sec_row`, `field_row`, `check_row`, `slider_row`, `help_row`, `heading`); Batería del inversor no es flex (posiciones absolutas de `inverter_view_build(sec, y0)`).
 - **Cambios sin guardar**: `populate()` pone lo guardado en todos los widgets (al iniciar y con Descartar); `dirty_rebase()` toma una huella FNV de cada sección (`hash_obj`: texto, casillas, deslizadores, desplegables; `CFG_NOT_SETTING` = `LV_OBJ_FLAG_USER_1` excluye búsqueda y versión a instalar; Tiempo suma `s_wx_place`) y `config_screen_tick()` la compara cada 300 ms (`dirty_poll`). Con cambios: punto ámbar en las tarjetas y barra inferior `s_bar` (Descartar · «Sin guardar: …» · Guardar, o «Guardar y reiniciar» si `restart_needed()`); sin cambios, la barra se oculta y `s_body` llega hasta los puntos (`CFG_BODY_FULL_H`). `config_screen_set_active(false)` (desde el tileview de `main.cpp`) avisa si se sale con cambios. Los mensajes van en avisos flotantes (`set_status` → `ui_toast_*`).
+- **Ajustes cambiados fuera de la pantalla** (web, Telegram, IP redescubierta): `Storage.configVersion()` sube con cada `save*` de esos ajustes; `config_screen_tick()` recarga los campos (`load_saved()`) si no hay nada a medio editar, y `save_btn_cb()` escribe **solo las secciones con cambios** (`changed(SEC_…)`). Un ajuste nuevo debe guardarse dentro del bloque de su sección, y su `save*` subir `_cfg_ver`. El panel usa la misma versión para el fondo de escala de los medidores (`load_limits()`).
 - Deslizadores con el valor tocable: abre `ui_picker_open()` (`ui_picker.cpp`, el selector de rueda que comparte con Control). Teclados con `ui_keyboard_style()` (letra `FONT_NORMAL`).
 - **Fix secciones:** `lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE)` para propagar gestos al padre
 - **Teclado en `lv_layer_top()`** (NO en `lv_scr_act()` — causa crash al eliminar splash)
@@ -350,7 +352,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 ### Calendar popup
 - Creado sobre `lv_layer_top()` con overlay semitransparente
 - 42 celdas pre-creadas y reutilizadas al navegar meses
-- Color verde = tiene datos (`Cache.dayHasData()` via bitmap O(1))
+- Color verde = tiene datos (`Cache.dayHasData()`, sobre la caché diaria en PSRAM)
 - Días desactivados: futuros y anteriores al primer registro disponible
 - `cache.getOldestDailyEpoch()` para el límite inferior
 
@@ -421,6 +423,8 @@ UniversalTelegramBot bot(token, client);
 ### Alertas proactivas
 Encoladas via `xQueueSend` desde `solarmanTask`, procesadas en la tarea del bot:
 `BATT_LOW`, `BATT_RECOVERED`, `SOLAR_START`, `SOLAR_STOP`, `LOGGER_FAIL`, `GRID_OUTAGE`, `GRID_RESTORED`, `TEST`
+
+Un mensaje solo sale de su cola cuando se ha enviado (`xQueuePeek` + `send_or_retry()`: 5 s doblando hasta 5 min, 13 intentos, sin Markdown desde el tercero); `AlertMsg::ts` es la hora del suceso, que se añade si sale con ≥5 min de retraso. `Telegram.setCredentials()` se aplica en caliente y arranca la tarea si no existía.
 
 ---
 

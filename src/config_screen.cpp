@@ -785,18 +785,21 @@ static void clean_mdns(const char* raw, char* out, size_t n) {
     if (!out[0]) strlcpy(out, MDNS_HOSTNAME, n);
 }
 
-// Guardar reiniciará el equipo: cambian la WiFi, el logger, el nombre mDNS o la zona horaria
-static bool restart_needed() {
+// Guardar reiniciará el equipo: cambian la WiFi, el logger, el nombre mDNS o la zona horaria.
+// `m`: secciones con cambios (las demás no se guardan, así que no cuentan)
+static bool restart_needed(uint32_t m) {
     AppConfig old{};
     Storage.loadConfig(old);
     char md[32];
     clean_mdns(lv_textarea_get_text(s_ta_mdns), md, sizeof md);
-    return strcmp(lv_textarea_get_text(ta_ssid), old.wifi_ssid) != 0 ||
-           strcmp(lv_textarea_get_text(ta_pass), old.wifi_pass) != 0 ||
-           strcmp(lv_textarea_get_text(ta_logger_ip), old.logger_ip) != 0 ||
-           (uint32_t)strtoul(lv_textarea_get_text(ta_logger_serial), nullptr, 10) != old.logger_serial ||
-           strcmp(md, old.mdns_hostname) != 0 ||
-           (uint8_t)lv_dropdown_get_selected(s_dd_tz) != s_saved_tz;
+    return ((m & (1u << SEC_WIFI)) &&
+            (strcmp(lv_textarea_get_text(ta_ssid), old.wifi_ssid) != 0 ||
+             strcmp(lv_textarea_get_text(ta_pass), old.wifi_pass) != 0 ||
+             strcmp(md, old.mdns_hostname) != 0 ||
+             (uint8_t)lv_dropdown_get_selected(s_dd_tz) != s_saved_tz)) ||
+           ((m & (1u << SEC_INV)) &&
+            (strcmp(lv_textarea_get_text(ta_logger_ip), old.logger_ip) != 0 ||
+             (uint32_t)strtoul(lv_textarea_get_text(ta_logger_serial), nullptr, 10) != old.logger_serial));
 }
 
 static void set_check(lv_obj_t* cb, bool on) {
@@ -1012,7 +1015,7 @@ static void dirty_apply() {
 
 static void dirty_poll(bool force = false) {
     const uint32_t m = dirty_mask();
-    const bool rst = m && restart_needed();
+    const bool rst = m && restart_needed(m);
     if (!force && m == s_dirty && rst == s_dirty_rst) return;
     s_dirty = m;
     s_dirty_rst = rst;
@@ -1024,6 +1027,15 @@ static void dirty_rebase() {
     for (int i = 0; i < SEC_N; i++) s_base[i] = sec_hash(i);
     s_dirty_ready = true;
     dirty_poll(true);
+}
+
+static uint32_t s_cfg_ver = 0;   // Storage.configVersion() de lo que hay en los campos
+
+// Pone en los campos lo guardado y lo toma como punto de partida
+static void load_saved() {
+    s_cfg_ver = Storage.configVersion();   // antes de leer: un guardado simultáneo provoca otra carga
+    populate();
+    dirty_rebase();
 }
 
 static void set_status(const char* txt, lv_color_t col) {
@@ -1045,17 +1057,25 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         ui_toast_error(bad->hint);
         return;
     }
-    const bool needs_restart = restart_needed();   // antes de guardar: compara con lo guardado
-
-    AppConfig old_cfg{};
-    Storage.loadConfig(old_cfg);
+    // Solo se escriben las secciones con cambios: en las demás, los campos pueden ser más viejos que lo
+    // guardado (cambiado desde la web, Telegram o el redescubrimiento del datalogger) y lo desharían.
+    const uint32_t m = dirty_mask();
+    const auto changed = [m](int sec) { return (m & (1u << sec)) != 0; };
+    const bool needs_restart = restart_needed(m);   // antes de guardar: compara con lo guardado
 
     AppConfig cfg{};
-    strncpy(cfg.wifi_ssid, lv_textarea_get_text(ta_ssid),          sizeof(cfg.wifi_ssid)-1);
-    strncpy(cfg.wifi_pass, lv_textarea_get_text(ta_pass),          sizeof(cfg.wifi_pass)-1);
-    strncpy(cfg.logger_ip, lv_textarea_get_text(ta_logger_ip),     sizeof(cfg.logger_ip)-1);
-    cfg.logger_serial = (uint32_t)strtoul(lv_textarea_get_text(ta_logger_serial), nullptr, 10);
-    {
+    Storage.loadConfig(cfg);
+    if (changed(SEC_WIFI)) {
+        strlcpy(cfg.wifi_ssid, lv_textarea_get_text(ta_ssid), sizeof cfg.wifi_ssid);
+        strlcpy(cfg.wifi_pass, lv_textarea_get_text(ta_pass), sizeof cfg.wifi_pass);
+        clean_mdns(lv_textarea_get_text(s_ta_mdns), cfg.mdns_hostname, sizeof cfg.mdns_hostname);
+        Storage.saveTimezone((uint8_t)lv_dropdown_get_selected(s_dd_tz));
+    }
+    if (changed(SEC_INV)) {
+        strlcpy(cfg.logger_ip, lv_textarea_get_text(ta_logger_ip), sizeof cfg.logger_ip);
+        cfg.logger_serial = (uint32_t)strtoul(lv_textarea_get_text(ta_logger_serial), nullptr, 10);
+    }
+    if (changed(SEC_INST)) {
         auto clamp16 = [](const char* s, uint16_t def) -> uint16_t {
             int v = atoi(s);
             return (v >= 1 && v <= 65535) ? (uint16_t)v : def;
@@ -1065,48 +1085,43 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         cfg.bat_cap_w  = clamp16(lv_textarea_get_text(s_ta_bat_cap_w),  BAT_CAP_W_DEF);
         cfg.bat_cap_auto = lv_obj_has_state(s_cb_bat_auto, LV_STATE_CHECKED);
         const uint16_t vdv = valid_battery_voltage_dv(lv_textarea_get_text(s_ta_bat_vnom));
-        cfg.bat_vnom_dv = vdv ? vdv : old_cfg.bat_vnom_dv;
+        if (vdv) cfg.bat_vnom_dv = vdv;
     }
-    clean_mdns(lv_textarea_get_text(s_ta_mdns), cfg.mdns_hostname, sizeof cfg.mdns_hostname);
-    ta_set_value(s_ta_mdns, cfg.mdns_hostname);
+    if (changed(SEC_WIFI) || changed(SEC_INV) || changed(SEC_INST)) Storage.saveConfig(cfg);
 
-    ChartConfig ccfg{};
-    ccfg.autoscale = lv_obj_has_state(cb_autoscale, LV_STATE_CHECKED);
-    ccfg.max_kw = (uint8_t)lv_slider_get_value(slider_kw_global);
+    if (changed(SEC_PANT)) {
+        ChartConfig ccfg{};
+        ccfg.autoscale = lv_obj_has_state(cb_autoscale, LV_STATE_CHECKED);
+        ccfg.max_kw = (uint8_t)lv_slider_get_value(slider_kw_global);
+        Storage.saveChartConfig(ccfg);
 
-    TelegramConfig tgcfg{};
-    strncpy(tgcfg.token,   lv_textarea_get_text(s_ta_tg_token),  sizeof(tgcfg.token) - 1);
-    strncpy(tgcfg.chat_id, lv_textarea_get_text(s_ta_tg_chatid), sizeof(tgcfg.chat_id) - 1);
-    tgcfg.batt_warn      = (uint8_t)lv_slider_get_value(s_slider_tg_warn);
-    tgcfg.batt_threshold = (uint8_t)lv_slider_get_value(s_slider_tg_thr);
-    tgcfg.notify_solar   = lv_obj_has_state(s_cb_tg_solar,  LV_STATE_CHECKED);
-    tgcfg.notify_grid    = lv_obj_has_state(s_cb_tg_grid,   LV_STATE_CHECKED);
-    tgcfg.notify_logger  = lv_obj_has_state(s_cb_tg_logger, LV_STATE_CHECKED);
-    tgcfg.notify_report  = lv_obj_has_state(s_cb_tg_report, LV_STATE_CHECKED);
+        BacklightConfig blcfg{};
+        blcfg.op_pct             = (uint8_t)lv_slider_get_value(s_slider_bl_op);
+        blcfg.normal_pct         = (uint8_t)lv_slider_get_value(s_slider_bl_norm);
+        blcfg.reduced_pct        = (uint8_t)lv_slider_get_value(s_slider_bl_red);
+        blcfg.inactivity_enabled = lv_obj_has_state(s_cb_bl_inact, LV_STATE_CHECKED);
+        blcfg.inactivity_div10   = (uint8_t)lv_slider_get_value(s_slider_bl_inact);
+        blcfg.night_enabled  = lv_obj_has_state(s_cb_bl_night, LV_STATE_CHECKED);
+        blcfg.night_start_h  = (uint8_t)lv_slider_get_value(s_slider_bl_night);
+        blcfg.night_end_h    = (uint8_t)lv_slider_get_left_value(s_slider_bl_night);
+        Backlight.setConfig(blcfg);  // guarda en NVS y aplica en caliente
+        clock_mode_set_enabled(lv_obj_has_state(s_cb_clock, LV_STATE_CHECKED));
+    }
 
-    BacklightConfig blcfg{};
-    blcfg.op_pct             = (uint8_t)lv_slider_get_value(s_slider_bl_op);
-    blcfg.normal_pct         = (uint8_t)lv_slider_get_value(s_slider_bl_norm);
-    blcfg.reduced_pct        = (uint8_t)lv_slider_get_value(s_slider_bl_red);
-    blcfg.inactivity_enabled = lv_obj_has_state(s_cb_bl_inact, LV_STATE_CHECKED);
-    blcfg.inactivity_div10   = (uint8_t)lv_slider_get_value(s_slider_bl_inact);
-    blcfg.night_enabled  = lv_obj_has_state(s_cb_bl_night, LV_STATE_CHECKED);
-    blcfg.night_start_h  = (uint8_t)lv_slider_get_value(s_slider_bl_night);
-    blcfg.night_end_h    = (uint8_t)lv_slider_get_left_value(s_slider_bl_night);
+    if (changed(SEC_AVISOS)) {
+        TelegramConfig tgcfg{};
+        strlcpy(tgcfg.token,   lv_textarea_get_text(s_ta_tg_token),  sizeof tgcfg.token);
+        strlcpy(tgcfg.chat_id, lv_textarea_get_text(s_ta_tg_chatid), sizeof tgcfg.chat_id);
+        tgcfg.batt_warn      = (uint8_t)lv_slider_get_value(s_slider_tg_warn);
+        tgcfg.batt_threshold = (uint8_t)lv_slider_get_value(s_slider_tg_thr);
+        tgcfg.notify_solar   = lv_obj_has_state(s_cb_tg_solar,  LV_STATE_CHECKED);
+        tgcfg.notify_grid    = lv_obj_has_state(s_cb_tg_grid,   LV_STATE_CHECKED);
+        tgcfg.notify_logger  = lv_obj_has_state(s_cb_tg_logger, LV_STATE_CHECKED);
+        tgcfg.notify_report  = lv_obj_has_state(s_cb_tg_report, LV_STATE_CHECKED);
+        Storage.saveTelegramConfig(tgcfg);
+        Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);   // en caliente
 
-    const uint8_t tz_new = (uint8_t)lv_dropdown_get_selected(s_dd_tz);
-    Storage.saveTimezone(tz_new);
-    s_saved_tz = tz_new;
-
-    // Guardar todo una sola vez
-    Storage.saveConfig(cfg);
-    Storage.saveChartConfig(ccfg);
-    Storage.saveTelegramConfig(tgcfg);
-    Backlight.setConfig(blcfg);  // guarda en NVS y aplica en caliente
-    clock_mode_set_enabled(lv_obj_has_state(s_cb_clock, LV_STATE_CHECKED));
-
-    // MQTT: la tarea lee la configuración cada 5 s y reconecta si cambia. Contraseña vacía = la guardada.
-    {
+        // MQTT: la tarea lee la configuración cada 5 s y reconecta si cambia. Contraseña vacía = la guardada.
         const MqttConfig old = Storage.loadMqttConfig();
         MqttConfig mq = old;
         mq.enabled = lv_obj_has_state(s_cb_mq, LV_STATE_CHECKED);
@@ -1120,12 +1135,10 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         if (mq.enabled != old.enabled || strcmp(mq.host, old.host) || mq.port != old.port || strcmp(mq.user, old.user) ||
             strcmp(mq.pass, old.pass) || strcmp(mq.prefix, old.prefix) || mq.allow_profile != old.allow_profile)
             Storage.saveMqttConfig(mq);
-        lv_textarea_set_text(s_ta_mq_pass, "");
-        lv_textarea_set_placeholder_text(s_ta_mq_pass, mq.pass[0] ? "Guardada (escribe otra)" : "Sin contrase\xC3\xB1\x61");
     }
 
     bool wx_no_coords = false;   // marcado sin coordenadas válidas: se guarda, pero se avisa
-    {
+    if (changed(SEC_WX)) {
         WeatherConfig wc = Storage.loadWeatherConfig();
         float v;
         wc.enabled = lv_obj_has_state(s_cb_wx, LV_STATE_CHECKED);
@@ -1136,37 +1149,27 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         wx_no_coords = wc.enabled && !wx_valid_coords(wc.lat, wc.lon);
         Storage.saveWeatherConfig(wc);   // no escribe si no cambia; el hilo del tiempo ve la versión nueva
     }
-    control_screen_set_writable(lv_obj_has_state(s_cb_inv_write, LV_STATE_CHECKED));
     bool pin_missing = false;   // marcado sin PIN guardado ni escrito: no se activa
-    {
+    if (changed(SEC_SEG)) {
+        control_screen_set_writable(lv_obj_has_state(s_cb_inv_write, LV_STATE_CHECKED));
         const char* np = lv_textarea_get_text(s_ta_inv_pin);
         if (!lv_obj_has_state(s_cb_inv_pin, LV_STATE_CHECKED)) control_screen_set_pin("");
         else if (strlen(np) == 4)                              control_screen_set_pin(np);
         else if (!control_screen_has_pin())                    pin_missing = true;
-        lv_textarea_set_text(s_ta_inv_pin, "");
-        if (pin_missing) lv_obj_remove_state(s_cb_inv_pin, LV_STATE_CHECKED);
-        lv_textarea_set_placeholder_text(s_ta_inv_pin, control_screen_has_pin() ? "Guardado (escribe otro)"
-                                                                                : "4 cifras");
-    }
 
-    // Aplicar credenciales Telegram en caliente
-    Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);
-
-    // Contraseña de acceso web (solo si se escribió algo)
-    const char* ap = lv_textarea_get_text(s_ta_admin_pass);
-    if (strlen(ap) > 0) {
-        Storage.saveAdminPassword(ap);
-        lv_textarea_set_text(s_ta_admin_pass, "");
+        // Contraseña de acceso web (solo si se escribió algo)
+        const char* ap = lv_textarea_get_text(s_ta_admin_pass);
+        if (strlen(ap) > 0) Storage.saveAdminPassword(ap);
     }
-    pw_status_paint();
 
     if (needs_restart) {
         show_busy(LV_SYMBOL_OK " Guardado. Reiniciando...");
+        Store.flush();
         delay(1200);
         ESP.restart();
         return;
     }
-    dirty_rebase();                 // lo de los campos ya es lo guardado: se va la barra inferior
+    load_saved();                   // los campos muestran lo guardado (saneado): se va la barra inferior
     if (pin_missing)       ui_toast_error("Guardado, pero sin PIN: escribe 4 cifras para activarlo");
     else if (wx_no_coords) ui_toast_error("Guardado. El tiempo necesita una localidad (o latitud y longitud)");
     else                   ui_toast_show(LV_SYMBOL_OK " Guardado");
@@ -1176,8 +1179,7 @@ static void save_btn_cb(lv_event_t* /*e*/) {
 static void discard_now() {
     close_ssid_list();
     kb_hide();
-    populate();
-    dirty_rebase();
+    load_saved();
     ui_toast_show("Cambios descartados");
 }
 
@@ -2169,8 +2171,7 @@ void config_screen_init(lv_obj_t* parent) {
 
     // ── Menú, valores guardados y huella de «sin cambios» ──────────────────
     build_menu(body);
-    populate();
-    dirty_rebase();
+    load_saved();
     show_menu();
 }
 
@@ -2199,7 +2200,13 @@ void config_screen_tick() {
     // Última lectura buena del inversor (para el estado de la conexión)
     if (g_energy_seq != s_seen_energy_seq) { s_seen_energy_seq = g_energy_seq; s_last_energy_ms = now ? now : 1; }
 
-    if (now - s_dirty_tick >= 300) { s_dirty_tick = now; dirty_poll(); }
+    if (now - s_dirty_tick >= 300) {
+        s_dirty_tick = now;
+        dirty_poll();
+        // Ajustes guardados desde la web, Telegram o el redescubrimiento: se traen a los campos, salvo que
+        // haya algo a medio editar (entonces, al guardar o descartar)
+        if (!s_dirty && Storage.configVersion() != s_cfg_ver) load_saved();
+    }
 
     // Sección abierta con datos que cambian solos
     if (s_cur_sec == SEC_SYS && now - s_sec_tick >= 500)  { s_sec_tick = now; upd_refresh(); }

@@ -23,6 +23,16 @@ DataStore& DataStore::instance() {
     static DataStore d; return d;
 }
 
+// ── Lectura y escritura de bloques completos ─────────────────────────────
+// La API de File pide uint8_t*. La conversión se hace solo aquí, desde void*, para que un error de tipos
+// en cualquier otra parte lo detecten el compilador o cppcheck.
+static bool read_exact(File& f, void* data, size_t n) {
+    return f.read(static_cast<uint8_t*>(data), n) == n;
+}
+static bool write_exact(File& f, const void* data, size_t n) {
+    return f.write(static_cast<const uint8_t*>(data), n) == n;
+}
+
 // ── Meta ──────────────────────────────────────────────────────────────────
 struct Meta2 {
     uint32_t magic, version;
@@ -31,17 +41,25 @@ struct Meta2 {
     uint32_t day_head,  day_count,  day_cap;
 };
 
-bool DataStore::loadMeta() {
+DataStore::MetaLoad DataStore::loadMeta() {
+    if (!LittleFS.exists(META_FILE)) return MetaLoad::MISSING;
     File f = LittleFS.open(META_FILE, "r");
-    if (!f) return false;
+    if (!f) return MetaLoad::IO_ERROR;
     Meta2 m{};
-    bool ok = f.read((uint8_t*)&m, sizeof(m)) == sizeof(m);
+    const bool size_ok = f.size() == sizeof(m);
+    const bool read_ok = size_ok && read_exact(f, &m, sizeof(m));
     f.close();
-    if (!ok || m.magic != MAGIC || m.version != VERSION) return false;
+    if (!size_ok) return MetaLoad::INVALID;
+    if (!read_ok) return MetaLoad::IO_ERROR;
+    auto sane = [](uint32_t head, uint32_t count, uint32_t cap) { return cap > 0 && head < cap && count <= cap; };
+    if (m.magic != MAGIC || m.version != VERSION ||
+        !sane(m.raw_head,  m.raw_count,  m.raw_cap)  ||
+        !sane(m.hrly_head, m.hrly_count, m.hrly_cap) ||
+        !sane(m.day_head,  m.day_count,  m.day_cap)) return MetaLoad::INVALID;
     _raw.head  = m.raw_head;  _raw.count  = m.raw_count;  _raw.capacity  = m.raw_cap;
     _hrly.head = m.hrly_head; _hrly.count = m.hrly_count; _hrly.capacity = m.hrly_cap;
     _day.head  = m.day_head;  _day.count  = m.day_count;  _day.capacity  = m.day_cap;
-    return true;
+    return MetaLoad::OK;
 }
 
 bool DataStore::saveMeta() {
@@ -51,15 +69,38 @@ bool DataStore::saveMeta() {
             _raw.head,  _raw.count,  _raw.capacity,
             _hrly.head, _hrly.count, _hrly.capacity,
             _day.head,  _day.count,  _day.capacity};
-    bool ok = f.write((uint8_t*)&m, sizeof(m)) == sizeof(m);
+    bool ok = write_exact(f, &m, sizeof(m));
     f.close();
     return ok;
 }
 
 void DataStore::flush() {
+    if (!_ready) return;   // begin() falló: guardar ahora pisaría una meta buena con ceros
     if (xSemaphoreTake(_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) return;
-    saveMeta();
+    if (saveMeta()) _pushes_since_meta_save = 0;
     xSemaphoreGive(_mutex);
+}
+
+// La meta solo se guarda cada META_SAVE_INTERVAL registros de 5 min: lo escrito después de la última
+// (hasta ~1 h) sigue en los ficheros. Requiere los ficheros abiertos y las copias de epochs cargadas.
+uint32_t DataStore::recoverTails() {
+    static constexpr uint32_t MIN_EPOCH = 1577836800UL;   // 2020-01-01
+    auto ok_epoch = [](uint32_t ep) { return ep > MIN_EPOCH && ep != 0xFFFFFFFFUL ? ep : 0; };
+    const uint32_t raw = ring_recover_tail(_raw, _raw.capacity, [&](uint32_t phys) -> uint32_t {
+        if ((uint32_t)_f_raw.size() < (phys + 1) * sizeof(Record5Min)) return 0;
+        Record5Min r{};
+        return (readRaw(phys, r) && (r.flags & 0x01)) ? ok_epoch(r.timestamp) : 0;
+    });
+    const uint32_t hrly = ring_recover_tail(_hrly, _hrly.capacity,
+                                            [&](uint32_t phys) { return ok_epoch(_hrly_eps[phys]); });
+    const uint32_t day  = ring_recover_tail(_day, _day.capacity,
+                                            [&](uint32_t phys) { return ok_epoch(_day_eps[phys]); });
+    if (raw || hrly || day) {
+        DBGSERIAL.printf("[Store] Recuperados tras un reinicio inesperado: raw=%lu hrly=%lu day=%lu\n",
+                         (unsigned long)raw, (unsigned long)hrly, (unsigned long)day);
+        if (!saveMeta()) DBGSERIAL.println("[Store] saveMeta FALLO");
+    }
+    return raw;
 }
 
 // ── Lectura/escritura genérica ────────────────────────────────────────────
@@ -69,14 +110,14 @@ uint32_t DataStore::physIdx(const CircBuf& cb, uint32_t logical) const {
 
 bool DataStore::writeFile(File& f, uint32_t phys, const void* data, size_t sz) {
     if (!f.seek(phys * sz)) return false;
-    if (f.write((const uint8_t*)data, sz) != sz) return false;
+    if (!write_exact(f, data, sz)) return false;
     f.flush();
     return true;
 }
 
 bool DataStore::readFile(File& f, uint32_t phys, void* data, size_t sz) {
     if (!f.seek(phys * sz)) return false;
-    return f.read((uint8_t*)data, sz) == sz;
+    return read_exact(f, data, sz);
 }
 
 // ── Inicialización ────────────────────────────────────────────────────────
@@ -96,11 +137,21 @@ bool DataStore::begin() {
     }
     memset(_day_idx, 0, DAY_IDX_MAX * sizeof(DayIdx));
 
-    // Cargar meta; si falla (primer arranque, magia incorrecta o versión
-    // incompatible) borrar los ficheros binarios para empezar desde cero.
-    // Sin esto, los .bin quedan con datos de un formato anterior y las
-    // escrituras nuevas desde posición 0 dejan basura al final del anillo.
-    if (!loadMeta()) {
+    // Cargar meta; si no existe (primer arranque) o es de otro formato, borrar los
+    // ficheros binarios para empezar desde cero. Sin esto, los .bin quedan con datos
+    // de un formato anterior y las escrituras nuevas desde posición 0 dejan basura al
+    // final del anillo. Un fallo de lectura NO borra nada: se reintenta y, si persiste,
+    // se arranca sin histórico y queda intacto para el próximo arranque.
+    MetaLoad meta = loadMeta();
+    for (int i = 0; i < 3 && meta != MetaLoad::OK; i++) {
+        delay(50);
+        meta = loadMeta();
+    }
+    if (meta == MetaLoad::IO_ERROR) {
+        DBGSERIAL.println("[Store] No se puede leer la meta — histórico desactivado, no se borra nada");
+        return false;
+    }
+    if (meta != MetaLoad::OK) {
         DBGSERIAL.println("[Store] Meta inválida o ausente — reinicializando flash");
         LittleFS.remove(_raw.path);
         LittleFS.remove(_hrly.path);
@@ -149,6 +200,7 @@ bool DataStore::begin() {
     }
     _load_epochs(_f_hrly, _hrly_eps, _hrly.capacity, sizeof(HourlyRecord));
     _load_epochs(_f_day,  _day_eps,  _day.capacity,  sizeof(DailyRecord));
+    const uint32_t recovered = recoverTails();
 
     DBGSERIAL.printf("[Store] Ficheros abiertos. raw=%lu hrly=%lu day=%lu registros. "
                   "LittleFS libre=%u KB\n",
@@ -162,6 +214,13 @@ bool DataStore::begin() {
         if (_day_idx_load_file()) {
             DBGSERIAL.printf("[Store] Índice cargado: %lu entradas\n",
                             (unsigned long)_day_idx_count);
+            // Días que empiezan en los registros recuperados (normalmente ya están: el índice se
+            // guarda al empezar cada día). _day_idx_insert() ignora los que ya existen.
+            for (uint32_t li = _raw.count - recovered; li < _raw.count; li++) {
+                Record5Min r{};
+                if (readRaw(physIdx(_raw, li), r))
+                    _day_idx_insert(local_midnight_of(r.timestamp), physIdx(_raw, li));
+            }
         } else {
             DBGSERIAL.println("[Store] Índice no cacheado — reconstruyendo desde raw...");
             _day_idx_load();
@@ -169,6 +228,7 @@ bool DataStore::begin() {
         }
     }
 
+    _ready = true;
     return true;
 }
 
@@ -195,14 +255,14 @@ bool DataStore::_load_epochs(File& f, uint32_t* eps, uint32_t capacity, size_t r
 // ── Acceso directo con file handle abierto ────────────────────────────────
 bool DataStore::writeRaw(uint32_t phys, const Record5Min& r) {
     if (!_f_raw.seek((uint32_t)phys * sizeof(Record5Min))) return false;
-    if (_f_raw.write((const uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
+    if (!write_exact(_f_raw, &r, sizeof(r))) return false;
     _f_raw.flush();   // forzar commit a flash; sin esto el write-buffer de LittleFS
                       // pierde los datos si el ESP se reinicia antes de llenar el bloque
     return true;
 }
 bool DataStore::readRaw(uint32_t phys, Record5Min& r) {
     return _f_raw.seek((uint32_t)phys * sizeof(Record5Min)) &&
-           _f_raw.read((uint8_t*)&r, sizeof(r)) == sizeof(r) &&
+           read_exact(_f_raw, &r, sizeof(r)) &&
            r.timestamp > 1577836800UL;  // >= 2020-01-01; filtra arranques pre-NTP (~1970)
 }
 
@@ -211,11 +271,9 @@ bool DataStore::_day_idx_save() {
     File f = LittleFS.open(IDX_FILE, "w");
     if (!f) return false;
     uint32_t hdr[2] = { IDX_MAGIC, _day_idx_count };
-    bool ok = (f.write((const uint8_t*)hdr, sizeof(hdr)) == sizeof(hdr));
+    bool ok = write_exact(f, hdr, sizeof(hdr));
     if (ok && _day_idx_count > 0)
-        ok = (f.write((const uint8_t*)_day_idx,
-                      _day_idx_count * sizeof(DayIdx))
-              == _day_idx_count * sizeof(DayIdx));
+        ok = write_exact(f, _day_idx, _day_idx_count * sizeof(DayIdx));
     f.close();
     return ok;
 }
@@ -224,14 +282,14 @@ bool DataStore::_day_idx_load_file() {
     File f = LittleFS.open(IDX_FILE, "r");
     if (!f) return false;
     uint32_t hdr[2] = {};
-    bool ok = (f.read((uint8_t*)hdr, sizeof(hdr)) == sizeof(hdr));
+    bool ok = read_exact(f, hdr, sizeof(hdr));
     uint32_t count = hdr[1];
     if (!ok || hdr[0] != IDX_MAGIC || count > DAY_IDX_MAX || count > _raw.count) {
         f.close(); return false;
     }
     if (count > 0) {
         size_t expected = count * sizeof(DayIdx);
-        ok = (f.read((uint8_t*)_day_idx, expected) == expected);
+        ok = read_exact(f, _day_idx, expected);
         for (uint32_t i = 0; i < count && ok; i++) {
             if (_day_idx[i].phys_start >= _raw.capacity) ok = false;
             // La búsqueda binaria exige orden estrictamente ascendente
@@ -412,12 +470,16 @@ bool DataStore::pushHourly(const HourlyRecord& r) {
         return false;
     }
 
+    // Como en push(): el anillo solo avanza si la escritura ha ido bien
     uint32_t phys = _hrly.nextWritePhys();
-    _hrly.commitPush();
-    _hrly_eps[phys] = r.hour_epoch;
     bool ok = writeFile(_f_hrly, phys, &r, sizeof(r));
-    if (ok) saveMeta();
+    if (ok) {
+        _hrly.commitPush();
+        _hrly_eps[phys] = r.hour_epoch;
+        saveMeta();
+    }
     xSemaphoreGive(_mutex);
+    if (!ok) { DBGSERIAL.println("[Store] pushHourly FALLO escritura"); return false; }
 
     DBGSERIAL.printf("[Hourly] %08lu guardado: pv=%dW grid=%dW bat=%dW load=%dW soc=%d%% n=%d\n",
                   (unsigned long)r.hour_epoch,
@@ -441,19 +503,23 @@ bool DataStore::pushDaily(const DailyRecord& r) {
     if (existing >= 0) {
         // Actualización in situ: head/count no cambian, la meta sigue válida
         // (DEYE-03: evita reescribir /meta2.bin en cada actualización horaria)
-        writeFile(_f_day, physIdx(_day, (uint32_t)existing), &r, sizeof(r));
+        const bool upd = writeFile(_f_day, physIdx(_day, (uint32_t)existing), &r, sizeof(r));
         currentDaily = r;
         xSemaphoreGive(_mutex);
-        return true;
+        if (!upd) DBGSERIAL.println("[Store] pushDaily FALLO escritura");
+        return upd;
     }
 
     uint32_t phys = _day.nextWritePhys();
-    _day.commitPush();
-    _day_eps[phys] = r.day_epoch;
     bool ok = writeFile(_f_day, phys, &r, sizeof(r));
-    if (ok) saveMeta();
+    if (ok) {
+        _day.commitPush();
+        _day_eps[phys] = r.day_epoch;
+        saveMeta();
+    }
     currentDaily = r;
     xSemaphoreGive(_mutex);
+    if (!ok) { DBGSERIAL.println("[Store] pushDaily FALLO escritura"); return false; }
 
     DBGSERIAL.printf("[Daily] %08lu guardado: pv=%.1f exp=%.1f imp=%.1f load=%.1f kWh\n",
                   (unsigned long)r.day_epoch,

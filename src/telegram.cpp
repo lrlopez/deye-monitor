@@ -9,6 +9,8 @@
 #include "battery_estimate.h"
 #include "inv_remote.h"
 #include "indoor_sensor.h"
+#include "data_age.h"
+#include "safe_serial.h"
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
 #include <ArduinoJson.h>
@@ -49,6 +51,7 @@ LPAvTK33sefOT6jEm0pUBsV/fdUID+Ic/n4XuKxe9tQWskMJDE32p2u0mYRlynqI
 // ── Datos compartidos del inversor (extern desde main.cpp) ─────────────────
 extern EnergyData g_energy;
 extern DailyStats g_daily;
+extern uint32_t   g_energy_ms;    // millis() de la última lectura buena (bajo g_mutex)
 extern volatile uint32_t g_batt_eta;   // autonomía estimada (DEYE-33)
 extern SemaphoreHandle_t g_mutex;
 extern uint32_t g_uptime_start;   // millis() en el arranque
@@ -104,11 +107,24 @@ static String fmt_pct(float num, float den) {
 }
 
 // ── Comandos ──────────────────────────────────────────────────────────────
-String TelegramBot::cmdEstado() const {
+// Última lectura del inversor y, si es antigua, el aviso para añadir al mensaje (vacío si es reciente)
+static EnergyData read_energy(String& stale_note) {
     EnergyData e{};
+    uint32_t ms = 0;
     if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        e = g_energy; xSemaphoreGive(g_mutex);
+        e = g_energy; ms = g_energy_ms; xSemaphoreGive(g_mutex);
     }
+    const DataAge a = data_age(millis(), ms);
+    if (e.valid && a.stale) {
+        char t[24]; format_age(t, sizeof(t), a.sec);
+        stale_note = String("\n\n⚠️ Sin comunicación con el inversor: datos de hace *") + t + "*.";
+    }
+    return e;
+}
+
+String TelegramBot::cmdEstado() const {
+    String stale;
+    const EnergyData e = read_energy(stale);
     if (!e.valid) return "⚠️ Sin datos del inversor aún.";
 
     // Signo de batería: positivo = descargando, negativo = cargando
@@ -134,6 +150,7 @@ String TelegramBot::cmdEstado() const {
         batt_icon, (int)e.batt_soc, (int)e.batt_power,
         (int)e.load_power);
     String out(buf);
+    out += stale;
     IndoorData in;
     if (indoor_get(in)) {
         snprintf(buf, sizeof(buf), "\n\n🌡️ Interior: *%.1f °C*  •  Humedad: *%.0f%%*", (double)in.temp_c, (double)in.rh_pct);
@@ -143,10 +160,8 @@ String TelegramBot::cmdEstado() const {
 }
 
 String TelegramBot::cmdBateria() const {
-    EnergyData e{};
-    if (g_mutex && xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        e = g_energy; xSemaphoreGive(g_mutex);
-    }
+    String stale;
+    const EnergyData e = read_energy(stale);
     if (!e.valid) return "⚠️ Sin datos.";
 
     char buf[512];
@@ -178,7 +193,7 @@ String TelegramBot::cmdBateria() const {
         "%s"
         "Estimación: %s",
         (int)e.batt_soc, estado, (int)e.batt_power, volt, autonomia.c_str());
-    return String(buf);
+    return String(buf) + stale;
 }
 
 static String fmt_daily_stats(uint32_t dep, const DailyStats& d,
@@ -632,6 +647,30 @@ public:
         return n;
     }
 };
+
+// Reintentos del primer mensaje de una cola: 5 s, 10 s, 20 s… hasta 5 min entre intentos.
+struct SendRetry {
+    uint8_t  fails   = 0;
+    uint32_t last_ms = 0;
+    uint32_t waitMs() const { return fails >= 7 ? 300000UL : 5000UL << (fails - 1); }
+    bool due() const { return fails == 0 || millis() - last_ms >= waitMs(); }
+};
+
+// Envía un mensaje. true = ya se puede sacar de la cola (enviado, o descartado tras ~40 min de
+// intentos). A partir del tercero va sin formato: si lo que Telegram rechaza es el Markdown, llega igual.
+bool send_or_retry(UniversalTelegramBot& bot, const char* chat_id, const String& text, SendRetry& r) {
+    static constexpr uint8_t PLAIN_AFTER = 2, GIVE_UP = 13;
+    if (bot.sendMessage(chat_id, text, r.fails >= PLAIN_AFTER ? "" : "Markdown")) { r = SendRetry(); return true; }
+    r.fails++;
+    r.last_ms = millis();
+    if (r.fails < GIVE_UP) {
+        APP_LOGW("Bot", "Envío fallido (%u); se reintenta en %lu s", (unsigned)r.fails, (unsigned long)(r.waitMs() / 1000));
+        return false;
+    }
+    APP_LOGW("Bot", "Mensaje descartado tras %u intentos", (unsigned)r.fails);
+    r = SendRetry();
+    return true;
+}
 }  // namespace
 
 // ── Tarea FreeRTOS ────────────────────────────────────────────────────────
@@ -688,6 +727,7 @@ void TelegramBot::task(void* pv) {
     DBGSERIAL.println("[Bot] Iniciado y escuchando comandos.");
 
     uint32_t last_poll = 0;
+    SendRetry alert_retry, msg_retry;
 
     for (;;) {
         // Durante la consulta o la instalación de firmware se cierra la conexión TLS del bot: libera
@@ -698,33 +738,48 @@ void TelegramBot::task(void* pv) {
             continue;
         }
 
+        if (self->_cred_changed) {          // credenciales cambiadas desde la pantalla o la web
+            self->_cred_changed = false;
+            client.stop();
+            bot.updateToken(self->_token);
+        }
+
+        // Sin conexión, los avisos y las respuestas esperan en su cola
+        const bool online = WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000L &&
+                            self->isConfigured();
+
         // ── Procesar alertas proactivas de la cola ────────────────────────
+        // Se miran sin sacarlas (peek): solo salen de la cola una vez enviadas o descartadas
         AlertMsg alert{};
-        while (xQueueReceive(self->_alert_queue, &alert, 0) == pdTRUE) {
-            if (WiFi.status() != WL_CONNECTED) break;
-            if (time(nullptr) < 1700000000UL) break;
+        while (online && alert_retry.due() && xQueuePeek(self->_alert_queue, &alert, 0) == pdTRUE) {
             if (!self->isSilenced()) {
                 String msg = self->fmtAlert(alert);
-                bot.sendMessage(self->_chat_id, msg, "Markdown");
+                const time_t now = time(nullptr);
+                if (alert.ts && now - (time_t)alert.ts >= 300) {     // salió tarde: decir de cuándo es
+                    char when[48];
+                    time_t t = (time_t)alert.ts;
+                    struct tm lt; localtime_r(&t, &lt);
+                    strftime(when, sizeof(when), "\n\n🕒 Ocurrió el %d/%m a las %H:%M", &lt);
+                    msg += when;
+                }
+                if (!send_or_retry(bot, self->_chat_id, msg, alert_retry)) break;
                 vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
             }
+            xQueueReceive(self->_alert_queue, &alert, 0);
         }
 
         String* msg_ptr = nullptr;
-        while (xQueueReceive(self->_message_queue, &msg_ptr, 0) == pdTRUE) {
+        while (online && msg_retry.due() && xQueuePeek(self->_message_queue, &msg_ptr, 0) == pdTRUE) {
             if (msg_ptr != nullptr) {
-                if (WiFi.status() == WL_CONNECTED && time(nullptr) > 1700000000UL) {
-                    bot.sendMessage(self->_chat_id, *msg_ptr, "Markdown");
-                    vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
-                }
-                delete msg_ptr; // Liberamos la memoria del String dinámico
+                if (!send_or_retry(bot, self->_chat_id, *msg_ptr, msg_retry)) break;
+                vTaskDelay(pdMS_TO_TICKS(500));   // evitar flood
             }
+            xQueueReceive(self->_message_queue, &msg_ptr, 0);
+            delete msg_ptr; // Liberamos la memoria del String dinámico
         }
 
         // ── Polling de mensajes entrantes cada 1 segundo ──────────────────
-        if (millis() - last_poll >= 1000 &&
-            WiFi.status() == WL_CONNECTED &&
-            time(nullptr) > 1700000000UL) {
+        if (online && millis() - last_poll >= 1000) {
             last_poll = millis();
 
             int n = bot.getUpdates(bot.last_message_received + 1);
@@ -747,8 +802,11 @@ void TelegramBot::task(void* pv) {
 // ── API pública ───────────────────────────────────────────────────────────
 void TelegramBot::begin(const char* token, const char* chat_id) {
     setCredentials(token, chat_id);
-    _alert_queue = xQueueCreate(16, sizeof(AlertMsg));
+}
+
+void TelegramBot::startTask() {
     _message_queue = xQueueCreate(16, sizeof(String *));
+    _alert_queue   = xQueueCreate(16, sizeof(AlertMsg));
     xTaskCreatePinnedToCore(task, "telegram_bot",
                              16384,   // 16 KB: UniversalTelegramBot + ArduinoJson
                              this, 1, nullptr, 0);
@@ -760,11 +818,15 @@ void TelegramBot::setCredentials(const char* token, const char* chat_id) {
                          strlen(token), sizeof(_token) - 1);
     strncpy(_token,   token,   sizeof(_token)   - 1);
     strncpy(_chat_id, chat_id, sizeof(_chat_id) - 1);
+    _cred_changed = true;
+    // Configurado por primera vez con el equipo en marcha: antes no funcionaba hasta reiniciar
+    if (!_alert_queue && isConfigured()) startTask();
 }
 
 bool TelegramBot::enqueueAlert(AlertType type, int32_t value) {
     if (!_alert_queue) return false;
-    AlertMsg msg{type, value};
+    const time_t now = time(nullptr);
+    AlertMsg msg{type, value, now > 1700000000 ? (uint32_t)now : 0};
     return xQueueSend(_alert_queue, &msg, 0) == pdTRUE;
 }
 

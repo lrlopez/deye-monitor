@@ -24,8 +24,13 @@
 #include "mqtt_ha.h"
 #include "time_utils.h"
 #include "inv_remote.h"
+#include "data_age.h"
+#include "app_state.h"
+#include "backlight.h"
+#include "telegram.h"
 
 extern uint32_t      g_uptime_start;   // main.cpp: millis() en el arranque
+extern uint32_t      g_energy_ms;      // main.cpp: millis() de la última lectura buena (bajo el mutex de los datos)
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 extern volatile uint16_t g_batt_cap_ah;   // main.cpp: capacidad configurada en el inversor (reg. 204, Ah; 0 = sin leer)
 extern volatile uint32_t g_batt_cap_wh;   // main.cpp: capacidad efectiva en uso (Wh)
@@ -46,6 +51,7 @@ static SemaphoreHandle_t  s_mutex   = nullptr;
 static const EnergyData*  s_energy  = nullptr;
 static const DailyStats*  s_daily   = nullptr;
 static bool               s_ota_authed = false;
+static bool               s_ota_started = false;   // la subida en curso ha abierto Update (si no, no se toca: puede ser de otra)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Rate-limit de autenticación — contador global (dispositivo de un solo
@@ -679,13 +685,28 @@ async function refresh(){
       ip('kpi-co2').textContent=(day.pv_kwh*CO2F).toFixed(1)+' kg';
     }
 
-    ip('tb-dot').style.background='#2ecc71';
-    ip('tb-txt').textContent='Actualizado '+new Date().toLocaleTimeString('es-ES');
+    // Sin comunicación con el inversor: valores atenuados y su antigüedad, como en la pantalla
+    dim(l.stale);
+    if(l.stale){
+      ip('tb-ac').textContent='--%';
+      ip('tb-ac').style.color='var(--muted)';
+      ip('tb-dot').style.background='#e74c3c';
+      ip('tb-txt').textContent=l.age_s==null?'Sin datos del inversor':'Sin datos hace '+fmtAge(l.age_s);
+    } else {
+      ip('tb-dot').style.background='#2ecc71';
+      ip('tb-txt').textContent='Actualizado '+new Date().toLocaleTimeString('es-ES');
+    }
 
   }catch(err){
+    dim(true);
     ip('tb-dot').style.background='#e74c3c';
     ip('tb-txt').textContent='Error';
   }
+}
+function dim(on){document.querySelector('.cards').style.opacity=on?'.45':'';}
+function fmtAge(s){
+  return s<60?s+' s':s<3600?Math.floor(s/60)+' min':
+    Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' min';
 }
 
 function clock(){
@@ -767,6 +788,7 @@ setInterval(clock,1000);
     var url = '/api/alerts' + (lastAlertId!==null ? ('?since_id='+lastAlertId) : '');
     fetch(url).then(function(r){return r.json();}).then(function(d){
       if (lastAlertId === null) { lastAlertId = d.last_id; return; } // no avisar del histórico al abrir
+      if (d.last_id < lastAlertId) { lastAlertId = 0; pollAlerts(); return; } // el equipo se ha reiniciado: los id vuelven a empezar
       (d.alerts||[]).forEach(function(a){
         lastAlertId = a.id;
         if (Notification.permission === 'granted')
@@ -921,9 +943,14 @@ const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 function msg(t,c){const m=$('msg');m.textContent=t;m.className=c||'';}
 async function load(){
-  try{const r=await fetch('/api/inv/profiles',{cache:'no-store'});D=await r.json();}catch(e){msg('No se pudo leer la lista de perfiles.','warn');return;}
+  try{D=await getJ('/api/inv/profiles',{cache:'no-store'});}catch(e){msg('No se pudo leer la lista de perfiles. Reintentando…','warn');return false;}
   draw();
   const h=+location.hash.slice(1);if(h&&!open)prev(h);   // /control#2 abre la revisión del perfil 2
+  return true;
+}
+async function getJ(u,o){
+  const r=await fetch(u,o);
+  return r.json();
 }
 function draw(){
   const s=D.state||{};
@@ -943,7 +970,9 @@ function draw(){
 }
 async function prev(n){
   open=n;
-  const r=await fetch('/api/inv/preview?p='+n,{cache:'no-store'});const j=await r.json();
+  let j;
+  try{j=await getJ('/api/inv/preview?p='+n,{cache:'no-store'});}
+  catch(e){msg('Sin respuesta del equipo. Vuelve a pulsar «Revisar cambios».','warn');return;}
   const el=$('pv'+n);
   if(j.code==='ok'||j.code==='busy'){
     $('b'+n).style.display='none';
@@ -954,16 +983,21 @@ async function prev(n){
 }
 async function apply(n){
   document.querySelectorAll('button').forEach(b=>b.disabled=true);
-  const r=await fetch('/api/inv/apply?p='+n,{method:'POST'});const j=await r.json();
+  let j;
+  try{j=await getJ('/api/inv/apply?p='+n,{method:'POST'});}
+  catch(e){lost();return;}      // no se sabe si llegó: lo dirá el estado cuando vuelva la conexión
   if(j.code==='ok'){msg('Pedido. Esperando al inversor…');poll();}
-  else{msg(j.message+(j.detail?' '+j.detail:''),j.code==='nochange'?'ok':'warn');setTimeout(load,1500);}
+  else{msg(j.message+(j.detail?' '+j.detail:''),j.code==='nochange'?'ok':'warn');setTimeout(poll,1500);}
 }
+function lost(){msg('Sin conexión con el equipo. Reintentando…','warn');setTimeout(poll,3000);}
+// Sigue hasta que el equipo termina y la lista se vuelve a dibujar (con los botones activos)
 async function poll(){
-  const r=await fetch('/api/inv/status',{cache:'no-store'});const s=await r.json();
-  if(s.pending){setTimeout(poll,2000);return;}
-  await load();
+  let s;
+  try{s=await getJ('/api/inv/status',{cache:'no-store'});}catch(e){lost();return;}
+  if(s.pending){msg('Pedido. Esperando al inversor…');setTimeout(poll,2000);return;}
+  if(!await load())lost();
 }
-load();setInterval(()=>{if(!D||!(D.state||{}).pending)return;load();},5000);
+load();setInterval(()=>{if(D&&!(D.state||{}).pending)return;load();},5000);
 </script></body></html>)=CTL=";
     server.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE_HTML);
 }
@@ -1053,7 +1087,7 @@ static void handle_update_get() {
   <input type="file" id="fw" accept=".bin" required>
   <div id="progress"><div id="bar"></div></div>
   <div id="msg">Elige un fichero y pulsa Actualizar</div>
-  <button type="button" onclick="upload();">&#8593; Actualizar</button>
+  <button type="button" id="up-btn" onclick="upload();">&#8593; Actualizar</button>
 </form>
 <a href="/">&#8592; Volver al dashboard</a>
 <script>
@@ -1075,6 +1109,9 @@ sysLoad();setInterval(sysLoad,10000);
 function upload(){
   const f=document.getElementById('fw').files[0];
   if(!f){alert('Elige un fichero .bin');return;}
+  const btn=document.getElementById('up-btn');
+  btn.disabled=true;                             // un segundo envío chocaría con este
+  document.getElementById('bar').style.background='#2ecc71';
   const fd=new FormData();fd.append('firmware',f);
   const xhr=new XMLHttpRequest();
   xhr.open('POST','/update');
@@ -1089,15 +1126,18 @@ function upload(){
   xhr.onload=()=>{
     if(xhr.status===200){
       document.getElementById('msg').textContent=
-        'OK – el dispositivo se reiniciará ahora.';
-      document.getElementById('bar').style.background='#2ecc71';
+        'OK – el dispositivo se está reiniciando. Esta página se recargará sola.';
+      ghWaitReboot();
     } else {
       document.getElementById('msg').textContent='Error: '+xhr.responseText;
       document.getElementById('bar').style.background='#e74c3c';
+      btn.disabled=false;
     }
   };
   xhr.onerror=()=>{
     document.getElementById('msg').textContent='Error de red.';
+    document.getElementById('bar').style.background='#e74c3c';
+    btn.disabled=false;
   };
   xhr.send(fd);
 }
@@ -1176,18 +1216,21 @@ function ghRender(s){
 async function ghPoll(){
   clearTimeout(ghTimer);
   try{
-    const s=await ghFetch('/api/fw/status'); ghRender(s);
+    const s=await ghFetch('/api/fw/status');
+    // Solo se vuelve a «idle» al arrancar: se instaló y reinició sin que llegáramos a ver «installed»
+    if(ghBusy&&s.state==='idle'){ location.reload(); return; }
+    ghRender(s);
     if(s.state==='checking'||s.state==='downloading') ghTimer=setTimeout(ghPoll,s.state==='downloading'?700:1000);
   }catch(e){
-    // Durante la descarga un fallo puntual de red no debe cortar el seguimiento
-    if(ghBusy){ ghTimer=setTimeout(ghPoll,1500); }
-    else $('gh-msg').textContent='Sin respuesta del dispositivo ('+e.message+')';
+    // Durante la consulta o la descarga un fallo puntual de red no debe cortar el seguimiento
+    if(ghBusy||(ghLast&&ghLast.state==='checking')){ ghTimer=setTimeout(ghPoll,1500); }
+    else{ $('gh-msg').textContent='Sin respuesta del dispositivo ('+e.message+')'; $('gh-check').disabled=false; }
   }
 }
 async function ghCheck(){
-  ghArmed=false;
+  ghArmed=false; clearTimeout(ghTimer); $('gh-check').disabled=true;
   try{ ghRender(await ghFetch('/api/fw/check','POST')); ghTimer=setTimeout(ghPoll,800); }
-  catch(e){ $('gh-msg').textContent='Error: '+e.message; }
+  catch(e){ $('gh-msg').textContent='Error: '+e.message; $('gh-check').disabled=false; }
 }
 async function ghInstall(){
   // Doble confirmación: el primer clic arma el botón, el segundo instala
@@ -1196,9 +1239,10 @@ async function ghInstall(){
     setTimeout(()=>{ if(ghArmed){ ghArmed=false; if(ghLast) ghRender(ghLast); } },8000);
     return;
   }
-  ghArmed=false; ghBusy=true;
+  ghArmed=false; ghBusy=true; $('gh-install').disabled=true;
   try{ ghRender(await ghFetch('/api/fw/install?tag='+encodeURIComponent(ghSelTag()),'POST')); ghTimer=setTimeout(ghPoll,700); }
-  catch(e){ ghBusy=false; $('gh-msg').textContent='Error: '+e.message; }
+  catch(e){ ghBusy=false; if(ghLast) ghRender(ghLast); $('gh-msg').textContent='Error: '+e.message; }
+  $('gh-install').disabled=false;                // si se está instalando, ghRender ya lo ha ocultado
 }
 function ghWaitReboot(){
   // Esperar a que el dispositivo vuelva a responder y recargar con la versión nueva
@@ -1612,7 +1656,10 @@ function appendData(records) {
   socChart.update('none');
 }
 
+let viewGen = 0;   // cambia con cada día mostrado: lo que llegue de una vista anterior se descarta
+
 async function loadDay(dateStr, incremental = false) {
+  const gen = viewGen;
   try {
     let url = `/api/history?date=${dateStr}&granularity=5min`;
     if (incremental && lastTs > 0) url += `&from_ts=${lastTs}`;
@@ -1620,6 +1667,7 @@ async function loadDay(dateStr, incremental = false) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if (gen !== viewGen) return;   // mientras llegaba se ha cambiado de día
 
     if (!incremental) {
       // Carga completa: limpiar y rellenar desde cero
@@ -1636,8 +1684,9 @@ async function loadDay(dateStr, incremental = false) {
     const hasRecords = data.records && data.records.length > 0;
     appendData(data.records);
 
-    // Mostrar overlay "sin datos" solo en cargas completas
-    if (!incremental) showNoData(!hasRecords);
+    // "Sin datos" aparece solo en cargas completas; se quita en cuanto llega algo (p. ej. tras medianoche)
+    if (hasRecords) showNoData(false);
+    else if (!incremental) showNoData(true);
 
     // Actualizar donuts siempre (también en incrementales)
     if (data.daily) {
@@ -1660,6 +1709,7 @@ async function loadDay(dateStr, incremental = false) {
         : `Actualizado ${new Date().toLocaleTimeString('es-ES')}`;
 
   } catch(err) {
+    if (gen !== viewGen) return;
     document.getElementById('status-dot').style.background = '#e74c3c';
     document.getElementById('status-txt').textContent = 'Error: ' + err.message;
   }
@@ -1679,35 +1729,33 @@ function updateNav() {
   document.getElementById('btn-next').disabled = isHoy;
 }
 
-function changeDay(delta) {
+function stopTimers() {
   clearInterval(refreshTimer);
   clearTimeout(midnightTimer);
+}
 
-  currentDate = addDays(currentDate, delta);
+// Muestra un día desde cero. Si es hoy, programa el refresco, salvo que entretanto se haya pedido otro
+// día (con dos pulsaciones rápidas quedaban dos refrescos y uno devolvía la vista a hoy).
+async function showDay(dateStr) {
+  stopTimers();
+  const gen = ++viewGen;
+  currentDate = dateStr;
   lastTs = 0;
   updateNav();
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
+  await loadDay(currentDate, false);
+  if (gen === viewGen && isToday(currentDate)) scheduleRefresh();
 }
+
+function changeDay(delta) { showDay(addDays(currentDate, delta)); }
 
 // ── Refresco incremental (solo cuando es hoy) ─────────────────────────────
 function scheduleRefresh() {
-  refreshTimer = setInterval(async () => {
-    // Detectar cambio de día (00:00)
+  stopTimers();
+  refreshTimer = setInterval(() => {
+    // Era hoy y ha cambiado el día (00:00) → pasar al nuevo automáticamente
     const today = todayStr();
-    if (currentDate !== today) {
-      // Era ayer y ahora es hoy → cambiar automáticamente
-      clearInterval(refreshTimer);
-      currentDate = today;
-      lastTs = 0;
-      updateNav();
-      await loadDay(currentDate, false);
-      scheduleRefresh();
-      return;
-    }
-    // Actualización incremental normal
-    await loadDay(currentDate, true);
+    if (currentDate !== today) showDay(today);
+    else loadDay(currentDate, true);
   }, REFRESH);
 
   // Timer adicional exacto a medianoche para no depender del intervalo
@@ -1722,32 +1770,15 @@ function scheduleMidnight() {
   midnightTimer = setTimeout(() => {
     // Mostrar el nuevo día automáticamente
     const newDay = todayStr();
-    if (currentDate !== newDay) {
-      clearInterval(refreshTimer);
-      currentDate = newDay;
-      lastTs = 0;
-      updateNav();
-      loadDay(currentDate, false).then(() => scheduleRefresh());
-    }
+    if (currentDate !== newDay) showDay(newDay);
   }, msUntil);
 }
 
 // ── Inicio ────────────────────────────────────────────────────────────────
 updateNav();
-fetch('/api/latest_date').then(r => r.json()).then(d => {
-  // Si el último día con datos 5-min no es hoy, navegar a él directamente
-  if (d.date && d.date !== currentDate) {
-    currentDate = d.date;
-    updateNav();
-  }
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
-}).catch(() => {
-  loadDay(currentDate, false).then(() => {
-    if (isToday(currentDate)) scheduleRefresh();
-  });
-});
+// Si el último día con datos 5-min no es hoy, navegar a él directamente (viewGen: aún no se ha elegido otro)
+fetch('/api/latest_date').then(r => r.json()).then(d => d.date).catch(() => null)
+  .then(date => { if (viewGen === 0) showDay(date || currentDate); });
 </script></body></html>)=EOF=");
 }
 
@@ -1828,7 +1859,8 @@ static void handle_update_post() {
         send_auth_denied_response();
         return;
     }
-    if (Update.hasError()) return;
+    s_ota_authed = false;           // vale para una sola subida: un POST posterior sin fichero no la hereda
+    if (!s_ota_started || Update.hasError()) return;   // handle_upload() ya ha respondido
     server.sendHeader("Connection", "close");
     server.send(200, "text/plain", "OK");
     Store.flush();
@@ -1875,21 +1907,27 @@ static void handle_upload() {
         // Pedir overlay OTA a Core 1 y esperar confirmación antes de tocar flash
         extern volatile bool g_ota_request;
         extern volatile bool g_ota_active;
+        s_ota_started = false;
+        if (g_ota_request || g_ota_active) {
+            DBGSERIAL.println("[OTA] Rechazado: hay otra actualización en curso");
+            return;                 // se responde al terminar de recibir (UPLOAD_FILE_END)
+        }
         g_ota_request = true;
         uint32_t t0 = millis();
         while (!g_ota_active && (millis() - t0 < 1500)) delay(10);
         s_ota_env = FwEnvScanner(fw_env_marker() + FW_ENV_MARK_PREFIX_LEN);
         s_ota_model = FwModelScanner();
         s_ota_model_bad = false;
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        s_ota_started = Update.begin(UPDATE_SIZE_UNKNOWN);
+        if (!s_ota_started) {
             DBGSERIAL.print("[OTA] Error al iniciar: ");
             Update.printError(DBGSERIAL);
             g_ota_cancel = true;    // descongelar la pantalla (antes quedaba congelada hasta reiniciar)
         }
 
     } else if (upload.status == UPLOAD_FILE_WRITE) {
-        if (!s_ota_authed) return;
-        if (s_ota_model_bad) return;           // ya rechazada: se sigue recibiendo, pero no se escribe más
+        if (!s_ota_authed || !s_ota_started) return;
+        if (s_ota_model_bad) return;          // ya rechazada: se sigue recibiendo, pero no se escribe más
         if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
             DBGSERIAL.print("[OTA] Error escribiendo: ");
             Update.printError(DBGSERIAL);
@@ -1901,6 +1939,10 @@ static void handle_upload() {
 
     } else if (upload.status == UPLOAD_FILE_END) {
         if (!s_ota_authed) return;
+        if (!s_ota_started) {
+            server.send(409, "text/plain", "No se ha podido iniciar la actualización (¿hay otra en curso?). No se ha instalado nada.");
+            return;
+        }
         // La imagen debe ser de esta placa: el chip y la cabecera no distinguen las dos JC1060P470.
         // Se decide ANTES de Update.end(), que es lo que la deja como próximo arranque.
         if (s_ota_env.result() == FwEnvCheck::MISMATCH) {
@@ -1936,6 +1978,17 @@ static void handle_upload() {
             server.send(500, "text/plain",
                         String("Error OTA: ") + Update.errorString());
         }
+
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        // Conexión cortada a mitad de la subida: aquí no se llama a handle_update_post(). Sin esto la
+        // pantalla quedaba congelada y las subidas siguientes fallaban hasta reiniciar.
+        if (!s_ota_authed) return;
+        s_ota_authed = false;
+        if (!s_ota_started) return;
+        s_ota_started = false;
+        DBGSERIAL.println("[OTA] Subida interrumpida: no se ha instalado nada");
+        Update.abort();
+        g_ota_cancel = true;
     }
 }
 
@@ -1994,6 +2047,15 @@ static bool is_valid_ipv4(const String& s) {
 // ═════════════════════════════════════════════════════════════════════════
 // Ruta GET /admin  →  Panel de administración (protegido por contraseña)
 // ═════════════════════════════════════════════════════════════════════════
+// Lo guardado difiere de lo que el equipo usa desde que arrancó (g_cfg): WiFi, datalogger o nombre mDNS.
+// Son los ajustes que se pueden cambiar por la web y solo se leen al arrancar.
+static bool restart_pending() {
+    AppConfig c{}; Storage.loadConfig(c);
+    return strcmp(c.wifi_ssid, g_cfg.wifi_ssid) || strcmp(c.wifi_pass, g_cfg.wifi_pass) ||
+           strcmp(c.mdns_hostname, g_cfg.mdns_hostname) || strcmp(c.logger_ip, g_cfg.logger_ip) ||
+           c.logger_serial != g_cfg.logger_serial;
+}
+
 static void handle_admin_get() {
     if (!check_auth()) return;
 
@@ -2034,6 +2096,7 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 .info{font-size:.8rem;color:var(--muted)}
 .banner{padding:9px 13px;border-radius:8px;margin-bottom:12px;font-size:.85rem}
 .ok-b{background:#1a3a2a;border:1px solid var(--ok);color:var(--ok)}
+.warn-b{background:#2d1f0e;border:1px solid var(--warn);color:var(--warn)}
 .actions{display:flex;gap:10px;margin-top:14px}
 .btn{border:none;border-radius:6px;padding:9px 18px;font-size:.9rem;
      cursor:pointer;flex:1;font-weight:600}
@@ -2089,6 +2152,9 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     server.sendContent("<h1>&#9881; Administraci&oacute;n &ndash; Deye Monitor</h1>");
     if (saved)
         server.sendContent("<div class='banner ok-b'>&#10003; Configuraci&oacute;n guardada.</div>");
+    if (restart_pending())
+        server.sendContent("<div class='banner warn-b'>&#9888; Hay cambios en la WiFi, el datalogger o el nombre mDNS "
+                           "que se aplicar&aacute;n al reiniciar (bot&oacute;n al final de la p&aacute;gina).</div>");
 
     server.sendContent("<form method='post' action='/admin'>");
 
@@ -2318,7 +2384,7 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     // ── Copia de seguridad de la configuración ──────────────────────────────
     server.sendContent(
         "<div class='card'><h2>&#128190; Copia de seguridad</h2>"
-        "<p class='info'>Incluye WiFi, inversor, Telegram y pantalla — "
+        "<p class='info'>Incluye WiFi, inversor, Telegram, MQTT y pantalla — "
         "&uacute;til antes de una actualizaci&oacute;n o al sustituir el "
         "dispositivo. El fichero contiene credenciales en claro: gu&aacute;rdalo "
         "en un sitio seguro. La contrase&ntilde;a de este panel no se incluye "
@@ -2343,14 +2409,16 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         "contraseña de este panel). ¿Continuar?'))return;"
         "var r=new FileReader();"
         "r.onload=function(){"
-        "fetch('/api/config/import',{method:'POST',body:r.result})"
-        ".then(function(res){"
         "var m=document.getElementById('cfg_import_msg');"
-        "if(res.ok){m.textContent='Restaurada. Recarga la página para ver los "
+        "fetch('/api/config/import',{method:'POST',body:r.result})"
+        ".then(function(res){return res.text().then(function(t){"
+        "if(!res.ok){m.textContent='Error: '+t;m.style.color='#e74c3c';}"
+        "else if(t==='RESTART'){m.textContent='Restaurada. Pulsa «Reiniciar dispositivo», al final de la página, "
+        "para aplicar la WiFi, el datalogger y el nombre mDNS.';m.style.color='var(--warn)';}"
+        "else{m.textContent='Restaurada. Recarga la página para ver los "
         "valores nuevos.';m.style.color='var(--ok)';}"
-        "else{res.text().then(function(t){m.textContent='Error: '+t;"
-        "m.style.color='#e74c3c';});}"
-        "});"
+        "});}).catch(function(){m.textContent='Error de red: comprueba la conexión y vuelve a intentarlo.';"
+        "m.style.color='#e74c3c';});"
         "};"
         "r.readAsText(f);"
         "}"
@@ -2521,7 +2589,8 @@ static void handle_admin_post() {
     Storage.saveConfig(cfg);
     Storage.saveChartConfig(ccfg);
     Storage.saveTelegramConfig(tgcfg);
-    Storage.saveBacklightConfig(blcfg);
+    Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);   // sin reiniciar, como desde la pantalla
+    Backlight.setConfig(blcfg);                            // guarda en NVS y aplica
     clock_mode_set_enabled(server.hasArg("clock_mode"));
     {
         WeatherConfig wc = Storage.loadWeatherConfig();
@@ -2592,6 +2661,16 @@ static void handle_config_export() {
         doc["wx_lon"] = wc.lon;
         doc["wx_kwp"] = wc.kwp;
         doc["wx_place"] = wc.place;
+    }
+    {
+        const MqttConfig mq = Storage.loadMqttConfig();
+        doc["mq_on"]   = mq.enabled;
+        doc["mq_host"] = mq.host;
+        doc["mq_port"] = mq.port;
+        doc["mq_user"] = mq.user;
+        doc["mq_pass"] = mq.pass;
+        doc["mq_pref"] = mq.prefix;
+        doc["mq_prof"] = mq.allow_profile;
     }
 
     // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
@@ -2712,7 +2791,8 @@ static void handle_config_import() {
     Storage.saveConfig(cfg);
     Storage.saveChartConfig(ccfg);
     Storage.saveTelegramConfig(tgcfg);
-    Storage.saveBacklightConfig(blcfg);
+    Telegram.setCredentials(tgcfg.token, tgcfg.chat_id);
+    Backlight.setConfig(blcfg);
     if (doc["ui_clock_mode"].is<bool>()) clock_mode_set_enabled(doc["ui_clock_mode"]);
     {
         WeatherConfig wc = Storage.loadWeatherConfig();
@@ -2729,6 +2809,21 @@ static void handle_config_import() {
             if (k >= 0.f && k <= 100.f) wc.kwp = k;
         }
         Storage.saveWeatherConfig(wc);
+    }
+
+    // MQTT (las copias anteriores no lo traen: se conserva lo que haya). La tarea MQTT lo recoge en ≤5 s.
+    if (doc["mq_host"].is<const char*>()) {
+        MqttConfig mq = Storage.loadMqttConfig();
+        mq.enabled = doc["mq_on"] | mq.enabled;
+        strlcpy(mq.host, doc["mq_host"] | "", sizeof mq.host);
+        const int mp = doc["mq_port"] | (int)mq.port;
+        if (mp >= 1 && mp <= 65535) mq.port = (uint16_t)mp;
+        if (doc["mq_user"].is<const char*>()) strlcpy(mq.user, doc["mq_user"] | "", sizeof mq.user);
+        if (doc["mq_pass"].is<const char*>()) strlcpy(mq.pass, doc["mq_pass"] | "", sizeof mq.pass);
+        const char* pref = doc["mq_pref"] | "";
+        if (mqtt_valid_prefix(pref)) strlcpy(mq.prefix, pref, sizeof mq.prefix);
+        mq.allow_profile = doc["mq_prof"] | mq.allow_profile;
+        Storage.saveMqttConfig(mq);
     }
 
     // Perfiles: si la copia los trae, sustituyen a los de este equipo (los dañados o de otra versión se omiten).
@@ -2758,7 +2853,7 @@ static void handle_config_import() {
         control_screen_profiles_changed();   // la pantalla los vuelve a leer en su próximo tick
     }
 
-    server.send(200, "text/plain", "OK");
+    server.send(200, "text/plain", restart_pending() ? "RESTART" : "OK");   // lo interpreta importConfig()
 }
 
 // ═════════════════════════════════════════════════════════════════════════
@@ -2787,6 +2882,7 @@ static const uint32_t DATA_BACKUP_MAGIC = 0x31425944;  // "DYB1" little-endian
 static void handle_data_export() {
     if (!check_auth()) return;
 
+    Store.flush();   // la meta en flash puede ir hasta 1 h por detrás de los registros
     const char* paths[DataStore::BACKUP_FILE_COUNT];
     Store.getBackupPaths(paths);
 
@@ -2868,6 +2964,15 @@ static void di_reset() {
     di_cleanup_temp_files();   // por si quedó algo de un intento anterior fallido
 }
 
+// Sección completa: cierra su temporal y pasa a la siguiente, o termina si era la última. Se llama en
+// cuanto se recibe el último byte: tras la última sección ya no llegan más datos que lo provoquen.
+static void di_end_section() {
+    if (s_di_file) s_di_file.close();
+    s_di_section_idx++;
+    s_di_phase = s_di_section_idx >= DataStore::BACKUP_FILE_COUNT ? DataImportPhase::DONE
+                                                                  : DataImportPhase::SECTION_LEN;
+}
+
 static void di_fail(const char* why) {
     DBGSERIAL.printf("[DataImport] Error: %s\n", why);
     s_di_error = why;
@@ -2879,7 +2984,7 @@ static void di_process(const uint8_t* buf, size_t len) {
     if (s_di_phase == DataImportPhase::ERR || s_di_phase == DataImportPhase::DONE) return;
 
     size_t pos = 0;
-    while (pos < len) {
+    while (pos < len && s_di_phase != DataImportPhase::DONE) {   // lo que sobre tras la última sección se ignora
         if (s_di_phase == DataImportPhase::HEADER) {
             size_t need = sizeof(s_di_scratch) - s_di_scratch_len;
             size_t take = min(need, len - pos);
@@ -2909,10 +3014,6 @@ static void di_process(const uint8_t* buf, size_t len) {
         }
 
         if (s_di_phase == DataImportPhase::SECTION_LEN) {
-            if (s_di_section_idx >= DataStore::BACKUP_FILE_COUNT) {
-                s_di_phase = DataImportPhase::DONE;
-                return;
-            }
             size_t need = 4 - s_di_scratch_len;
             size_t take = min(need, len - pos);
             memcpy(s_di_scratch + s_di_scratch_len, buf + pos, take);
@@ -2943,22 +3044,18 @@ static void di_process(const uint8_t* buf, size_t len) {
             s_di_file = LittleFS.open(di_temp_path(s_di_section_idx), "w");
             if (!s_di_file) { di_fail("no se pudo crear fichero temporal"); return; }
             s_di_phase = DataImportPhase::SECTION_DATA;
+            if (s_di_section_remaining == 0) di_end_section();   // sección vacía
             continue;
         }
 
         if (s_di_phase == DataImportPhase::SECTION_DATA) {
-            if (s_di_section_remaining == 0) {
-                if (s_di_file) s_di_file.close();
-                s_di_section_idx++;
-                s_di_phase = DataImportPhase::SECTION_LEN;
-                continue;
-            }
             size_t take = min((size_t)s_di_section_remaining, len - pos);
             if (s_di_file.write(buf + pos, take) != take) {
                 di_fail("error escribiendo fichero temporal");
                 return;
             }
             pos += take; s_di_section_remaining -= take;
+            if (s_di_section_remaining == 0) di_end_section();
             continue;
         }
     }
@@ -2993,6 +3090,11 @@ static void handle_data_import_upload() {
     } else if (upload.status == UPLOAD_FILE_WRITE) {
         if (!s_data_import_authed) return;
         di_process(upload.buf, upload.currentSize);
+
+    } else if (upload.status == UPLOAD_FILE_ABORTED) {
+        if (!s_data_import_authed) return;
+        s_data_import_authed = false;
+        di_reset();   // cierra y borra los temporales: ocupan tanto como el histórico
     }
     // UPLOAD_FILE_END: la validación final y la respuesta las hace
     // handle_data_import_post(), que se llama justo después.
@@ -3003,7 +3105,9 @@ static void handle_data_import_post() {
         send_auth_denied_response();
         return;
     }
+    s_data_import_authed = false;   // vale para una sola subida: un POST posterior sin fichero no la hereda
     if (s_di_phase != DataImportPhase::DONE) {
+        if (s_di_file) s_di_file.close();
         di_cleanup_temp_files();
         server.send(400, "text/plain",
             String("Error: ") + (s_di_error ? s_di_error : "copia de seguridad incompleta"));
@@ -3067,10 +3171,15 @@ static void handle_restart() {
 static void handle_api_data() {
     REQ_TAG();
     EnergyData e{};
+    uint32_t e_ms = 0;
     if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-        if (s_energy) e = *s_energy;
+        if (s_energy) { e = *s_energy; e_ms = g_energy_ms; }
         xSemaphoreGive(s_mutex);
     }
+    // Sin comunicación con el inversor se siguen dando los últimos valores, con su antigüedad
+    const DataAge ea = data_age(millis(), e_ms);
+    char age_json[12] = "null";
+    if (ea.have) snprintf(age_json, sizeof(age_json), "%lu", (unsigned long)ea.sec);
 
     // ── Daily: fuente primaria = fetchDailyStats() vía g_daily ──────────────
     // El caché solo tiene los totales grabados al cierre de cada hora,
@@ -3132,13 +3241,14 @@ static void handle_api_data() {
     snprintf(json, sizeof(json),
         R"({"live":{"pv_w":%d,"pv1_w":%d,"pv2_w":%d,)"
         R"("grid_w":%d,"batt_w":%d,"batt_soc":%d,"load_w":%d,)"
-        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s},)"
+        R"("batt_eta_mode":%d,"batt_eta_min":%u,"batt_eta_soc":%u,"batt_v":%.1f,"temp_c":%s,"age_s":%s,"stale":%s},)"
         R"("daily":{"pv_kwh":%.2f,"export_kwh":%.2f,"import_kwh":%.2f,)"
         R"("load_kwh":%.2f,"batt_charge_kwh":%.2f,"batt_discharge_kwh":%.2f,)"
         R"("valid":%s},"weather":%s,"indoor":%s})",
         (int)e.pv_power, (int)e.pv1_power, (int)e.pv2_power,
         (int)e.grid_power, (int)e.batt_power, (int)e.batt_soc, (int)e.load_power,
         (int)eta.mode, (unsigned)eta.minutes, (unsigned)eta.soc, (double)e.batt_voltage_v, temp_json,
+        age_json, ea.stale ? "true" : "false",
         d.pv_kwh, d.export_kwh, d.import_kwh,
         d.load_kwh, d.batt_charge_kwh, d.batt_discharge_kwh,
         d.valid ? "true" : "false", wx_json, in_json);
@@ -3281,7 +3391,7 @@ static void handle_history() {
             server.send(400, "application/json", "{\"error\":\"bad range\"}");
             return;
         }
-        if ((to_ep - from_ep) > 366u * 86400u) {
+        if (local_days_between(from_ep, to_ep) > 366u) {
             server.send(400, "application/json", "{\"error\":\"range too large (max 366 days)\"}");
             return;
         }
@@ -3293,7 +3403,7 @@ static void handle_history() {
                             "\",\"granularity\":\"daily\",\"records\":[");
 
         bool first = true;
-        for (uint32_t d = from_ep; d <= to_ep; d += 86400) {
+        for (uint32_t d = from_ep; d <= to_ep; d = next_local_midnight(d)) {
             DailyRecord dr{};
             if (!Cache.getDaily(d, dr)) continue;
             DailyStats ds = daily_record_to_stats(dr);
@@ -3333,6 +3443,13 @@ static void handle_history() {
     }
     if (!dep) { server.send(400, "application/json", "{\"error\":\"bad date\"}"); return; }
 
+    // Copia de trabajo del día (4,6 KB en PSRAM; una sola tarea la usa)
+    static Record5Min* s_day_copy = nullptr;
+    if (gran == "5min" && !s_day_copy) {
+        s_day_copy = (Record5Min*)heap_caps_malloc(RECS_PER_DAY * sizeof(Record5Min), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!s_day_copy) { server.send(503, "application/json", "{\"error\":\"no memory\"}"); return; }
+    }
+
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.sendHeader("Content-Type", "application/json");
     server.send(200);
@@ -3344,22 +3461,26 @@ static void handle_history() {
         if (server.hasArg("from_ts"))
             from_ts = (uint32_t)server.arg("from_ts").toInt();
 
-        // Lock antes de getRawDay: mantener el mutex hasta terminar de iterar
-        // sobre el puntero recs para evitar que pushRaw() modifique el buffer.
+        // El mutex de la caché solo se retiene mientras se copia: enviar con él tomado dejaba la
+        // pantalla esperando a la red (con un cliente que no lee, hasta que saltaba el watchdog).
+        const Record5Min* recs = s_day_copy;
+        uint32_t count_out = 0;
+        DailyRecord dr{};
+        DailyStats daily{};
         Cache.lock();
-        uint32_t  count_out = 0;
-        const Record5Min* recs = Cache.getRawDay(dep, count_out);
+        const Record5Min* cached = Cache.getRawDay(dep, count_out);
+        if (!cached) count_out = 0;
+        if (count_out > (uint32_t)RECS_PER_DAY) count_out = RECS_PER_DAY;
+        if (count_out) memcpy(s_day_copy, cached, count_out * sizeof(Record5Min));
+        if (Cache.getDaily(dep, dr)) daily = daily_record_to_stats(dr);
+        Cache.unlock();
 
         uint32_t first_idx = 0;
-        if (from_ts > 0 && recs) {
+        if (from_ts > 0) {
             while (first_idx < count_out && recs[first_idx].timestamp <= from_ts)
                 first_idx++;
         }
         uint32_t send_count = count_out - first_idx;
-
-        DailyRecord dr{};
-        DailyStats daily{};
-        if (Cache.getDaily(dep, dr)) daily = daily_record_to_stats(dr);
 
         char hdr[256];
         snprintf(hdr, sizeof(hdr),
@@ -3387,7 +3508,6 @@ static void handle_history() {
             cb.add(buf);
         }
         cb.flush();
-        Cache.unlock();
         server.sendContent("]}");
     } else {
         // ── hourly (default) ──────────────────────────────────────────────

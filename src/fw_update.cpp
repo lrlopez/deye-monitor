@@ -118,6 +118,15 @@ static bool tls_memory_ok() {
 
 // ── Consulta ──────────────────────────────────────────────────────────────
 namespace {
+// Hace que el bot de Telegram cierre su conexión TLS (su RAM interna hace falta para la de GitHub) y
+// le deja volver en cualquier salida. Hay que crearlo ANTES de tls_memory_ok().
+struct TlsGuard {
+    TlsGuard()  { g_fw_tls_busy = true; vTaskDelay(pdMS_TO_TICKS(2000)); }   // da tiempo a cerrar su TLS
+    ~TlsGuard() { g_fw_tls_busy = false; }
+    TlsGuard(const TlsGuard&) = delete;
+    TlsGuard& operator=(const TlsGuard&) = delete;
+};
+
 // Cuerpo de la respuesta de GitHub en PSRAM, terminado en NUL. A diferencia de String (que descarta en
 // silencio lo que no consigue reservar), anota el fallo de memoria y cuenta lo recibido.
 class BodySink : public Stream {
@@ -177,10 +186,7 @@ static void do_check() {
         fail("Reloj sin sincronizar: hace falta para validar el certificado TLS"); return;
     }
 
-    struct TlsGuard {                       // libera al bot de Telegram en cualquier salida
-        TlsGuard()  { g_fw_tls_busy = true; vTaskDelay(pdMS_TO_TICKS(2000)); }   // da tiempo a cerrar su TLS
-        ~TlsGuard() { g_fw_tls_busy = false; }
-    } tls_guard;
+    TlsGuard tls_guard;
     if (!tls_memory_ok()) return;
 
     // Las últimas releases (no solo la última): se elige versión. Cada una pesa varios KB por la lista de
@@ -376,6 +382,7 @@ static void do_install() {
              fw_model_marker() + FW_MODEL_MARK_PREFIX_LEN);
 
     if (WiFi.status() != WL_CONNECTED)         { fail("Sin conexión WiFi"); return; }
+    TlsGuard tls_guard;
     if (!tls_memory_ok()) return;
 
     // Congelar el render y esperar a que el hilo LVGL confirme el overlay antes de
@@ -383,7 +390,6 @@ static void do_install() {
     g_ota_request = true;
     uint32_t t0 = millis();
     while (!g_ota_active && millis() - t0 < 2500) vTaskDelay(pdMS_TO_TICKS(10));
-    vTaskDelay(pdMS_TO_TICKS(2000));         // da tiempo al bot de Telegram a cerrar su conexión TLS
 
     auto abort_install = [&](bool update_started) {
         if (update_started) Update.abort();

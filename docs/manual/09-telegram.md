@@ -44,6 +44,9 @@ Escríbelos en la conversación con tu bot:
 | `/confirmar código` | Aplica el perfil pedido con `/perfil`. |
 | `/ayuda` | Lista de comandos. |
 
+Si el equipo ha perdido la comunicación con el inversor, `/estado` y `/bateria` responden con la última
+lectura y avisan de cuánto hace que se tomó.
+
 ## Perfiles del inversor
 
 Para aplicar un perfil desde el móvil:
@@ -61,6 +64,10 @@ configurado.
 
 Los avisos se disparan **una sola vez** cuando se da la condición, y no se repiten hasta que esta se
 recupera. Con la casilla de cada tipo en la configuración eliges cuáles recibes.
+
+Si en ese momento no hay internet (lo normal en un corte de luz), el aviso **espera** y se envía al
+recuperar la conexión, con la hora a la que ocurrió. Si se apaga el equipo, los avisos en espera se
+pierden.
 
 | Aviso | Cuándo salta | Cuándo se da por recuperado |
 |---|---|---|

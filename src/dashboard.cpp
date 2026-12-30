@@ -6,6 +6,7 @@
 #include "battery_estimate.h"
 #include "weather.h"
 #include "weather_ui.h"
+#include "data_age.h"
 
 extern volatile uint32_t g_batt_eta;   // main.cpp: autonomía estimada de la batería (DEYE-33)
 
@@ -512,24 +513,30 @@ static void apply_stale(bool stale)
     }
 }
 
-// "45 s", "3 min", "2 h 05 min"
-static void format_age(char* buf, size_t n, uint32_t sec)
+// ── Fondo de escala de los medidores ──────────────────────────────────────
+static uint32_t s_cfg_ver = 0;   // Storage.configVersion() con la que se leyeron los máximos
+
+static void load_limits()
 {
-    if (sec < 60)        snprintf(buf, n, "%u s", (unsigned)sec);
-    else if (sec < 3600) snprintf(buf, n, "%u min", (unsigned)(sec / 60));
-    else                 snprintf(buf, n, "%u h %02u min", (unsigned)(sec / 3600), (unsigned)((sec % 3600) / 60));
+    s_cfg_ver = Storage.configVersion();   // antes de leer: un cambio a la vez se recoge en el siguiente tick
+    AppConfig cfg{};
+    Storage.loadConfig(cfg);
+    s_inv_max_w  = cfg.inv_max_w  > 0 ? cfg.inv_max_w  : INV_MAX_W_DEF;
+    s_grid_max_w = cfg.grid_max_w > 0 ? cfg.grid_max_w : GRID_MAX_W_DEF;
+    s_load_max_w = s_inv_max_w > s_grid_max_w ? s_inv_max_w : s_grid_max_w;
+}
+
+static void apply_limits()
+{
+    lv_arc_set_range(arc_solar, 0, (int32_t)s_inv_max_w);
+    lv_arc_set_range(arc_grid, -(int32_t)s_grid_max_w, (int32_t)s_grid_max_w);
+    lv_arc_set_range(arc_load, 0, (int32_t)s_load_max_w);
 }
 
 // ── Inicialización ────────────────────────────────────────────────────────
 void dashboard_init(lv_obj_t* parent)
 {
-    {
-        AppConfig cfg{};
-        Storage.loadConfig(cfg);
-        s_inv_max_w  = cfg.inv_max_w  > 0 ? cfg.inv_max_w  : INV_MAX_W_DEF;
-        s_grid_max_w = cfg.grid_max_w > 0 ? cfg.grid_max_w : GRID_MAX_W_DEF;
-        s_load_max_w = s_inv_max_w > s_grid_max_w ? s_inv_max_w : s_grid_max_w;
-    }
+    load_limits();
 
     s_init_ms = millis();
     lv_obj_set_style_bg_color(parent, C_BG, 0);
@@ -845,6 +852,9 @@ void dashboard_tick()
     static uint32_t s_last = 0;
     if (millis() - s_last >= 1000) {
         s_last = millis();
+
+        // Máximos cambiados en Configuración o en la web: se aplican sin reiniciar
+        if (Storage.configVersion() != s_cfg_ver) { load_limits(); apply_limits(); }
 
         struct tm ti;
         if (getLocalTime(&ti, 0)) {

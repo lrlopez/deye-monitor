@@ -282,6 +282,7 @@ InvConfig                g_inv_write_target;
 uint32_t                 g_inv_write_fields = 0;
 InvWriteResult           g_inv_write_result;
 uint32_t                 g_inv_write_seq = 0;
+uint32_t                 g_energy_ms    = 0;
 uint32_t                 g_energy_seq   = 0;
 uint32_t                 g_daily_seq    = 0;
 static lv_obj_t*         g_tileview     = nullptr;

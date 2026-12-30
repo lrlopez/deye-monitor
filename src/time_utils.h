@@ -8,6 +8,22 @@
 // produce epochs desfasados 1 h en esos días. Estas funciones normalizan con
 // mktime (tm_isdst=-1) para obtener siempre la medianoche local real.
 
+// Medianoche local del día al que pertenece un instante cualquiera.
+inline uint32_t local_midnight_of(uint32_t ep) {
+    time_t t = (time_t)ep;
+    struct tm tm_r; localtime_r(&t, &tm_r);
+    tm_r.tm_hour = 0; tm_r.tm_min = 0; tm_r.tm_sec = 0; tm_r.tm_isdst = -1;
+    return (uint32_t)mktime(&tm_r);
+}
+
+// Inicio de la hora local en curso. Se resta en vez de usar mktime(): en la hora que se repite en
+// otoño mktime() no sabría cuál de las dos es.
+inline uint32_t local_hour_start(uint32_t ep) {
+    time_t t = (time_t)ep;
+    struct tm tm_r; localtime_r(&t, &tm_r);
+    return ep - (uint32_t)tm_r.tm_min * 60u - (uint32_t)tm_r.tm_sec;
+}
+
 // Medianoche local de (día de `midnight` + n_days). `midnight` debe ser una
 // medianoche local (o cualquier instante del día: se normaliza a 00:00).
 inline uint32_t local_midnight_plus_days(uint32_t midnight, int n_days) {

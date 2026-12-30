@@ -6,8 +6,32 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Cambiado
+
+- **Los datos antiguos se distinguen de los actuales fuera de la pantalla**: con el inversor sin comunicación más de 30 s, el panel web atenúa los medidores e indica «Sin datos hace 12 min», `/estado` y `/bateria` de Telegram avisan de la antigüedad y en Home Assistant las medidas instantáneas pasan a «No disponible» (tema nuevo `<prefijo>/live`). `/api/data` añade `live.age_s` y `live.stale`.
+- **Telegram y el brillo se aplican al guardar en `/admin`** o al restaurar una copia de la configuración, sin reiniciar. El bot también arranca sin reiniciar la primera vez que se configura.
+- **La copia de la configuración incluye MQTT**, con su contraseña en claro (como la de la WiFi). Las copias anteriores siguen valiendo y no lo tocan.
+- **`/admin` avisa cuando falta reiniciar**: tras cambiar o restaurar la WiFi, el datalogger o el nombre mDNS, hasta que se reinicia.
+
 ### Corregido
 
+- **Restaurar una copia del historial no funcionaba**: el fichero se recibía entero, pero se rechazaba siempre como incompleto.
+- **Historial tras un corte de luz**: los registros guardados desde la última actualización del índice (hasta una hora) se daban por perdidos y se sobrescribían; ahora se recuperan al arrancar. Un error pasajero al leer el índice ya no borra el historial, y una escritura fallida no deja un hueco.
+- **Horas y días mal atribuidos** en el historial al arrancar cerca de un cambio de hora o de día, tras varias horas sin datos o en los cambios de horario de verano, y totales a cero que podían pisar los buenos.
+- **Avisos de Telegram perdidos**: los que saltaban sin internet se descartaban. Ahora esperan, se reintentan y llegan con la hora a la que ocurrieron.
+- **Subida de firmware interrumpida**: si se cortaba la conexión, la pantalla quedaba congelada y no se podía volver a subir hasta reiniciar.
+- **Contraseña en `/update` e importación del historial**: una autorización anterior servía para una segunda petición sin contraseña, que podía reiniciar el equipo.
+- **Reinicios con la gráfica web abierta**: una descarga lenta del histórico podía bloquear la pantalla hasta que saltaba la protección.
+- **Actualización desde GitHub**: antes de descargar se libera la memoria del bot de Telegram; en la Sunton podía faltar.
+- **IP del datalogger redescubierta**: al guardarla se deshacían los ajustes cambiados desde el arranque.
+- **Ajustes deshechos al guardar en la pantalla**: Configuración mostraba los valores del arranque y, al guardar cualquier cosa, pisaba lo cambiado después desde `/admin` o Telegram. Ahora se actualiza sola y solo guarda las secciones modificadas.
+- **Potencias de Mi instalación**: los medidores del panel cambian de escala al guardar, sin esperar a un reinicio.
+- **Gráfica web**: al cambiar de día deprisa la vista podía volver sola a hoy o mezclar datos de dos días, y «Sin datos» se quedaba sobre la gráfica si la página estaba abierta a medianoche.
+- **Control web**: un corte de red al aplicar un perfil dejaba los botones bloqueados; ahora reintenta y muestra el resultado.
+- **Página `/update`**: se podía enviar el fichero dos veces, y «Buscar» quedaba desactivado si fallaba la red. Tras actualizar, la página se recarga sola.
+- **Calendario**: los días con datos se desplazaban un día tras la medianoche.
+- **Avisos en pantalla**: uno nuevo podía cerrarse antes de tiempo por el temporizador del anterior.
+- **Web**: las notificaciones del navegador dejaban de llegar tras reiniciar el equipo, y el histórico diario fallaba en los rangos que cruzan un cambio de hora.
 - **Aviso de error falso al elegir la localidad en la pantalla**: con longitud (o latitud) negativa, como en casi toda España, salía «Longitud: entre -180 y 180…» aunque las coordenadas quedaran bien puestas. Tampoco salta ya al empezar a escribir a mano un número negativo.
 - **`/admin` se veía incompleta**: si en Tiempo no había una localidad elegida (sin configurar o con las coordenadas escritas a mano), la página se cortaba en esa tarjeta y faltaban el botón de guardar, las copias de seguridad, borrar el historial y reiniciar.
 

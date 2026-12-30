@@ -22,6 +22,7 @@ enum class AlertType : uint8_t {
 struct AlertMsg {
     AlertType type;
     int32_t   value;
+    uint32_t  ts;       // cuándo ocurrió (epoch; 0 = reloj sin sincronizar)
 };
 
 // ── TelegramBot ───────────────────────────────────────────────────────────
@@ -32,7 +33,7 @@ public:
     // Llamar en setup() tras WiFi conectado
     void begin(const char* token, const char* chat_id);
 
-    // Actualizar credenciales en caliente
+    // Actualizar credenciales en caliente (arranca el bot si aún no estaba configurado)
     void setCredentials(const char* token, const char* chat_id);
 
     // Encolar alerta proactiva (thread-safe)
@@ -56,7 +57,9 @@ private:
     QueueHandle_t _alert_queue = nullptr;
     QueueHandle_t _message_queue = nullptr;
     uint32_t      _silence_until = 0;
+    volatile bool _cred_changed = false;   // la tarea debe volver a leer el token
 
+    void startTask();
     static void task(void* pv);
 
     // Procesado de comandos
