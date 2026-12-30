@@ -6,6 +6,10 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+### Corregido
+
+- **`/admin` se veía incompleta**: si en Tiempo no había una localidad elegida (sin configurar o con las coordenadas escritas a mano), la página se cortaba en esa tarjeta y faltaban el botón de guardar, las copias de seguridad, borrar el historial y reiniciar.
+
 ## [v4.12.0] - 2026-12-22
 
 ### Añadido

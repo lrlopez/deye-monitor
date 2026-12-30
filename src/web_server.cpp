@@ -31,7 +31,17 @@ extern volatile uint16_t g_batt_cap_ah;   // main.cpp: capacidad configurada en 
 extern volatile uint32_t g_batt_cap_wh;   // main.cpp: capacidad efectiva en uso (Wh)
 extern volatile bool g_ota_cancel;   // main.cpp: retira el overlay OTA si la actualización falla
 
-static WebServer          server(80);
+// Con Content-Length desconocido, un trozo vacío ("0\r\n\r\n") es el final de la respuesta: un
+// sendContent("") con un ajuste sin valor cortaba la página ahí (/admin sin localidad en Tiempo).
+// Aquí los trozos vacíos se ignoran; el cierre lo envía la librería al terminar cada petición.
+class PageServer : public WebServer {
+public:
+    using WebServer::WebServer;
+    void sendContent(const String& s) { if (s.length()) WebServer::sendContent(s); }
+    void sendContent(const char* p, size_t n) { if (n) WebServer::sendContent(p, n); }
+};
+
+static PageServer         server(80);
 static SemaphoreHandle_t  s_mutex   = nullptr;
 static const EnergyData*  s_energy  = nullptr;
 static const DailyStats*  s_daily   = nullptr;
@@ -3522,8 +3532,7 @@ static void handle_export_csv() {
         block += row;
         if (block.length() >= 1200) { server.sendContent(block); block = ""; }
     }
-    if (block.length()) server.sendContent(block);
-    server.sendContent("");
+    server.sendContent(block);
 }
 
 static void handle_manifest() {
