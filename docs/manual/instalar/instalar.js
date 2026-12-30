@@ -42,6 +42,8 @@ async function leer(cargador, dir, tam) {
 }
 
 async function marcaInstalada(cargador) {
+  // Como hace esptool: por el USB del propio chip, el vigilante reiniciaría la placa a mitad de la lectura
+  await cargador.chip.postConnect?.(cargador);
   await cargador.runStub();   // leer la flash necesita el programa auxiliar de Espressif, en RAM
   const inicio = ranuraActiva(await leer(cargador, 0xe000, 0x2000));
   if ((await leer(cargador, inicio, 0x1000))[0] !== 0xe9) return null;   // sin firmware en esa zona
@@ -80,6 +82,7 @@ async function identificar() {
       transport: transporte, baudrate: BAUDIOS, romBaudrate: BAUDIOS,
       terminal: { clean() {}, write(t) { anotar(t); }, writeLine(t) { anotar(t); } },
     });
+    cargador.FLASH_READ_TIMEOUT = 5000;   // por defecto, 100 s sin respuesta
     await cargador.detectChip();
     if (!cargador.chip) throw new Error("no se reconoce el chip");
     const chip = cargador.chip.CHIP_NAME;
@@ -124,7 +127,7 @@ if ("serial" in navigator) {
   $("saltar").addEventListener("click", () => { cancelado = true; });
 } else {
   $("conectar").disabled = true;
-  estado("Este navegador no puede acceder al USB. Usa Chrome o Edge en un ordenador, o elige tu placa en la tabla de abajo.", "aviso");
+  estado("Este navegador no puede acceder al USB. Usa Chrome, Edge o Firefox 151 o posterior en un ordenador, o elige tu placa en la tabla de abajo.", "aviso");
 }
 for (const b of document.querySelectorAll("[data-env]")) {
   b.addEventListener("click", () => resultado(b.dataset.env, "La has elegido tú."));
