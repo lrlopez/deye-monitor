@@ -939,12 +939,64 @@ void test_weather_helpers() {
     TEST_ASSERT_FALSE(wx_parse_coord("42,88", -90, 90, &v));   // coma: no
     TEST_ASSERT_FALSE(wx_parse_coord("", -90, 90, &v));
     TEST_ASSERT_FALSE(wx_parse_coord("100", -90, 90, &v));
-    char p[320];
-    TEST_ASSERT_TRUE(wx_build_path(p, sizeof p, 42.8782f, -8.5448f) < (int)sizeof p);
+    char p[400];
+    TEST_ASSERT_TRUE(wx_build_path(p, sizeof p, -42.8782f, -178.5448f, 90, -135) < (int)sizeof p);
+    wx_build_path(p, sizeof p, 42.8782f, -8.5448f, 30, -45);
+    TEST_ASSERT_NOT_NULL(strstr(p, "global_tilted_irradiance&tilt=30&azimuth=-45&"));
     TEST_ASSERT_NOT_NULL(strstr(p, "latitude=42.8782&longitude=-8.5448"));
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 21.6f, wx_pv_estimate_kwh(9.72f, 10.0f));   // 2,7 kWh/m² × 10 kWp × 0,8
     TEST_ASSERT_TRUE(wx_pv_estimate_kwh(9.72f, 0) < 0);
     TEST_ASSERT_TRUE(wx_pv_estimate_kwh(-1, 5) < 0);
+}
+
+// Radiación sobre el plano de las placas y orientación
+void test_weather_tilted() {
+    // Dos días de 24 horas; el segundo, con un hueco en `null_at` (-1: ninguno)
+    auto json = [](int hours2, int null_at) {
+        std::string t, g;
+        for (int i = 0; i < 24 + hours2; i++) {
+            char b[40];
+            const int d = i < 24 ? 0 : 1, h = d ? i - 24 : i;
+            snprintf(b, sizeof b, "%s\"2026-12-%02dT%02d:00\"", i ? "," : "", 19 + d, h);
+            t += b;
+            if (d && h == null_at) snprintf(b, sizeof b, ",null");
+            else snprintf(b, sizeof b, "%s%.1f", i ? "," : "", (h >= 10 && h < 16) ? (d ? 100.0 : 500.0) : 0.0);
+            g += b;
+        }
+        return "{\"current\":{\"temperature_2m\":9.5,\"weather_code\":0,\"is_day\":1},\"daily\":{"
+               "\"time\":[\"2026-12-19\",\"2026-12-20\"],\"weather_code\":[0,3],\"temperature_2m_max\":[18.2,16.0],"
+               "\"temperature_2m_min\":[8.6,7.9],\"shortwave_radiation_sum\":[6.48,2.16]},\"hourly\":{\"time\":[" + t +
+               "],\"global_tilted_irradiance\":[" + g + "]}}";
+    };
+    WxData w;
+    std::string j = json(24, -1);
+    TEST_ASSERT_TRUE(wx_parse(j.c_str(), j.size(), w));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.8f, w.day[0].poa_mj);                      // 6 h × 500 W/m² = 3 kWh/m²
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.16f, w.day[1].poa_mj);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 6.48f, w.day[0].rad_mj);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 12.0f, wx_pv_estimate_kwh(w.day[0], 5.0f));   // 3 × 5 kWp × 0,8 (en horizontal, 7,2)
+    j = json(23, -1);                                                             // cambio de hora de primavera
+    TEST_ASSERT_TRUE(wx_parse(j.c_str(), j.size(), w));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.16f, w.day[1].poa_mj);
+    j = json(24, 12);                                                             // falta una hora: la horizontal
+    TEST_ASSERT_TRUE(wx_parse(j.c_str(), j.size(), w));
+    TEST_ASSERT_TRUE(w.day[0].poa_mj > 0 && w.day[1].poa_mj < 0);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.4f, wx_pv_estimate_kwh(w.day[1], 5.0f));
+    j = json(10, -1);                                                             // día incompleto
+    TEST_ASSERT_TRUE(wx_parse(j.c_str(), j.size(), w));
+    TEST_ASSERT_TRUE(w.day[1].poa_mj < 0);
+
+    for (int i = 0; i < WX_AZ_COUNT; i++) TEST_ASSERT_EQUAL_INT(i, wx_az_index(wx_az_deg(i)));
+    TEST_ASSERT_EQUAL_INT(-90, wx_az_deg(2));                                     // este
+    TEST_ASSERT_EQUAL_INT(90, wx_az_deg(6));                                      // oeste
+    TEST_ASSERT_EQUAL_INT(4, wx_az_index(-180));
+    TEST_ASSERT_EQUAL_INT(0, wx_az_index(20));
+    TEST_ASSERT_EQUAL_INT(0, wx_az_index(-20));
+    TEST_ASSERT_EQUAL_INT(7, wx_az_index(30));                                    // suroeste
+    TEST_ASSERT_EQUAL_INT(0, wx_az_deg(99));
+    int nl = 0;
+    for (const char* c = WX_AZ_OPTIONS; *c; c++) nl += *c == '\n';
+    TEST_ASSERT_EQUAL_INT(WX_AZ_COUNT - 1, nl);
 }
 
 // Búsqueda de localidad (geocodificador de Open-Meteo)
@@ -2331,6 +2383,7 @@ int main(int, char**) {
     RUN_TEST(test_mqtt_profile_select);
     RUN_TEST(test_weather_parse);
     RUN_TEST(test_weather_helpers);
+    RUN_TEST(test_weather_tilted);
     RUN_TEST(test_weather_geo);
     RUN_TEST(test_temp_monitor);
     RUN_TEST(test_daily_report_due);

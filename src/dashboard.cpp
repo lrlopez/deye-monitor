@@ -461,7 +461,7 @@ void dashboard_update_daily(const DailyStats& d)
     float est = -1;
     WxData w;
     if (d.pv_kwh >= 0.1f && weather_get(w) && w.day[0].valid)
-        est = wx_pv_estimate_kwh(w.day[0].rad_mj, Storage.loadWeatherConfig().kwp);
+        est = wx_pv_estimate_kwh(w.day[0], Storage.loadWeatherConfig().kwp);
     if (est >= 0.5f) snprintf(t, sizeof t, "%.1f de ~%.0f kWh", (double)d.pv_kwh, (double)est);
     else             snprintf(t, sizeof t, "Hoy %.1f kWh", (double)d.pv_kwh);
     lv_label_set_text(fl_solar_day, t);

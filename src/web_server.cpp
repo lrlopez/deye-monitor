@@ -2092,7 +2092,7 @@ h1{font-size:1.05rem;color:var(--accent);margin-bottom:14px;text-align:center}
          color:var(--accent);margin-bottom:12px}
 .row{display:flex;align-items:center;gap:8px;margin-bottom:9px}
 .lbl{min-width:140px;font-size:.8rem;color:var(--muted);flex-shrink:0}
-input[type=text],input[type=number]{background:#21262d;border:1px solid var(--border);
+input[type=text],input[type=number],select{background:#21262d;border:1px solid var(--border);
                  border-radius:6px;color:var(--white);padding:6px 10px;font-size:.85rem;flex:1}
 input[type=range]{flex:1;accent-color:var(--accent)}
 output{min-width:52px;font-size:.8rem;color:var(--white);font-family:monospace}
@@ -2358,9 +2358,27 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         server.sendContent("'></div><div class='row'><span class='lbl'>Placas (kWp)</span>"
             "<input type='text' name='wx_kwp' maxlength='5' placeholder='0' value='");
         if (wc.kwp > 0) { snprintf(b, sizeof(b), "%.1f", (double)wc.kwp); server.sendContent(b); }
-        server.sendContent("'></div>"
-            "<p class='info'>Con la potencia pico de las placas se estima la producci&oacute;n "
-            "del d&iacute;a a partir de la radiaci&oacute;n prevista (0: no estimar).</p></div>"
+        server.sendContent("'></div><div class='row'><span class='lbl'>Inclinaci&oacute;n (&deg;)</span>"
+            "<input type='number' name='wx_tilt' min='0' max='90' value='");
+        snprintf(b, sizeof(b), "%u", (unsigned)wc.tilt);
+        server.sendContent(b);
+        server.sendContent("'></div><div class='row'><span class='lbl'>Orientaci&oacute;n</span>"
+            "<select name='wx_az' style='flex:1'>");
+        {
+            const char* names = WX_AZ_OPTIONS;      // separados por '\n', como los quiere el desplegable de LVGL
+            for (int i = 0; i < WX_AZ_COUNT; i++) {
+                const int len = (int)strcspn(names, "\n");
+                char o[64];
+                snprintf(o, sizeof(o), "<option value='%d'%s>%.*s</option>", wx_az_deg(i),
+                         wx_az_deg(i) == wc.azimuth ? " selected" : "", len, names);
+                server.sendContent(o);
+                names += len + (names[len] ? 1 : 0);
+            }
+        }
+        server.sendContent("</select></div>"
+            "<p class='info'>Con la potencia pico de las placas, su inclinaci&oacute;n (0: tumbadas) y hacia d&oacute;nde "
+            "miran se estima la producci&oacute;n del d&iacute;a a partir de la radiaci&oacute;n prevista "
+            "(0 kWp: no estimar).</p></div>"
             "<script>"
             "function wxHand(){document.getElementById('wx_place').value='';"
             "document.getElementById('wx_pl').textContent='Coordenadas escritas a mano';}"
@@ -2605,6 +2623,8 @@ static void handle_admin_post() {
         wc.lat = wx_parse_coord(server.arg("wx_lat").c_str(), -90.f, 90.f, &v)   ? v : 0.f;
         wc.lon = wx_parse_coord(server.arg("wx_lon").c_str(), -180.f, 180.f, &v) ? v : 0.f;
         wc.kwp = wx_parse_coord(server.arg("wx_kwp").c_str(), 0.f, 100.f, &v)    ? v : 0.f;
+        if (wx_parse_coord(server.arg("wx_tilt").c_str(), 0.f, 90.f, &v)) wc.tilt = (uint8_t)lroundf(v);
+        if (server.hasArg("wx_az")) wc.azimuth = (int16_t)wx_az_deg(wx_az_index((int)server.arg("wx_az").toInt()));
         wx_utf8_copy(wc.place, sizeof wc.place, server.arg("wx_place").c_str());
         Storage.saveWeatherConfig(wc);
     }
@@ -2668,6 +2688,8 @@ static void handle_config_export() {
         doc["wx_lat"] = wc.lat;
         doc["wx_lon"] = wc.lon;
         doc["wx_kwp"] = wc.kwp;
+        doc["wx_tilt"] = wc.tilt;
+        doc["wx_az"] = wc.azimuth;
         doc["wx_place"] = (const char*)wc.place;
     }
     {
@@ -2817,6 +2839,8 @@ static void handle_config_import() {
             const float k = doc["wx_kwp"];
             if (k >= 0.f && k <= 100.f) wc.kwp = k;
         }
+        if (doc["wx_tilt"].is<int>()) wc.tilt = (uint8_t)clamp(doc["wx_tilt"], 0, 90);
+        if (doc["wx_az"].is<int>())   wc.azimuth = (int16_t)wx_az_deg(wx_az_index(doc["wx_az"].as<int>()));
         Storage.saveWeatherConfig(wc);
     }
 
@@ -3242,7 +3266,7 @@ static void handle_api_data() {
                     R"(%s{"code":%u,"text":"%s","tmax":%.1f,"tmin":%.1f,"rain_pct":%d,"rad_kwh_m2":%.2f,"pv_kwh":%.1f})",
                     i ? "," : "", (unsigned)dd.code, wx_text(dd.code), (double)dd.tmax, (double)dd.tmin,
                     dd.rain_pct, (double)(dd.rad_mj >= 0 ? dd.rad_mj / 3.6f : -1.f),
-                    (double)wx_pv_estimate_kwh(dd.rad_mj, kwp));
+                    (double)wx_pv_estimate_kwh(dd, kwp));
             }
             if (n > 0 && n < (int)sizeof(wx_json) - 3) strcat(wx_json, "]}");
             else strcpy(wx_json, "null");

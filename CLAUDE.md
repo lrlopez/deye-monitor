@@ -354,7 +354,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 
 ### Tiempo (opcional) — `weather.cpp`, `weather_ui.cpp`
 - Tarea `weather` (núcleo 0, `TUNE_WX_STACK` = 6 KiB): Open-Meteo por **HTTP** (`api.open-meteo.com:80`, sin TLS a propósito: RAM de la Sunton) cada `TUNE_WX_PERIOD_MS`; caduca a `TUNE_WX_STALE_MS`. Recarga al cambiar `Storage.weatherConfigVersion()`. **Nada en RAM interna por consulta**: el cuerpo se lee del socket (HTTP/1.0) a un búfer fijo en PSRAM y ArduinoJson usa un asignador de PSRAM (con String y el asignador por defecto fragmentaba la RAM interna cada 30 min). No consulta mientras `g_fw_tls_busy`/`g_ota_request`/`g_ota_active`. El log de cada consulta da la pila libre.
-- Lógica pura y probada: `weather_logic.h` (iconos WMO, colores, textos, estimación kWh = MJ/3,6 × kWp × 0,8) y `weather_parse.h` (ArduinoJson; aparte para que la UI y el simulador no dependan de ella).
+- Lógica pura y probada: `weather_logic.h` (iconos WMO, colores, textos, estimación kWh = MJ/3,6 × kWp × 0,8 con la radiación sobre el plano de las placas —`WxDay::poa_mj`, suma de la horaria `global_tilted_irradiance`, que Open-Meteo no da por días—; la horizontal, `rad_mj`, solo de respaldo: en invierno se queda casi en la mitad) y `weather_parse.h` (ArduinoJson; aparte para que la UI y el simulador no dependan de ella).
 - UI: insignia en la barra del panel (al tocarla, `weather_popup_open()` en `lv_layer_top()`; la hora de la muestra pasa a «Act. HH:MM» tras el reloj y se oculta si no cabe) y en el reloj en reposo. Fuentes `lv_font_wx_<N>` (iconos Font Awesome 5 + «°», el resto por `fallback` a Montserrat N; la de 72 lleva sus cifras) generadas con `tools/fonts/gen_weather_fonts.sh`.
 - Ajustes: Configuración → Tiempo y `/admin`; van en la copia de configuración, con el nombre de la localidad (`WeatherConfig::place`, NVS `wx_place`; se borra al escribir las coordenadas a mano). Búsqueda de localidad: en la web la hace el navegador; en la pantalla, `weather_geo.cpp` (tarea breve `wx_geo`, `TUNE_WX_GEO_STACK`, HTTP a `geocoding-api.open-meteo.com:80`, cuerpo y JSON en PSRAM; `wx_geo_parse()` en `weather_geo_parse.h` y ruta/nombres en `weather_logic.h`, probados en nativo).
 
@@ -460,6 +460,7 @@ Un mensaje solo sale de su cola cuando se ha enviado (`xQueuePeek` + `send_or_re
 | `p0`..`p7`, `active` (namespace `prof`) | Bytes/Char | Perfiles del inversor y el último aplicado |
 | `mq_prof` | Bool | Home Assistant puede cambiar el perfil del inversor (MQTT) |
 | `wx_on`, `wx_lat`, `wx_lon`, `wx_kwp` | Bool/Float | Tiempo: activado, coordenadas y kWp de las placas |
+| `wx_tilt`, `wx_az` | UChar/Short | Placas: inclinación (0-90, 30 por defecto) y orientación en grados de Open-Meteo (0 = sur, -90 = este), uno de ocho rumbos |
 | `wx_place` | String | Localidad elegida en la búsqueda (vacía o ausente: coordenadas a mano) |
 
 ---

@@ -121,7 +121,7 @@ static void pop_day(lv_obj_t* parent, const char* title, const WxDay& d, float k
         snprintf(t, sizeof t, "Lluvia: %d %%", d.rain_pct);
         pop_label(c, &FONT_SMALL, d.rain_pct >= 50 ? C_RUN : C_MUTED2, t);
     }
-    const float kwh = wx_pv_estimate_kwh(d.rad_mj, kwp);
+    const float kwh = wx_pv_estimate_kwh(d, kwp);
     if (kwh >= 0) {
         snprintf(t, sizeof t, LV_SYMBOL_CHARGE " Solar: ~%.1f kWh", (double)kwh);
         pop_label(c, &FONT_SMALL, C_WARN, t);

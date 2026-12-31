@@ -34,7 +34,8 @@ struct WxDay {
     uint8_t code = 0;
     float   tmax = 0, tmin = 0;
     int     rain_pct = -1;      // probabilidad máxima de lluvia; -1 = sin dato
-    float   rad_mj = -1;        // radiación de onda corta del día (MJ/m²); <0 = sin dato
+    float   rad_mj = -1;        // radiación de onda corta del día sobre suelo horizontal (MJ/m²); <0 = sin dato
+    float   poa_mj = -1;        // la misma, sobre el plano de las placas (inclinación y orientación); <0 = sin dato
 };
 
 struct WxData {
@@ -63,12 +64,32 @@ inline bool wx_parse_coord(const char* s, float lo, float hi, float* out) {
     return true;
 }
 
-inline int wx_build_path(char* out, size_t n, float lat, float lon) {
+// ── Plano de las placas ──
+// Inclinación en grados (0 = tumbadas, 90 = verticales) y orientación como la pide Open-Meteo: 0 = sur,
+// -90 = este, 90 = oeste, 180 = norte. En los ajustes se elige entre ocho rumbos.
+#define WX_TILT_DEFAULT 30      // lo habitual en un tejado; sin configurar se supone 30° al sur
+#define WX_AZ_COUNT     8
+#define WX_AZ_OPTIONS   "Sur\nSureste\nEste\nNoreste\nNorte\nNoroeste\nOeste\nSuroeste"
+
+inline int wx_az_deg(int idx) {
+    static const int16_t kDeg[WX_AZ_COUNT] = {0, -45, -90, -135, 180, 135, 90, 45};
+    return (idx >= 0 && idx < WX_AZ_COUNT) ? kDeg[idx] : 0;
+}
+
+// Rumbo más cercano a unos grados cualesquiera (p. ej. de una copia editada a mano)
+inline int wx_az_index(int deg) {
+    int d = (-deg) % 360;                 // la lista gira de sur a este: grados negativos de Open-Meteo
+    if (d < 0) d += 360;
+    return ((d + 22) / 45) % WX_AZ_COUNT;
+}
+
+inline int wx_build_path(char* out, size_t n, float lat, float lon, int tilt, int azimuth) {
     return snprintf(out, n,
         "/v1/forecast?latitude=%.4f&longitude=%.4f"
         "&current=temperature_2m,weather_code,is_day"
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,shortwave_radiation_sum"
-        "&timezone=auto&forecast_days=2", (double)lat, (double)lon);
+        "&hourly=global_tilted_irradiance&tilt=%d&azimuth=%d"
+        "&timezone=auto&forecast_days=2", (double)lat, (double)lon, tilt, azimuth);
 }
 
 // Icono para un código WMO (de día o de noche)
@@ -130,6 +151,11 @@ static const float WX_PERFORMANCE_RATIO = 0.8f;
 inline float wx_pv_estimate_kwh(float rad_mj, float kwp) {
     if (rad_mj < 0 || !(kwp > 0)) return -1;
     return rad_mj / 3.6f * kwp * WX_PERFORMANCE_RATIO;
+}
+// La radiación que cuenta es la que llega a las placas: en invierno, con el sol bajo, unas placas inclinadas
+// al sur reciben en un día despejado casi el doble que el suelo. La horizontal queda solo de respaldo.
+inline float wx_pv_estimate_kwh(const WxDay& d, float kwp) {
+    return wx_pv_estimate_kwh(d.poa_mj >= 0 ? d.poa_mj : d.rad_mj, kwp);
 }
 
 // Temperatura redondeada a grados enteros (sin «-0»)

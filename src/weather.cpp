@@ -46,12 +46,12 @@ PsramJsonAllocator s_json_alloc;
 char* s_body = nullptr;                 // respuesta, en PSRAM (reservada una vez)
 }  // namespace
 
-static bool fetch(float lat, float lon) {
+static bool fetch(const WeatherConfig& cfg) {
     if (!s_body) s_body = (char*)heap_caps_malloc(TUNE_WX_BODY_MAX + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_body) s_body = (char*)malloc(TUNE_WX_BODY_MAX + 1);     // sin PSRAM
     if (!s_body) return false;
-    char path[320];
-    wx_build_path(path, sizeof path, lat, lon);
+    char path[400];
+    wx_build_path(path, sizeof path, cfg.lat, cfg.lon, cfg.tilt, cfg.azimuth);
     WiFiClient net;
     HTTPClient http;
     http.setTimeout(8000);
@@ -100,6 +100,8 @@ static bool fetch(float lat, float lon) {
         xSemaphoreGive(s_mx);
     }
     s_seq++;
+    APP_LOGI("Tiempo", "Radiaci\xC3\xB3n de hoy: %.1f MJ/m2 en horizontal, %.1f en las placas (%d grados, azimut %d)",
+             (double)d.day[0].rad_mj, (double)d.day[0].poa_mj, (int)cfg.tilt, (int)cfg.azimuth);
     APP_LOGI("Tiempo", "%.1f grados, c\xC3\xB3\x64igo WMO %u (%u bytes, pila libre %u B)", (double)d.temp,
              (unsigned)d.code, (unsigned)len, (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     return true;
@@ -127,7 +129,7 @@ static void weather_task(void*) {
         const uint32_t now = millis();
         if (usable && (s_force || next_ms == 0 || (int32_t)(now - next_ms) >= 0)) {
             s_force = false;
-            const bool ok = fetch(cfg.lat, cfg.lon);
+            const bool ok = fetch(cfg);
             next_ms = (now + (ok ? TUNE_WX_PERIOD_MS : TUNE_WX_RETRY_MS)) | 1;
         }
         vTaskDelay(pdMS_TO_TICKS(1000));

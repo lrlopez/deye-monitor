@@ -118,7 +118,7 @@
   #define TUNE_WX_STACK              6144  // B de pila de la tarea del tiempo (RAM interna); HTTP sin TLS
 #endif
 #ifndef TUNE_WX_BODY_MAX
-  #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~1 KiB)
+  #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~2 KiB)
 #endif
 // ── Sonda interior (SHT40, indoor_sensor.cpp) ─────────────────────────────
 #ifndef TUNE_INDOOR_PERIOD_MS

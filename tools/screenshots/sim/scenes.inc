@@ -338,7 +338,12 @@ static void build_scene(const char* name, lv_obj_t* scr) {
         config_screen_init(scr);
         click_label(scr, ti[atoi(name + 4)]);
         run(300);
-        if (strchr(name, 'b')) { lv_obj_scroll_to_y(cfg_body(scr), 10000, LV_ANIM_OFF); run(300); }   // cfgsNb: parte final
+        if (strchr(name + 4, 'b')) { lv_obj_scroll_to_y(cfg_body(scr), 10000, LV_ANIM_OFF); run(300); }   // cfgsNb: parte final
+        if (strchr(name + 4, 'd')) {                        // cfgsNbd: con el desplegable de la sección abierto
+            lv_obj_t* l = find_label(scr, "Orientaci\xC3\xB3n");   // (solo Tiempo)
+            lv_obj_t* dd = l ? find_dropdown(lv_obj_get_parent(l)) : nullptr;
+            if (dd) { lv_dropdown_open(dd); run(300); }
+        }
         g_now_ms += 6000; config_screen_tick(); run(100);   // IP y señal WiFi del refresco periódico
     }
     else if (!strncmp(name, "batt_", 5)) {              // «Batería»: batt_info (parte inferior) / batt_none (sin leer) / batt_dayoff

@@ -276,6 +276,9 @@ WeatherConfig StorageManager::loadWeatherConfig() {
     c.lat     = p.getFloat("wx_lat", 0);
     c.lon     = p.getFloat("wx_lon", 0);
     c.kwp     = p.getFloat("wx_kwp", 0);
+    c.tilt    = p.getUChar("wx_tilt", WX_TILT_DEFAULT);
+    if (c.tilt > 90) c.tilt = WX_TILT_DEFAULT;
+    c.azimuth = (int16_t)wx_az_deg(wx_az_index(p.getShort("wx_az", 0)));
     strlcpy(c.place, nvs_str(p, "wx_place", "").c_str(), sizeof(c.place));
     if (!wx_place_valid(c.place)) c.place[0] = '\0';   // basura de una copia de la 4.12.0: quedan las coordenadas
     p.end();
@@ -285,6 +288,7 @@ WeatherConfig StorageManager::loadWeatherConfig() {
 void StorageManager::saveWeatherConfig(const WeatherConfig& c) {
     const WeatherConfig o = loadWeatherConfig();
     if (o.enabled == c.enabled && o.lat == c.lat && o.lon == c.lon && o.kwp == c.kwp &&
+        o.tilt == c.tilt && o.azimuth == c.azimuth &&
         !strcmp(o.place, c.place)) return;
     Preferences p;
     p.begin(NS_CFG, false);
@@ -292,6 +296,8 @@ void StorageManager::saveWeatherConfig(const WeatherConfig& c) {
     p.putFloat("wx_lat", c.lat);
     p.putFloat("wx_lon", c.lon);
     p.putFloat("wx_kwp", c.kwp);
+    p.putUChar("wx_tilt", c.tilt);
+    p.putShort("wx_az", c.azimuth);
     if (c.place[0]) p.putString("wx_place", c.place); else p.remove("wx_place");
     p.end();
     _wx_ver++;

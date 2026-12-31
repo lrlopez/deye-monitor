@@ -154,6 +154,10 @@ sin registro.
 | **Localidad** y **Buscar** | Escribe el nombre de tu pueblo o ciudad y pulsa **Buscar** (o la tecla ✓ del teclado). El equipo consulta el buscador de Open-Meteo y muestra hasta seis resultados con su provincia o región y su país; **toca el tuyo** para rellenar la latitud y la longitud (también marca *Mostrar el tiempo*). La localidad elegida se ve en el propio campo y debajo, en verde; para cambiarla, toca el campo y escribe otra. |
 | **Latitud** y **Longitud** | Dónde consultar el tiempo, en grados con punto decimal (p. ej. 40.4168 y -3.7038). Las rellena la búsqueda, pero también se pueden escribir a mano; en ese caso la sección indica «Coordenadas escritas a mano». |
 | **Placas kWp** | Potencia pico de tus placas, para estimar la producción del día. Con 0 no se estima. |
+| **Inclinación** | Grados de inclinación de las placas: 0 si están tumbadas, 90 si están en vertical. Si no lo sabes, deja 30, lo habitual en un tejado. |
+| **Orientación** | Hacia dónde miran las placas. Si están repartidas en dos orientaciones, elige la que más placas tenga: la estimación será menos precisa. |
+
+![Potencia, inclinación y orientación de las placas](img/config-tiempo-placas.png)
 
 ![Resultados de la búsqueda de localidad](img/config-tiempo-busqueda.png)
 

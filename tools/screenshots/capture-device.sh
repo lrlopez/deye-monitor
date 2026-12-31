@@ -57,6 +57,7 @@ shot ctl_peak control-limite-red;       shot ctl_peak_review control-limite-red-
 shot ctl_pick_w control-selector
 shot wx_dash pantalla-tiempo;            shot wx_popup pantalla-prevision
 shot wx_clock pantalla-reloj-tiempo;     shot wx_search config-tiempo-busqueda
+shot cfgs4b config-tiempo-placas
 shot in_wx_clock pantalla-reloj-interior
 for n in welcome:0 wifi:wifi pass:clave badpass:clave-mal logsearch:buscando log1:inversor log2:varios lognone:nada \
          serial:serie web:web sum:resumen; do shot wiz_${n%%:*} asistente-${n#*:}; done

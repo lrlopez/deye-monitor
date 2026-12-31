@@ -84,13 +84,13 @@ latitud y la longitud de tu casa); también desde la [web de administración](08
 
 Al tocar el icono se abre la **previsión de hoy y mañana**: máxima y mínima, probabilidad de lluvia y,
 si indicaste la potencia de tus placas (kWp), la **producción solar estimada** del día a partir de la
-radiación prevista (en otro caso, la radiación en kWh/m²). Un toque en cualquier punto la cierra.
+radiación prevista sobre las placas, según su inclinación y orientación (en otro caso, la radiación en kWh/m²). Un toque en cualquier punto la cierra.
 
 ![Previsión de hoy y mañana](img/pantalla-prevision.png)
 
 Los datos son de [Open-Meteo](https://open-meteo.com/) (gratis y sin registro) y se actualizan cada
 30 minutos. La estimación de producción es orientativa: supone un 80 % de rendimiento y no tiene en
-cuenta la orientación ni las sombras. Si el equipo pasa más de 3 horas sin poder consultarlos, o
+cuenta las sombras ni la producción que recorte el inversor. Si el equipo pasa más de 3 horas sin poder consultarlos, o
 mientras se muestra el aviso de datos obsoletos, el tiempo se oculta.
 
 ## Temperatura y humedad interiores {#sonda-interior}

@@ -222,6 +222,8 @@ static lv_obj_t*  s_cb_wx       = nullptr;    // "Mostrar el tiempo"
 static lv_obj_t*  s_ta_wx_lat   = nullptr;
 static lv_obj_t*  s_ta_wx_lon   = nullptr;
 static lv_obj_t*  s_ta_wx_kwp   = nullptr;
+static lv_obj_t*  s_ta_wx_tilt  = nullptr;    // inclinación de las placas
+static lv_obj_t*  s_dd_wx_az    = nullptr;    // orientación (rumbos de WX_AZ_OPTIONS)
 static lv_obj_t*  s_ta_wx_q     = nullptr;    // localidad a buscar
 static lv_obj_t*  s_btn_wx_q    = nullptr;
 static lv_obj_t*  s_lbl_wx_st   = nullptr;    // «Buscando...», «Sin resultados», localidad elegida
@@ -233,6 +235,7 @@ static uint32_t   s_wx_seq      = 0;          // última búsqueda ya pintada
 static bool valid_wx_lat(const char* s) { float v; return !*s || wx_parse_coord(s, -90.f, 90.f, &v); }
 static bool valid_wx_lon(const char* s) { float v; return !*s || wx_parse_coord(s, -180.f, 180.f, &v); }
 static bool valid_wx_kwp(const char* s) { float v; return !*s || wx_parse_coord(s, 0.f, 100.f, &v); }
+static bool valid_wx_tilt(const char* s) { float v; return !*s || wx_parse_coord(s, 0.f, 90.f, &v); }
 static void       show_section(int idx);      // definida más abajo (la usa save_btn_cb)
 static int        section_of(lv_obj_t* obj);
 static void       show_menu();
@@ -706,6 +709,8 @@ static void populate() {
     lv_textarea_set_text(s_ta_wx_lon, b);
     if (wc.kwp > 0) snprintf(b, sizeof b, "%.1f", (double)wc.kwp); else b[0] = '\0';
     lv_textarea_set_text(s_ta_wx_kwp, b);
+    set_num(s_ta_wx_tilt, wc.tilt);
+    lv_dropdown_set_selected(s_dd_wx_az, (uint32_t)wx_az_index(wc.azimuth));
     s_wx_setting = false;
     strlcpy(s_wx_place, wc.place, sizeof s_wx_place);
     ui_flag_on(s_wx_list, LV_OBJ_FLAG_HIDDEN);
@@ -985,6 +990,8 @@ static void save_btn_cb(lv_event_t* /*e*/) {
         wc.lat = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lat), -90.f, 90.f, &v)   ? v : 0.f;
         wc.lon = wx_parse_coord(lv_textarea_get_text(s_ta_wx_lon), -180.f, 180.f, &v) ? v : 0.f;
         wc.kwp = wx_parse_coord(lv_textarea_get_text(s_ta_wx_kwp), 0.f, 100.f, &v)    ? v : 0.f;
+        wc.tilt = wx_parse_coord(lv_textarea_get_text(s_ta_wx_tilt), 0.f, 90.f, &v) ? (uint8_t)lroundf(v) : WX_TILT_DEFAULT;
+        wc.azimuth = (int16_t)wx_az_deg((int)lv_dropdown_get_selected(s_dd_wx_az));
         strlcpy(wc.place, s_wx_place, sizeof wc.place);
         wx_no_coords = wc.enabled && !wx_valid_coords(wc.lat, wc.lon);
         Storage.saveWeatherConfig(wc);   // no escribe si no cambia; el hilo del tiempo ve la versión nueva
@@ -1565,6 +1572,8 @@ static void wx_coord_edit_cb(lv_event_t*) {
     wx_status_idle();
 }
 
+static lv_obj_t* style_dropdown(lv_obj_t* dd);
+
 static void build_weather_section(lv_obj_t* body) {
     lv_obj_t* sec = make_section(body);
     s_sec[SEC_WX] = sec;
@@ -1603,8 +1612,16 @@ static void build_weather_section(lv_obj_t* body) {
     lv_obj_add_event_cb(s_ta_wx_lon, wx_coord_edit_cb, LV_EVENT_VALUE_CHANGED, nullptr);
     s_ta_wx_kwp = field_row(sec, "Placas kWp", SX(110), false, "0", 9);
     add_rule(s_ta_wx_kwp, valid_wx_kwp, "kWp: potencia pico de las placas, entre 0 y 100 (ej. 6.5)", "0123456789.");
-    help_row(sec, "Con los kWp de las placas se estima la producci\xC3\xB3n solar del d\xC3\xAD\x61 (0: no estimar). "
-                  "Los datos son de Open-Meteo.");
+    s_ta_wx_tilt = field_row(sec, "Inclinaci\xC3\xB3n", SX(110), false, "30", 2);
+    add_rule(s_ta_wx_tilt, valid_wx_tilt, "Inclinaci\xC3\xB3n de las placas: de 0 (tumbadas) a 90 grados (verticales)", "0123456789");
+    lv_obj_t* az = sec_row(sec, CFG_FIELD_H);
+    row_label(az, "Orientaci\xC3\xB3n");
+    s_dd_wx_az = style_dropdown(lv_dropdown_create(az));
+    lv_dropdown_set_options(s_dd_wx_az, WX_AZ_OPTIONS);
+    lv_obj_set_pos(s_dd_wx_az, CFG_LBL_W, 0);
+    lv_obj_set_size(s_dd_wx_az, SX(110), CFG_FIELD_H);
+    help_row(sec, "Con los kWp de las placas, su inclinaci\xC3\xB3n en grados y hacia d\xC3\xB3nde miran se estima la "
+                  "producci\xC3\xB3n solar del d\xC3\xAD\x61 (0 kWp: no estimar). Los datos son de Open-Meteo.");
 }
 
 // ═════════════════════════════════════════════════════════════════════════
