@@ -687,7 +687,8 @@ void TelegramBot::task(void* pv) {
     YieldingSecureClient client;
     client.setCACert(TELEGRAM_ROOT_CA);
 
-    UniversalTelegramBot bot(self->_token, client);
+    String bot_token = self->_token;
+    UniversalTelegramBot bot(bot_token, client);
 
     // Registrar comandos en BotFather solo cuando la lista cambia (evita TLS en cada boot).
     // Se compara un hash del JSON: al añadir o editar un comando se vuelve a registrar solo.
@@ -741,7 +742,13 @@ void TelegramBot::task(void* pv) {
         if (self->_cred_changed) {          // credenciales cambiadas desde la pantalla o la web
             self->_cred_changed = false;
             client.stop();
-            bot.updateToken(self->_token);
+            if (bot_token != self->_token) {
+                bot_token = self->_token;
+                bot.updateToken(bot_token);
+                bot.last_message_received = 0;   // la numeración de los mensajes es propia de cada bot
+            }
+            alert_retry = SendRetry();      // los fallos eran de las credenciales anteriores
+            msg_retry   = SendRetry();
         }
 
         // Sin conexión, los avisos y las respuestas esperan en su cola
