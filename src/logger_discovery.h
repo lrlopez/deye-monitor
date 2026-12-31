@@ -15,7 +15,9 @@
 
 // Solo la parte UDP: rellena ips[0..n-1] (16 bytes cada una) con las IP que
 // responden (sin repetidas) y devuelve n (<= max). Sin verificar.
-int logger_scan(char (*ips)[16], int max);
+// `passes`: barridos TCP si nadie contesta al UDP. `cancel` (opcional): se consulta a menudo; true = dejarlo.
+#define LOGGER_SCAN_PASSES 3        // ~11 s cada uno en una red /24, más ~7 s si hay equipos que callan
+int logger_scan(char (*ips)[16], int max, int passes = LOGGER_SCAN_PASSES, bool (*cancel)() = nullptr);
 
 // true si `ip` contesta una lectura Modbus real firmada con `serial`.
 bool logger_verify(const char* ip, uint32_t serial, uint8_t unit_id);
@@ -47,4 +49,6 @@ void logger_probe(const char* ip, uint32_t serial_hint, uint8_t unit_id, LoggerF
 
 // Escaneo + verificación con el serie configurado (redescubrimiento automático).
 // Devuelve true y rellena ip_out (>= 16 bytes) si encuentra el logger.
-bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size);
+// Un solo barrido, porque la tarea del inversor espera a que acabe, y se deja en cuanto `cancel` da true.
+bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size, bool (*cancel)() = nullptr);
+bool logger_discover_running();

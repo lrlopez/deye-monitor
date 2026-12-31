@@ -105,7 +105,8 @@ static void maybe_rediscover_logger(uint16_t consecutive_failures) {
     s_last_ms = millis();
 
     char found_ip[16];
-    if (!logger_discover(g_cfg.logger_serial, MODBUS_UNIT_ID, found_ip, sizeof(found_ip))) return;
+    if (!logger_discover(g_cfg.logger_serial, MODBUS_UNIT_ID, found_ip, sizeof(found_ip),
+                         logger_search_running)) return;   // la búsqueda de la pantalla tiene preferencia
     if (strcmp(found_ip, g_cfg.logger_ip) == 0) return;
 
     APP_LOGI("Discovery", "IP del logger: %s -> %s (guardada)", g_cfg.logger_ip, found_ip);

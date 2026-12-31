@@ -13,6 +13,8 @@ static struct {
 } s_job;                                // la tarea escribe; el hilo LVGL solo lee con `done`
 
 static void search_task(void*) {
+    // El redescubrimiento automático se retira al ver esta búsqueda: esperar a que suelte los sockets y el stick
+    for (int i = 0; i < 200 && logger_discover_running(); i++) vTaskDelay(pdMS_TO_TICKS(50));
     char ips[LOGGER_SEARCH_MAX][16];
     int n = 1;
     if (s_job.ip[0]) strlcpy(ips[0], s_job.ip, sizeof(ips[0]));

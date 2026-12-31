@@ -28,7 +28,6 @@ static const int      TCP_BATCH        = 6;
 // conexión hasta pasados segundos. Por eso se insiste en las direcciones que existen (responden al ARP) y
 // callan en el puerto y, si no sale nada, se repite el barrido.
 static const uint32_t TCP_WAIT_MS      = 250;
-static const int      TCP_PASSES       = 3;        // ~11 s cada uno en una red /24
 static const int      SILENT_MAX       = 12;
 static const int      SILENT_TRIES     = 6;
 static const uint32_t SILENT_WAIT_MS   = 400;
@@ -109,8 +108,10 @@ static void add_ip(char (*ips)[16], int* n, int max, uint32_t host) {
              (unsigned)((host >> 8) & 255), (unsigned)(host & 255));
 }
 
+static bool cancelled(bool (*cancel)()) { return cancel && cancel(); }
+
 // Devuelve cuántas IP de la subred local aceptan una conexión TCP al puerto del logger (<= max).
-static int logger_scan_tcp(char (*ips)[16], int max) {
+static int logger_scan_tcp(char (*ips)[16], int max, bool (*cancel)()) {
     const uint32_t self = ntohl((uint32_t)WiFi.localIP());
     uint32_t first, last;
     if (!solarman_scan_range(self, ntohl((uint32_t)WiFi.subnetMask()), &first, &last)) return 0;
@@ -118,7 +119,7 @@ static int logger_scan_tcp(char (*ips)[16], int max) {
     int n = 0, n_silent = 0;
     uint32_t silent[SILENT_MAX];
     uint32_t h = first;
-    while (h <= last && n < max) {
+    while (h <= last && n < max && !cancelled(cancel)) {
         uint32_t hosts[TCP_BATCH];
         TcpProbe res[TCP_BATCH];
         bool alive[TCP_BATCH];
@@ -137,7 +138,7 @@ static int logger_scan_tcp(char (*ips)[16], int max) {
     if (n > 0 || n_silent == 0) return n;
 
     APP_LOGI("Discovery", "%d equipo(s) sin respuesta en el puerto %u: se insiste", n_silent, (unsigned)LOGGER_PORT);
-    for (int t = 0; t < SILENT_TRIES && n == 0; t++) {
+    for (int t = 0; t < SILENT_TRIES && n == 0 && !cancelled(cancel); t++) {
         vTaskDelay(pdMS_TO_TICKS(SILENT_PAUSE_MS));
         for (int b = 0; b < n_silent; b += TCP_BATCH) {
             TcpProbe res[TCP_BATCH];
@@ -150,7 +151,7 @@ static int logger_scan_tcp(char (*ips)[16], int max) {
     return n;
 }
 
-int logger_scan(char (*ips)[16], int max) {
+int logger_scan(char (*ips)[16], int max, int passes, bool (*cancel)()) {
     int n = 0;
     WiFiUDP udp;
     if (!udp.begin(DISCOVERY_LOCAL)) {
@@ -167,7 +168,7 @@ int logger_scan(char (*ips)[16], int max) {
     }
 
     uint32_t t0 = millis();
-    while (millis() - t0 < DISCOVERY_WAIT_MS && n < max) {
+    while (millis() - t0 < DISCOVERY_WAIT_MS && n < max && !cancelled(cancel)) {
         int len = udp.parsePacket();
         if (len <= 0) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
         char buf[64];
@@ -188,9 +189,9 @@ int logger_scan(char (*ips)[16], int max) {
     DBGSERIAL.printf("[Discovery] UDP: %d candidato(s)\n", n);
     if (n == 0) {
         // Hay loggers que no contestan al UDP (comprobado con un LSW-3 real): buscar el puerto 8899 abierto
-        for (int pass = 1; pass <= TCP_PASSES && n == 0 && WiFi.status() == WL_CONNECTED; pass++) {
-            n = logger_scan_tcp(ips, max);
-            APP_LOGI("Discovery", "Barrido TCP %u (%d de %d): %d candidato(s)", (unsigned)LOGGER_PORT, pass, TCP_PASSES, n);
+        for (int pass = 1; pass <= passes && n == 0 && WiFi.status() == WL_CONNECTED && !cancelled(cancel); pass++) {
+            n = logger_scan_tcp(ips, max, cancel);
+            APP_LOGI("Discovery", "Barrido TCP %u (%d de %d): %d candidato(s)", (unsigned)LOGGER_PORT, pass, passes, n);
         }
     }
     return n;
@@ -257,14 +258,14 @@ void logger_probe(const char* ip, uint32_t serial_hint, uint8_t unit_id, LoggerF
     try_serial(found);
 }
 
-bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size) {
+static bool discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size, bool (*cancel)()) {
     if (serial == 0 || ip_out_size < 16) return false;
 
     char cand[MAX_CANDIDATES][16];
-    const int n_cand = logger_scan(cand, MAX_CANDIDATES);
+    const int n_cand = logger_scan(cand, MAX_CANDIDATES, 1, cancel);
 
     // Verificar cada candidato con una lectura real firmada con nuestro nº de serie
-    for (int i = 0; i < n_cand; i++) {
+    for (int i = 0; i < n_cand && !cancelled(cancel); i++) {
         if (logger_verify(cand[i], serial, unit_id)) {
             strncpy(ip_out, cand[i], ip_out_size - 1);
             ip_out[ip_out_size - 1] = '\0';
@@ -273,4 +274,14 @@ bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_o
         }
     }
     return false;
+}
+
+static volatile bool s_discovering = false;
+bool logger_discover_running() { return s_discovering; }
+
+bool logger_discover(uint32_t serial, uint8_t unit_id, char* ip_out, size_t ip_out_size, bool (*cancel)()) {
+    s_discovering = true;          // antes de mirar `cancel`: así una de las dos búsquedas ve siempre a la otra
+    const bool ok = !cancelled(cancel) && discover(serial, unit_id, ip_out, ip_out_size, cancel);
+    s_discovering = false;
+    return ok;
 }
