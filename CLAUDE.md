@@ -347,7 +347,7 @@ Indicador de posición: puntos de paginación en el borde inferior.
 
 ### Asistente de primer arranque — `setup_wizard.cpp`
 - Capa en `lv_layer_top()`: el cuerpo se reconstruye entero (`render()`) y encima van la capa de escribir un dato (`entry_*`) y la de espera (`busy_*`). `tick_cb` (200 ms) sigue la búsqueda de redes, la conexión y la del datalogger. No guarda nada hasta el final.
-- Conexión: `WifiAttempt` (`wifi_attempt.h`, puro y probado) decide reintentos y motivo del fallo con los avisos `STA_DISCONNECTED`; mientras dura, la reconexión automática va desactivada.
+- Conexión: `WifiAttempt` (`wifi_attempt.h`, puro y probado) decide reintentos y motivo del fallo con los avisos `STA_DISCONNECTED`; mientras dura, la reconexión automática va desactivada. La desconexión propia (`ASSOC_LEAVE`) llega con retraso y no es un fallo: reintentar enseguida por ella cortaba la conexión nueva (solo se repite a los `WIFI_ATTEMPT_OWN_MS`).
 - Datalogger: `logger_search.h/.cpp` (tarea única, compartida con Configuración → Inversor) → `logger_scan()` + `logger_probe()`. **El número de serie no hace falta**: el stick rechaza una lectura firmada con el serie 0, pero contesta con el suyo en la cabecera (`logger_read_serial()`, visto en un LSW-3 real).
 - Teclado propio con fila de cifras en los modos `USER_1/USER_2` (los mapas de LVGL son globales: no tocar los normales).
 - El reloj en reposo no sale con el asistente abierto ni sin hora: `FONT_CLOCK` solo tiene cifras y «:».

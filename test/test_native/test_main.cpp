@@ -221,6 +221,16 @@ void test_wifi_attempt_wrong_password() {
     TEST_ASSERT_EQUAL(WF_PASSWORD, a.fail);
 }
 
+void test_wifi_attempt_ignores_own_disconnect() {
+    WifiAttempt a;
+    a.start(1000);
+    a.on_disconnect(8);                 // la de la red anterior, que llega ya empezado el intento
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(1000 + WIFI_ATTEMPT_RETRY_MS));
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(1000 + 5 * WIFI_ATTEMPT_RETRY_MS));
+    a.on_disconnect(2);                 // un fallo de verdad sí se reintenta
+    TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(1000 + 6 * WIFI_ATTEMPT_RETRY_MS));
+}
+
 void test_wifi_attempt_not_found_and_timeout() {
     WifiAttempt a;
     a.start(0);
@@ -234,7 +244,8 @@ void test_wifi_attempt_not_found_and_timeout() {
     TEST_ASSERT_EQUAL(WF_NONE, a.fail);
     a.on_disconnect(8);                                    // corte de la red anterior: no cuenta como fallo
     a.on_disconnect(8);
-    TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(t0 + 2000));
+    TEST_ASSERT_EQUAL(WA_WAIT, a.tick(t0 + 2000));         // ni corta la conexión nueva
+    TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(t0 + WIFI_ATTEMPT_OWN_MS));
     TEST_ASSERT_EQUAL(WA_WAIT, a.tick(t0 + WIFI_ATTEMPT_MAX_MS - 1));
     TEST_ASSERT_EQUAL(WA_FAIL, a.tick(t0 + WIFI_ATTEMPT_MAX_MS));
     TEST_ASSERT_EQUAL(WF_TIMEOUT, a.fail);
@@ -2372,6 +2383,7 @@ int main(int, char**) {
     RUN_TEST(test_frame_serial);
     RUN_TEST(test_wifi_attempt_wrong_password);
     RUN_TEST(test_wifi_attempt_not_found_and_timeout);
+    RUN_TEST(test_wifi_attempt_ignores_own_disconnect);
     RUN_TEST(test_daily_block_fits_buffer);
     RUN_TEST(test_fw_version_parse);
     RUN_TEST(test_fw_is_newer);
