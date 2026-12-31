@@ -162,7 +162,7 @@ static void bench_phase(const char *nombre, uint8_t *buf, uint32_t dur_ms)
         f.close();
     }
     const uint32_t ms = millis() - t0;
-    APP_LOGI("RGBBENCH", "%s: %u KB, fotogramas=%u (%.1f/s) incompletos=%u underflow=%u pausa max=%.2f ms",
+    APP_LOGI("RGBBENCH", "%s: %u KiB, fotogramas=%u (%.1f/s) incompletos=%u underflow=%u pausa max=%.2f ms",
              nombre, (unsigned)(total / 1024), (unsigned)s_frames, s_frames * 1000.0f / ms,
              (unsigned)s_incompletos, (unsigned)s_underflows, s_max_gap_cc / (getCpuFrequencyMhz() * 1000.0f));
 }

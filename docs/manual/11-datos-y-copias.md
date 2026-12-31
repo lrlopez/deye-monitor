@@ -13,7 +13,7 @@ servidor. Este capítulo explica qué guarda, cuánto, y cómo sacarlo, copiarlo
 
 El historial cubre **730 días (dos años)**. Pasado ese tiempo, los datos más antiguos se **sobrescriben
 automáticamente** con los nuevos (es un registro circular): nunca se llena ni deja de grabar. Ocupa
-alrededor de 3,9 MB de los 8 MB reservados; si el espacio libre llegara a bajar del 10 % (algo
+alrededor de 3,8 MiB de los 8 MiB reservados; si el espacio libre llegara a bajar del 10 % (algo
 anómalo), el equipo te avisa por pantalla y por Telegram.
 
 Los datos **sobreviven a reinicios y cortes de luz**. Si el equipo estuvo apagado un rato, al

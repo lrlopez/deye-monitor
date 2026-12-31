@@ -83,7 +83,7 @@ bool ppa_rotate_init(uint16_t *scratch, uint32_t src_w, uint32_t src_h)
 
     s_dst = (uint16_t *)heap_caps_aligned_alloc(PPA_LINE, s_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_dst) {
-        APP_LOGW("PPA", "rotación hardware desactivada: sin PSRAM para el búfer de %u KB", (unsigned)(s_bytes / 1024));
+        APP_LOGW("PPA", "rotación hardware desactivada: sin PSRAM para el búfer de %u KiB", (unsigned)(s_bytes / 1024));
         return false;
     }
 

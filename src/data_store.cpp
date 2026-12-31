@@ -163,7 +163,7 @@ bool DataStore::begin() {
 
     // ── Crear ficheros si no existen y abrir raw con handle permanente ───
     // NO pre-alocamos con seek+write(0): eso consume casi todos los bloques
-    // LittleFS (6.7 MB en 8 MB de partición = 94%), dejando sin margen para
+    // LittleFS (7.5 MiB en 8 MiB de partición = 94%), dejando sin margen para
     // los COW de metadatos que necesita flush(). Los ficheros crecen on-demand.
     auto ensure_file = [](const char* path) {
         if (!LittleFS.exists(path)) {
@@ -203,7 +203,7 @@ bool DataStore::begin() {
     const uint32_t recovered = recoverTails();
 
     DBGSERIAL.printf("[Store] Ficheros abiertos. raw=%lu hrly=%lu day=%lu registros. "
-                  "LittleFS libre=%u KB\n",
+                  "LittleFS libre=%u KiB\n",
                   (unsigned long)_raw.count,
                   (unsigned long)_hrly.count,
                   (unsigned long)_day.count,

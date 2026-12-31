@@ -363,9 +363,9 @@ void setup() {
     // (sincronización de caché) y no cuesta nada en el resto de casos.
     disp_draw_buf = (lv_color_t *)heap_caps_aligned_alloc(128, screenWidth * screenHeight * sizeof(lv_color_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
 #else
-    // DEYE-44: antes eran dos buffers de PANTALLA COMPLETA en PSRAM (2 × 259 KB). Ahora LVGL
-    // renderiza por franjas (≈1/10 de pantalla, 2 × ~26 KB), lo que libera ~490 KB de PSRAM.
-    // Las franjas van en PSRAM para dejar ~52 KB de SRAM interna al TLS de la consulta a GitHub
+    // DEYE-44: antes eran dos buffers de PANTALLA COMPLETA en PSRAM (2 × 253 KiB). Ahora LVGL
+    // renderiza por franjas (≈1/10 de pantalla, 2 × ~25 KiB), lo que libera ~455 KiB de PSRAM.
+    // Las franjas van en PSRAM para dejar ~51 KiB de SRAM interna al TLS de la consulta a GitHub
     // (en SRAM interna iban más rápidas: el panel RGB ya lee su framebuffer de PSRAM y se
     // reparte con LVGL el ancho de banda). Si no hubiera PSRAM se usa SRAM interna.
     disp_buf_bytes = 2 * screenWidth * LVGL_BUF_LINES;
@@ -488,7 +488,7 @@ void setup() {
     } else {
         Storage.saveFsKnownGood();   // no escribe si ya estaba marcado
         char detail[48];
-        snprintf(detail, sizeof(detail), "%u KB libres",
+        snprintf(detail, sizeof(detail), "%u KiB libres",
                  (unsigned)(LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
         splash_update(SplashStep::LITTLEFS, SplashState::OK, detail);
     }
@@ -561,7 +561,7 @@ void setup() {
         delay(2000);
     } else {
         char detail[48];
-        snprintf(detail, sizeof(detail), "PSRAM libre: %lu KB",
+        snprintf(detail, sizeof(detail), "PSRAM libre: %lu KiB",
                  (unsigned long)ESP.getFreePsram() / 1024);
         splash_update(SplashStep::PSRAM_CACHE, SplashState::OK, detail);
     }

@@ -35,7 +35,7 @@ inline void psram_free(void* ptr) {
 
 inline void print_mem_stats(const char* label) {
     DBGSERIAL.printf("[MEM] %s — SRAM libre: %lu B (bloque máx: %lu B, mín. histórico: %lu B) | "
-                  "PSRAM libre: %lu KB\n",
+                  "PSRAM libre: %lu KiB\n",
                   label,
                   (unsigned long)ESP.getFreeHeap(),
                   (unsigned long)ESP.getMaxAllocHeap(),

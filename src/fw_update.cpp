@@ -128,7 +128,7 @@ static void fail(const char* fmt, ...) {
 static bool tls_memory_ok() {
     const uint32_t blk = ESP.getMaxAllocHeap(), freeb = ESP.getFreeHeap();
     if (blk >= TUNE_FW_TLS_MIN_BLOCK && freeb >= TUNE_FW_TLS_MIN_FREE) return true;
-    fail("RAM insuficiente para TLS: bloque %u KB (mín. %u), libre %u KB (mín. %u)",
+    fail("RAM insuficiente para TLS: bloque %u KiB (mín. %u), libre %u KiB (mín. %u)",
          (unsigned)(blk / 1024), (unsigned)(TUNE_FW_TLS_MIN_BLOCK / 1024),
          (unsigned)(freeb / 1024), (unsigned)(TUNE_FW_TLS_MIN_FREE / 1024));
     return false;
@@ -207,9 +207,9 @@ static void do_check() {
     TlsGuard tls_guard;
     if (!tls_memory_ok()) return;
 
-    // Las últimas releases (no solo la última): se elige versión. Cada una pesa varios KB por la lista de
+    // Las últimas releases (no solo la última): se elige versión. Cada una pesa varios KiB por la lista de
     // assets, así que el cuerpo va a PSRAM (String grande) y se filtra al interpretarlo.
-    static const char kUrl[] = "https://api.github.com/repos/" FW_UPDATE_REPO "/releases?per_page=6";   // ~15 KB por release (≈90 KB)
+    static const char kUrl[] = "https://api.github.com/repos/" FW_UPDATE_REPO "/releases?per_page=6";   // ~15 KiB por release (≈90 KiB)
     // Hasta 2 intentos: la primera consulta tras el arranque devolvía a veces un JSON incompleto («respuesta no
     // válida») y la segunda iba bien. El cuerpo se recibe en un búfer propio (BodySink) que cuenta lo recibido y
     // avisa si falla la memoria, en vez de dejar que String lo trunque en silencio.
@@ -241,7 +241,7 @@ static void do_check() {
                 const int tls_err = client.lastError(tls, sizeof(tls));
                 http.end();
                 if (probar_otro_grupo(tls_err, otro_grupo)) { attempt--; continue; }
-                fail("Conexión con GitHub fallida: %s%s%s (heap libre %u KB)", HTTPClient::errorToString(code).c_str(),
+                fail("Conexión con GitHub fallida: %s%s%s (heap libre %u KiB)", HTTPClient::errorToString(code).c_str(),
                      tls[0] ? " / " : "", tls, (unsigned)(ESP.getFreeHeap() / 1024));
                 return;
             }
@@ -450,7 +450,7 @@ static void do_install() {
         if (code < 0) client->lastError(tls, sizeof(tls));
         http->end();
         abort_install(false);
-        if (code < 0) fail("Descarga fallida: %s%s%s (heap libre %u KB)", HTTPClient::errorToString(code).c_str(),
+        if (code < 0) fail("Descarga fallida: %s%s%s (heap libre %u KiB)", HTTPClient::errorToString(code).c_str(),
                            tls[0] ? " / " : "", tls, (unsigned)(ESP.getFreeHeap() / 1024));
         else          fail("La descarga devolvió HTTP %d", code);
         return;
@@ -561,7 +561,7 @@ static void install_task(void*) { do_install(); S().busy = false; vTaskDelete(nu
 static bool spawn(TaskFunction_t fn, const char* name) {
     if (S().busy) return false;
     S().busy = true;
-    // 16 KB: handshake TLS + ArduinoJson (mismo orden que la tarea de Telegram)
+    // 16 KiB: handshake TLS + ArduinoJson (mismo orden que la tarea de Telegram)
     if (xTaskCreatePinnedToCore(fn, name, 16384, nullptr, 1, nullptr, 0) != pdPASS) {
         S().busy = false;
         return false;

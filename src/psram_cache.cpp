@@ -37,7 +37,7 @@ bool PsramCache::begin() {
     memset(_hrly_days, 0, CACHE_HRLY_DAYS * sizeof(CachedHrlyDay));
     memset(_day_buf,   0, CACHE_DAY_SIZE);
 
-    DBGSERIAL.printf("[Cache] PSRAM: raw=%uKB hrly=%uKB day=%uKB total=%uKB libre=%luKB\n",
+    DBGSERIAL.printf("[Cache] PSRAM: raw=%uKiB hrly=%uKiB day=%uKiB total=%uKiB libre=%luKiB\n",
                   (unsigned)(CACHE_RAW_SIZE/1024),
                   (unsigned)(CACHE_HRLY_SIZE/1024),
                   (unsigned)(CACHE_DAY_SIZE/1024),
@@ -63,7 +63,7 @@ bool PsramCache::begin() {
         _hrly_days[i].valid     = false;
     }
 
-    // ── Carga eager: daily (pequeño, 47 KB) + últimos 7 días raw + hrly ───
+    // ── Carga eager: daily (pequeño, 23 KiB) + últimos 7 días raw + hrly ───
     _day_load_all();
 
     // Últimos 7 días en raw y hourly (para UI inmediata)
@@ -391,7 +391,7 @@ bool PsramCache::dayHasData(uint32_t dep) const {
 
 void PsramCache::printStats() {
     uint32_t total_psram = CACHE_RAW_SIZE + CACHE_HRLY_SIZE + CACHE_DAY_SIZE;
-    DBGSERIAL.printf("[Cache] PSRAM total: %u KB | Daily: %lu/%d registros\n",
+    DBGSERIAL.printf("[Cache] PSRAM total: %u KiB | Daily: %lu/%d registros\n",
                   (unsigned)(total_psram/1024),
                   (unsigned long)_day_count, CACHE_DAY_MAX);
 }

@@ -27,7 +27,7 @@ def main(version, origen, destino):
         for n in ("bootloader", "firmware"):
             b = datos[n]
             assert b[0] == 0xE9 and int.from_bytes(b[12:14], "little") == chip, f"{env}/{n}.bin no es una imagen de su chip"
-        assert datos["bootloader"][3] >> 4 == 4, f"{env}/bootloader.bin no está preparado para 16 MB de flash"
+        assert datos["bootloader"][3] >> 4 == 4, f"{env}/bootloader.bin no está preparado para 16 MiB de flash"
         assert f"DEYE_FW_ENV:{env}\0".encode() in datos["firmware"], f"{env}/firmware.bin no lleva la marca de su placa"
         assert datos["partitions"][:2] == b"\xaa\x50", f"{env}/partitions.bin no es una tabla de particiones"
         assert len(datos["firmware"]) <= 0x3F0000 and dir_arranque + len(datos["bootloader"]) <= 0x8000

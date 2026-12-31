@@ -107,10 +107,10 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 
 | Entorno PlatformIO | Placa | MCU | Pantalla |
 |---|---|---|---|
-| `sunton_4827s043` | Sunton 4827S043 | ESP32-S3 @ 240 MHz, 8 MB PSRAM | 480×272 px RGB, touch GT911 |
-| `guition_jc1060p470` | Guition JC1060P470, placa **original** (chip ESP32-P4 «ES pre rev.300», panel antiguo) | ESP32-P4 @ 360 MHz, 8 MB PSRAM | 1024×600 px MIPI DSI, touch GT911 |
-| `guition_jc1060p470_r3` | Guition JC1060P470 **revisión 3** (chip ESP32-P4 rev v3.x, panel «V2»; probada en una placa rev v3.2) | ESP32-P4 rev v3.x @ 360 MHz, 8 MB PSRAM | 1024×600 px MIPI DSI, touch GT911 |
-| `guition_jc4880p443c` | Guition JC4880P443C | ESP32-P4 @ 360 MHz, 32 MB PSRAM | 480×800 px MIPI DSI (panel nativo vertical, rotado a 800×480), touch GT911 |
+| `sunton_4827s043` | Sunton 4827S043 | ESP32-S3 @ 240 MHz, 8 MiB PSRAM | 480×272 px RGB, touch GT911 |
+| `guition_jc1060p470` | Guition JC1060P470, placa **original** (chip ESP32-P4 «ES pre rev.300», panel antiguo) | ESP32-P4 @ 360 MHz, 8 MiB PSRAM | 1024×600 px MIPI DSI, touch GT911 |
+| `guition_jc1060p470_r3` | Guition JC1060P470 **revisión 3** (chip ESP32-P4 rev v3.x, panel «V2»; probada en una placa rev v3.2) | ESP32-P4 rev v3.x @ 360 MHz, 8 MiB PSRAM | 1024×600 px MIPI DSI, touch GT911 |
+| `guition_jc4880p443c` | Guition JC4880P443C | ESP32-P4 @ 360 MHz, 32 MiB PSRAM | 480×800 px MIPI DSI (panel nativo vertical, rotado a 800×480), touch GT911 |
 
 ### Componentes comunes
 
@@ -167,10 +167,10 @@ El datalogger y la placa solo necesitan estar en la **misma red WiFi**. No se re
          │  ├── /hrly.bin  (horario, 32B)    │
          │  └── /day.bin   (diario, 32B)     │
          │                                   │
-         │  PsramCache (PSRAM 8MB)           │
-         │  ├── Raw cache   (90 días, 405KB) │
-         │  ├── Hourly cache (730d, 548KB)   │
-         │  └── Daily cache (730d, 23KB)     │
+         │  PsramCache (PSRAM 8 MiB)         │
+         │  ├── Raw cache   (90 días, 405KiB)│
+         │  ├── Hourly cache (730d, 548KiB)  │
+         │  └── Daily cache (730d, 23KiB)    │
          └───────────────────────────────────┘
 ```
 
@@ -179,10 +179,10 @@ El datalogger y la placa solo necesitan estar en la **misma red WiFi**. No se re
 | Tarea | Core | Stack | Prioridad | Función |
 |---|---|---|---|---|
 | `loop()` | 1 | Sistema | — | Render LVGL, UI updates |
-| `solarmanTask` | 0 | 8 KB | 1 | Polling inversor, grabación |
-| `webserver_task` | 0 | 8 KB | 1 | Servidor HTTP |
-| `telegram_bot` | 0 | 16 KB | 1 | Bot Telegram + alertas |
-| `cache_bg` | 0 | 4 KB | 0 | Carga background de caché |
+| `solarmanTask` | 0 | 8 KiB | 1 | Polling inversor, grabación |
+| `webserver_task` | 0 | 8 KiB | 1 | Servidor HTTP |
+| `telegram_bot` | 0 | 16 KiB | 1 | Bot Telegram + alertas |
+| `cache_bg` | 0 | 4 KiB | 0 | Carga background de caché |
 
 ---
 
@@ -446,15 +446,15 @@ Las alertas usan máquinas de estado: una vez disparada, no se repite hasta que 
 
 ## 💾 Almacenamiento
 
-### Particionado flash (16 MB)
+### Particionado flash (16 MiB)
 
 ```
-nvs        20 KB   Configuración, sesión, credenciales
-otadata     8 KB   Control de particiones OTA
-app0        4 MB   Firmware activo
-app1        4 MB   Firmware OTA pendiente
-spiffs      8 MB   LittleFS: histórico de medidas
-coredump   64 KB   Volcado de excepciones
+nvs        20 KiB  Configuración, sesión, credenciales
+otadata     8 KiB  Control de particiones OTA
+app0        4 MiB  Firmware activo
+app1        4 MiB  Firmware OTA pendiente
+spiffs      8 MiB  LittleFS: histórico de medidas
+coredump   64 KiB  Volcado de excepciones
 ```
 
 ### Estructura de datos en LittleFS
@@ -470,27 +470,27 @@ Tres buffers circulares independientes, todos con el mismo número de días:
 **Capacidad total:** 730 días (~2 años). Los ficheros crecen on-demand; el espacio se reserva progresivamente conforme se escriben datos, no en el primer arranque.
 
 ```
-raw.bin:   730 × 288 × 16 B = 3,363 KB
-hrly.bin:  730 ×  24 × 32 B =   560 KB
-day.bin:   730 ×   1 × 32 B =    23 KB
+raw.bin:   730 × 288 × 16 B = 3,285 KiB
+hrly.bin:  730 ×  24 × 32 B =   547 KiB
+day.bin:   730 ×   1 × 32 B =    23 KiB
 ─────────────────────────────────────────
-Total máx:                     3,946 KB < 8,192 KB (LittleFS) ✓
-Espacio libre mín:             4,246 KB (>50 %)
+Total máx:                     3,855 KiB < 8,192 KiB (LittleFS) ✓
+Espacio libre mín:             4,337 KiB (>50 %)
 ```
 
-### Caché PSRAM (8 MB)
+### Caché PSRAM (8 MiB)
 
 | Caché | Contenido | Tamaño |
 |---|---|---|
-| Raw (90 días) | Registros recientes de 5 min | 405 KB |
-| Hourly (730 días) | **Toda** la historia horaria | 548 KB |
-| Daily (730 días) | **Toda** la historia diaria | 23 KB |
-| LVGL heap | Objetos de UI | 256 KB |
-| Canvas gráfica | Buffer de píxeles | 184 KB |
+| Raw (90 días) | Registros recientes de 5 min | 405 KiB |
+| Hourly (730 días) | **Toda** la historia horaria | 548 KiB |
+| Daily (730 días) | **Toda** la historia diaria | 23 KiB |
+| LVGL heap | Objetos de UI | 256 KiB |
+| Canvas gráfica | Buffer de píxeles | 184 KiB |
 
 La historia horaria completa reside en PSRAM, por lo que **la generación de gráficas no toca flash** independientemente del día seleccionado.
 
-### NVS (20 KB)
+### NVS (20 KiB)
 
 | Namespace | Clave | Contenido |
 |---|---|---|
@@ -932,7 +932,7 @@ Error de TLS habitual:
 Causas y soluciones:
 
 1. `ledcAttach` + driver de pantalla pueden tocar el mismo pin → llamar `Backlight.begin()` **después** de `setup_display()`
-2. Heap fragmentado → aumentar stack de la tarea Telegram a 16 KB
+2. Heap fragmentado → aumentar stack de la tarea Telegram a 16 KiB
 3. Buffers SSL reducidos: `client.setBufferSizes(4096, 1024)`
 
 ---

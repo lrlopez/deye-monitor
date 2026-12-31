@@ -1115,9 +1115,9 @@ static void upd_refresh() {
     const uint32_t up = millis() / 1000;
     snprintf(b, sizeof(b), "%u d %u h %u min", (unsigned)(up / 86400), (unsigned)(up % 86400 / 3600), (unsigned)(up % 3600 / 60));
     lv_label_set_text(s_upd_up, b);
-    snprintf(b, sizeof(b), "%u KB (bloque %u KB)", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
+    snprintf(b, sizeof(b), "%u KiB (bloque %u KiB)", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
     lv_label_set_text(s_upd_mem, b);
-    snprintf(b, sizeof(b), "%u / %u MB", (unsigned)(LittleFS.usedBytes() / 1048576UL), (unsigned)(LittleFS.totalBytes() / 1048576UL));
+    snprintf(b, sizeof(b), "%u / %u MiB", (unsigned)(LittleFS.usedBytes() / 1048576UL), (unsigned)(LittleFS.totalBytes() / 1048576UL));
     lv_label_set_text(s_upd_fs, b);
     IndoorData in;
     if (indoor_get(in)) snprintf(b, sizeof(b), "%.1f C, humedad %.0f %%", (double)in.temp_c, (double)in.rh_pct);

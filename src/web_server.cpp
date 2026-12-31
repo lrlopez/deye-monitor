@@ -845,7 +845,7 @@ static void inv_state_json(JsonObject o) {
 static void handle_inv_profiles() {
     REQ_TAG();
     if (!check_auth()) return;
-    static InvRemoteProfiles pr;   // ~1 KB: fuera de la pila de la tarea web
+    static InvRemoteProfiles pr;   // ~1 KiB: fuera de la pila de la tarea web
     inv_remote_profiles(pr);
     JsonDocument d;
     d["writable"]  = Storage.loadInvWritable();
@@ -1100,10 +1100,10 @@ function sysLoad(){
     const $=id=>document.getElementById(id);
     $('sy-up').textContent=sysFmtUp(j.uptime_s);
     $('sy-model').textContent=j.data_model;
-    $('sy-heap').textContent=j.heap_free_kb+' KB ('+j.heap_min_kb+' KB)';
-    $('sy-block').textContent=j.heap_block_kb+' KB';
-    $('sy-psram').textContent=Math.round(j.psram_free_kb/1024*10)/10+' MB';
-    $('sy-fs').textContent=Math.round(j.fs_used_kb/1024*10)/10+' / '+Math.round(j.fs_total_kb/1024*10)/10+' MB';
+    $('sy-heap').textContent=j.heap_free_kb+' KiB ('+j.heap_min_kb+' KiB)';
+    $('sy-block').textContent=j.heap_block_kb+' KiB';
+    $('sy-psram').textContent=Math.round(j.psram_free_kb/1024*10)/10+' MiB';
+    $('sy-fs').textContent=Math.round(j.fs_used_kb/1024*10)/10+' / '+Math.round(j.fs_total_kb/1024*10)/10+' MiB';
     $('sy-wifi').textContent=j.wifi_rssi+' dBm · '+j.ip;
   }).catch(()=>{});
 }
@@ -1190,7 +1190,7 @@ function ghRender(s){
       const what=r.installed?'Reinstalar '+r.tag:(r.cmp<0?'Volver a '+r.tag:'Instalar '+r.tag);
       ins.textContent=ghArmed?'Confirmar: '+what.toLowerCase()+' y reiniciar':what;
       note.className=r.cmp<0?'warn':'';
-      note.textContent=Math.round(r.size/1024)+' KB'+(r.has_digest?' · verificada con SHA-256':'')+
+      note.textContent=Math.round(r.size/1024)+' KiB'+(r.has_digest?' · verificada con SHA-256':'')+
         (r.cmp<0?'. Versión anterior: solo se instala si su modelo de datos no es inferior al de este equipo ('+s.data_model+').':'.');
     }
   }
@@ -2683,7 +2683,7 @@ static void handle_config_export() {
 
     // Perfiles del inversor (pantalla Control): el blob de inv_profile.h en hexadecimal, con su CRC
     {
-        static InvProfile prof[INV_PROF_MAX];   // ~1 KB: fuera de la pila de la tarea web
+        static InvProfile prof[INV_PROF_MAX];   // ~1 KiB: fuera de la pila de la tarea web
         uint8_t st[INV_PROF_MAX];
         Storage.loadProfiles(prof, st);
         JsonArray arr = doc["inv_profiles"].to<JsonArray>();
@@ -3044,7 +3044,7 @@ static void di_process(const uint8_t* buf, size_t len) {
             // libre adicional (no solo el que ya usan los ficheros actuales).
             // Margen de seguridad para las operaciones COW de LittleFS —
             // sin él, un historial casi lleno en ambos dispositivos puede
-            // agotar la partición de 8 MB a mitad de la escritura.
+            // agotar la partición de 8 MiB a mitad de la escritura.
             static constexpr uint32_t FREE_SPACE_MARGIN = 128UL * 1024;
             uint32_t free_space = LittleFS.totalBytes() - LittleFS.usedBytes();
             if (s_di_section_remaining + FREE_SPACE_MARGIN > free_space) {
@@ -3379,9 +3379,9 @@ static void handle_alerts() {
 }
 
 // ── GET /api/history ──────────────────────────────────────────────────────
-// Agrupa piezas pequeñas en bloques de ~1,2 KB antes de enviarlas. Cada sendContent() son tres
+// Agrupa piezas pequeñas en bloques de ~1,2 KiB antes de enviarlas. Cada sendContent() son tres
 // escrituras TCP (cabecera del chunk, datos, CRLF) y cada una retiene memoria interna de lwIP hasta que
-// el navegador la confirma: una llamada de la gráfica costaba ~14 KB de RAM interna y fragmentaba (DEYE-80).
+// el navegador la confirma: una llamada de la gráfica costaba ~14 KiB de RAM interna y fragmentaba (DEYE-80).
 struct ChunkBuf {
     String s;
     ChunkBuf() { s.reserve(1400); }
@@ -3458,7 +3458,7 @@ static void handle_history() {
     }
     if (!dep) { server.send(400, "application/json", "{\"error\":\"bad date\"}"); return; }
 
-    // Copia de trabajo del día (4,6 KB en PSRAM; una sola tarea la usa)
+    // Copia de trabajo del día (4,5 KiB en PSRAM; una sola tarea la usa)
     static Record5Min* s_day_copy = nullptr;
     if (gran == "5min" && !s_day_copy) {
         s_day_copy = (Record5Min*)heap_caps_malloc(RECS_PER_DAY * sizeof(Record5Min), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -3647,9 +3647,9 @@ static void handle_export_csv() {
         "fecha,pv_kwh,export_kwh,import_kwh,"
         "load_kwh,bchg_kwh,bdis_kwh,soc_inicio,soc_fin\r\n");
 
-    // Las filas se agrupan en bloques de ~1,2 KB. Enviar cada fila con sendContent() son tres escrituras
+    // Las filas se agrupan en bloques de ~1,2 KiB. Enviar cada fila con sendContent() son tres escrituras
     // TCP pequeñas (cabecera del chunk, fila, CRLF) y cada una ocupa memoria interna de lwIP hasta que
-    // el navegador la confirma: 175 días hundían el mínimo de RAM interna de 149 KB a 32 KB (DEYE-80).
+    // el navegador la confirma: 175 días hundían el mínimo de RAM interna de 149 KiB a 32 KiB (DEYE-80).
     String block;
     block.reserve(1400);
     // Día a día por medianoche local (no d += 86400: el domingo de cambio de hora dura 23/25 h)
@@ -3693,7 +3693,7 @@ static void handle_icon() {
 // contenido solo cambia con una actualización de firmware.
 // ═════════════════════════════════════════════════════════════════════════
 // DEYE-40: send_P, NO send(). WebServer::send(code, type, const char*) construye un
-// String con TODO el contenido (los ~240 KB de chart.js en el heap, en cada
+// String con TODO el contenido (los ~235 KiB de chart.js en el heap, en cada
 // petición; el propio framework avisa: «Use send_P for long arrays»). send_P
 // escribe directamente desde la flash al socket, sin copia.
 static void handle_chartjs() {

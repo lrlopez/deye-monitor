@@ -31,7 +31,7 @@ export function buscarMarca(bytes) {
   return null;
 }
 
-// Ranura activa según otadata (dos sectores de 4 KB): gana la secuencia válida más alta.
+// Ranura activa según otadata (dos sectores de 4 KiB): gana la secuencia válida más alta.
 // Con otadata vacía arranca app0.
 export const RANURAS = [0x10000, 0x400000];
 export function ranuraActiva(otadata) {

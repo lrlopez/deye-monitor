@@ -407,9 +407,9 @@ String TelegramBot::cmdSistema() const {
         "📡 IP: `%s`\n"
         "📶 WiFi: %d dBm\n"
         "⏱️ Uptime: %luh %lum\n\n"
-        "💾 SRAM libre: %lu KB\n"
-        "💾 PSRAM libre: %lu KB\n"
-        "📂 Flash usada: %lu KB / %lu KB\n\n"
+        "💾 SRAM libre: %lu KiB\n"
+        "💾 PSRAM libre: %lu KiB\n"
+        "📂 Flash usada: %lu KiB / %lu KiB\n\n"
         "📊 Registros: raw=%lu hrly=%lu day=%lu",
         temp,
         WiFi.localIP().toString().c_str(),
@@ -504,7 +504,7 @@ static uint32_t s_tg_code_ms = 0;
 static const uint32_t TG_CODE_MS = 120000;
 
 String TelegramBot::cmdPerfiles() const {
-    static InvRemoteProfiles pr;   // ~1 KB, fuera de la pila
+    static InvRemoteProfiles pr;   // ~1 KiB, fuera de la pila
     inv_remote_profiles(pr);
     String r = "🎛️ *Perfiles del inversor*\n";
     int n = 0;
@@ -808,7 +808,7 @@ void TelegramBot::startTask() {
     _message_queue = xQueueCreate(16, sizeof(String *));
     _alert_queue   = xQueueCreate(16, sizeof(AlertMsg));
     xTaskCreatePinnedToCore(task, "telegram_bot",
-                             16384,   // 16 KB: UniversalTelegramBot + ArduinoJson
+                             16384,   // 16 KiB: UniversalTelegramBot + ArduinoJson
                              this, 1, nullptr, 0);
 }
 

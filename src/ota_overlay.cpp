@@ -97,7 +97,7 @@ void ota_overlay_progress(uint32_t done, uint32_t total, bool finished) {
     s_shown = p;
     if (p == 101)      lv_label_set_text(s_state, "Instalado. Reiniciando...");
     else if (p == 100) lv_label_set_text(s_state, "Comprobando...");
-    else               lv_label_set_text_fmt(s_state, "%d %%  (%u de %u KB)", p, (unsigned)(done / 1024), (unsigned)(total / 1024));
+    else               lv_label_set_text_fmt(s_state, "%d %%  (%u de %u KiB)", p, (unsigned)(done / 1024), (unsigned)(total / 1024));
     lv_bar_set_value(s_bar, p > 100 ? 100 : p, LV_ANIM_OFF);
     lv_refr_now(nullptr);         // sin lv_timer_handler(): ni toques ni temporizadores de las pantallas
 }

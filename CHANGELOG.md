@@ -9,10 +9,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 ### Añadido
 
 - **Página «¿Qué placa tengo?»** en la web del manual (`/instalar/`): con la placa conectada por USB, identifica el modelo desde el navegador (Chrome, Edge o Firefox 151 o posterior, en un ordenador) e instala la última versión estable, sin PlatformIO. Se puede actualizar conservando los ajustes y el historial, o instalar desde cero borrando la placa. Identificar solo lee: no se graba nada hasta confirmar el modelo.
-- **Barra de progreso al actualizar el firmware** en la pantalla, con el porcentaje y los KB recibidos, tanto al descargar la versión de GitHub como al subir el fichero desde `/update`. Al terminar indica que está comprobando y que va a reiniciar.
+- **Barra de progreso al actualizar el firmware** en la pantalla, con el porcentaje y los KiB recibidos, tanto al descargar la versión de GitHub como al subir el fichero desde `/update`. Al terminar indica que está comprobando y que va a reiniciar.
 
 ### Cambiado
 
+- **Tamaños de memoria y de ficheros en KiB y MiB** en la pantalla, la web, Telegram, los registros y el manual. Los valores no cambian: ya se dividía entre 1.024, pero se rotulaba «KB» y «MB». Los campos `…_kb` de `/api/status` conservan su nombre.
 - **Sunton: transiciones entre pantallas más fluidas**. Cada repintado al cambiar de pantalla tarda de media 168 ms en lugar de 213, al compilar para velocidad y sin un parche que solo necesita el ESP32 clásico.
 - **Asistente de primer arranque más sencillo**: la lista de redes WiFi sale ya buscada; se toca la propia, se escribe la contraseña (con los números siempre en el teclado y la opción de verla) y el equipo se conecta en el momento, avisando si no es correcta. El inversor se busca solo, **con su número de serie**, y se comprueba con una lectura que enseña la carga de la batería y la potencia de las placas; a mano se pide primero el número de serie y después la IP. El inversor y la clave web se pueden dejar para luego.
 - **Configuración → WiFi y red e Inversor funcionan como el asistente**: una tarjeta muestra la red o el inversor actuales y su estado; al tocarla se elige otra red (la contraseña se comprueba en el momento) o se busca el inversor con su número de serie, sin escribir nada. Hasta que se guarda, se puede volver a lo anterior. Los campos de texto de toda la pantalla son más altos y quedan alineados con su etiqueta.

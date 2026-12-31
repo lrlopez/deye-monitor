@@ -118,7 +118,7 @@
   #define TUNE_WX_STACK              6144  // B de pila de la tarea del tiempo (RAM interna); HTTP sin TLS
 #endif
 #ifndef TUNE_WX_BODY_MAX
-  #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~1 KB)
+  #define TUNE_WX_BODY_MAX           8192  // B máximos de la respuesta de Open-Meteo (búfer en PSRAM; suele ser ~1 KiB)
 #endif
 // ── Sonda interior (SHT40, indoor_sensor.cpp) ─────────────────────────────
 #ifndef TUNE_INDOOR_PERIOD_MS
@@ -137,11 +137,11 @@
   #define TUNE_INDOOR_I2C_TIMEOUT_MS   20   // ms: lo más que puede parar la pantalla un bus averiado
 #endif
 // ── Actualización desde GitHub: RAM interna mínima para el TLS ─────────────
-// Se mide DENTRO de la tarea de la consulta/instalación, con sus 16 KB de pila ya reservados. mbedTLS
+// Se mide DENTRO de la tarea de la consulta/instalación, con sus 16 KiB de pila ya reservados. mbedTLS
 // reserva en RAM interna (CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC en Arduino 2.0.17) dos búferes de registro
-// de ~16,7 KB cada uno más ~10-15 KB de certificados y claves: el bloque debe admitir los dos búferes
-// y el total, todo lo demás. Antes se pedían 50.000 B de bloque medidos ya sin la pila (≈ 66 KB antes
-// de crear la tarea) y un equipo con 133 KB libres y un bloque de 57 KB no podía actualizar.
+// de ~16,3 KiB cada uno más ~10-15 KiB de certificados y claves: el bloque debe admitir los dos búferes
+// y el total, todo lo demás. Antes se pedían 50.000 B de bloque medidos ya sin la pila (≈ 65 KiB antes
+// de crear la tarea) y un equipo con 133 KiB libres y un bloque de 57 KiB no podía actualizar.
 // En las Guition el TLS va en PSRAM (tls_psram.h): no necesita un bloque interno grande.
 #ifndef TUNE_FW_TLS_MIN_BLOCK
  #if defined(BOARD_GUITION_JC1060P470) || defined(BOARD_GUITION_JC4880P443C)
@@ -199,7 +199,7 @@
   #define TUNE_STALE_LOST_MS     30000     // ms sin datos: valores atenuados y aviso persistente
 #endif
 #ifndef TUNE_WX_GEO_BODY_MAX
-  #define TUNE_WX_GEO_BODY_MAX     12288   // B máximos de la respuesta del geocodificador (PSRAM; ~2,5 KB con 6 resultados)
+  #define TUNE_WX_GEO_BODY_MAX     12288   // B máximos de la respuesta del geocodificador (PSRAM; ~2,5 KiB con 6 resultados)
 #endif
 #ifndef TUNE_WX_GEO_STACK
   #define TUNE_WX_GEO_STACK         6144   // B de pila de la tarea de la búsqueda de localidad (solo mientras busca)

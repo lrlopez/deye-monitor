@@ -101,6 +101,6 @@ jobs:
           {
             echo "### ${{ matrix.env }}"
             echo ""
-            echo "- firmware.bin: $((SIZE / 1024)) KB"
+            echo "- firmware.bin: $((SIZE / 1024)) KiB"
             grep -E "^(RAM|Flash):" build.log | sed 's/^/- /' || true
           } >> "$GITHUB_STEP_SUMMARY"

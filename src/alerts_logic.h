@@ -94,8 +94,8 @@ struct GridMonitor {
 // ── Espacio libre en la flash (LittleFS) ──────────────────────────────────
 // Aviso cuando el espacio libre baja del umbral y vuelta a "armado" solo cuando
 // sube por encima de otro umbral mayor (histéresis), para no repetir el aviso
-// con el valor oscilando alrededor del límite. La partición es de 8 MB y el
-// histórico en régimen ocupa ~3,9 MB, así que saltar indica algo anómalo
+// con el valor oscilando alrededor del límite. La partición es de 8 MiB y el
+// histórico en régimen ocupa ~3,8 MiB, así que saltar indica algo anómalo
 // (importación, STORE_DAYS ampliado, ficheros residuales…).
 struct FsSpaceMonitor {
     static constexpr uint8_t WARN_BELOW_PCT   = TUNE_FS_WARN_BELOW_PCT;    // aviso si libre < 10 %

@@ -58,7 +58,7 @@ conforme se implementan, cada uno en su propio commit.
 
 - [x] **Chart.js cargado desde CDN externo** (`cdn.jsdelivr.net`) — `web_server.cpp:565-566`.
   `/chart` deja de funcionar sin internet, y añade una dependencia de cadena de
-  suministro innecesaria (~200 KB, cabe en los 8 MB de LittleFS ya reservados).
+  suministro innecesaria (~200 KiB, cabe en los 8 MiB de LittleFS ya reservados).
   Fix: auto-alojar chart.js + chartjs-plugin-annotation.
 
 ## Nuevas funcionalidades propuestas

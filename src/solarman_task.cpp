@@ -23,7 +23,7 @@ static const uint32_t NTP_VALID_EPOCH = 1700000000UL;   // por debajo, el reloj 
 // Devuelve true si hay conexión y se puede sondear el logger. Si no, ya ha
 // esperado lo necesario y el llamador debe volver a iterar.
 // RAM interna (la que usa TLS): registra el estado cada 10 min y cada vez que el mínimo histórico
-// baja ≥ 8 KB, para ver cuándo y cuánto se fragmenta sin necesitar el cable USB. El «mayor bloque»
+// baja ≥ 8 KiB, para ver cuándo y cuánto se fragmenta sin necesitar el cable USB. El «mayor bloque»
 // es lo que decide si cabe un apretón TLS; el libre total puede engañar.
 static void heap_watch() {
     static uint32_t last_log_ms = 0;
