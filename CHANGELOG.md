@@ -23,8 +23,9 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 - **Configuración → WiFi y red e Inversor funcionan como el asistente**: una tarjeta muestra la red o el inversor actuales y su estado; al tocarla se elige otra red (la contraseña se comprueba en el momento) o se busca el inversor con su número de serie, sin escribir nada. Hasta que se guarda, se puede volver a lo anterior. Los campos de texto de toda la pantalla son más altos y quedan alineados con su etiqueta.
 - **Los datos antiguos se distinguen de los actuales fuera de la pantalla**: con el inversor sin comunicación más de 30 s, el panel web atenúa los medidores e indica «Sin datos hace 12 min», `/estado` y `/bateria` de Telegram avisan de la antigüedad y en Home Assistant las medidas instantáneas pasan a «No disponible» (tema nuevo `<prefijo>/live`). `/api/data` añade `live.age_s` y `live.stale`.
 - **Telegram y el brillo se aplican al guardar en `/admin`** o al restaurar una copia de la configuración, sin reiniciar. El bot también arranca sin reiniciar la primera vez que se configura.
-- **La copia de la configuración incluye MQTT**, con su contraseña en claro (como la de la WiFi). Las copias anteriores siguen valiendo y no lo tocan.
-- **`/admin` avisa cuando falta reiniciar**: tras cambiar o restaurar la WiFi, el datalogger o el nombre mDNS, hasta que se reinicia.
+- **La copia de la configuración ya no incluye la red WiFi ni su contraseña**, que iban en claro en el fichero. Al restaurar se conserva la WiFi del equipo, también con copias antiguas que la traigan. Conviene borrar las copias hechas con la 4.12.0 o anterior y hacer una nueva.
+- **La copia de la configuración incluye MQTT**, con su contraseña en claro. Las copias anteriores siguen valiendo y no lo tocan.
+- **`/admin` avisa cuando falta reiniciar**: tras cambiar la WiFi, el datalogger o el nombre mDNS, o restaurar una copia que los cambie, hasta que se reinicia.
 
 ### Corregido
 

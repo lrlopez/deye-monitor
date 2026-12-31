@@ -2408,11 +2408,11 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
     // ── Copia de seguridad de la configuración ──────────────────────────────
     server.sendContent(
         "<div class='card'><h2>&#128190; Copia de seguridad</h2>"
-        "<p class='info'>Incluye WiFi, inversor, Telegram, MQTT y pantalla — "
+        "<p class='info'>Incluye inversor, Telegram, MQTT y pantalla — "
         "&uacute;til antes de una actualizaci&oacute;n o al sustituir el "
-        "dispositivo. El fichero contiene credenciales en claro: gu&aacute;rdalo "
-        "en un sitio seguro. La contrase&ntilde;a de este panel no se incluye "
-        "(solo se cambia desde la pantalla t&aacute;ctil).</p>"
+        "dispositivo. No incluye la red WiFi ni la contrase&ntilde;a de este panel. "
+        "El fichero s&iacute; contiene en claro el token de Telegram y la "
+        "contrase&ntilde;a de MQTT: gu&aacute;rdalo en un sitio seguro.</p>"
         "<div class='actions'>"
         "<a class='btn btn-save' style='text-decoration:none;text-align:center' "
         "href='/api/config/export'>&#11015; Descargar copia</a>"
@@ -2430,7 +2430,7 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         "var f=document.getElementById('cfg_file').files[0];"
         "if(!f){alert('Elige primero un fichero .json');return;}"
         "if(!confirm('Esto sobrescribe la configuración actual (excepto la "
-        "contraseña de este panel). ¿Continuar?'))return;"
+        "WiFi y la contraseña de este panel). ¿Continuar?'))return;"
         "var r=new FileReader();"
         "r.onload=function(){"
         "var m=document.getElementById('cfg_import_msg');"
@@ -2438,7 +2438,7 @@ function fmtH(v){v=+v;return(v<10?'0':'')+v+'h';}
         ".then(function(res){return res.text().then(function(t){"
         "if(!res.ok){m.textContent='Error: '+t;m.style.color='#e74c3c';}"
         "else if(t==='RESTART'){m.textContent='Restaurada. Pulsa «Reiniciar dispositivo», al final de la página, "
-        "para aplicar la WiFi, el datalogger y el nombre mDNS.';m.style.color='var(--warn)';}"
+        "para aplicar los cambios.';m.style.color='var(--warn)';}"
         "else{m.textContent='Restaurada. Recarga la página para ver los "
         "valores nuevos.';m.style.color='var(--ok)';}"
         "});}).catch(function(){m.textContent='Error de red: comprueba la conexión y vuelve a intentarlo.';"
@@ -2640,6 +2640,8 @@ static void handle_admin_post() {
 // La contraseña de administración (web_pass) se excluye deliberadamente:
 // solo puede establecerse desde la pantalla táctil (ver check_auth arriba),
 // y permitir restaurarla desde la web rompería esa garantía.
+// La red WiFi y su contraseña tampoco van: el fichero sale del equipo en claro,
+// y para restaurarlo hay que estar ya conectado.
 // ═════════════════════════════════════════════════════════════════════════
 static void handle_config_export() {
     if (!check_auth()) return;
@@ -2651,8 +2653,6 @@ static void handle_config_export() {
 
     JsonDocument doc;
     doc["config_version"]      = 1;
-    doc["wifi_ssid"]           = cfg.wifi_ssid;
-    doc["wifi_pass"]           = cfg.wifi_pass;
     doc["logger_ip"]           = cfg.logger_ip;
     doc["logger_serial"]       = cfg.logger_serial;
     doc["mdns_hostname"]       = cfg.mdns_hostname;
@@ -2750,10 +2750,7 @@ static void handle_config_import() {
 
     // ── Red / inversor (mismas validaciones que handle_admin_post) ─────────
     AppConfig cfg{}; Storage.loadConfig(cfg);
-    if (doc["wifi_ssid"].is<const char*>())
-        strncpy(cfg.wifi_ssid, doc["wifi_ssid"] | "", sizeof(cfg.wifi_ssid) - 1);
-    if (doc["wifi_pass"].is<const char*>())
-        strncpy(cfg.wifi_pass, doc["wifi_pass"] | "", sizeof(cfg.wifi_pass) - 1);
+    // Las copias hechas hasta la 4.12.0 traen wifi_ssid y wifi_pass: se ignoran
     if (doc["mdns_hostname"].is<const char*>()) {
         String mdns = sanitize_mdns(String((const char*)(doc["mdns_hostname"] | "")));
         if (mdns.length() > 0 && mdns.length() < sizeof(cfg.mdns_hostname))

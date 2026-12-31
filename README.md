@@ -384,12 +384,12 @@ El panel incluye un botón **Guardar** que aplica todos los cambios y redirige d
 
 ### Copia de seguridad de la configuración
 
-El panel incluye una sección para descargar y restaurar toda la configuración (WiFi, inversor, gráfica, Telegram y pantalla) como un fichero JSON — útil antes de una actualización arriesgada o al sustituir el dispositivo.
+El panel incluye una sección para descargar y restaurar la configuración (inversor, gráfica, Telegram, MQTT y pantalla) como un fichero JSON — útil antes de una actualización arriesgada o al sustituir el dispositivo.
 
 - **Descargar copia**: `GET /api/config/export`, descarga `deye_config_backup.json`
 - **Restaurar copia**: sube el fichero y pulsa **Restaurar copia** (pide confirmación, ya que sobrescribe la configuración actual)
 
-> El fichero contiene credenciales en claro (WiFi, token de Telegram): guárdalo en un sitio seguro. La contraseña del propio panel **no se incluye** — sigue siendo configurable solo desde la pantalla táctil.
+> El fichero contiene credenciales en claro (token de Telegram, contraseña de MQTT): guárdalo en un sitio seguro. La red WiFi y su contraseña **no se incluyen**: al restaurar se conserva la del equipo, también con copias antiguas que las traigan. La contraseña del propio panel tampoco se incluye — sigue siendo configurable solo desde la pantalla táctil.
 
 ### Protección por contraseña
 
@@ -843,10 +843,10 @@ Alertas del sistema (batería, solar, red, logger) desde el id indicado, en orde
 ---
 
 #### `GET /api/config/export`
-Descarga toda la configuración (WiFi, inversor, gráfica, Telegram y pantalla) en un JSON, protegido por contraseña si hay una configurada. La contraseña del propio panel `/admin` no se incluye.
+Descarga la configuración (inversor, gráfica, Telegram, MQTT y pantalla) en un JSON, protegido por contraseña si hay una configurada. No se incluyen la red WiFi, su contraseña ni la contraseña del propio panel `/admin`.
 
 #### `POST /api/config/import`
-Restaura la configuración desde ese mismo JSON (cuerpo de la petición = el JSON, `Content-Type: application/json`). Requiere contraseña si hay una configurada, y las mismas protecciones CSRF que `/admin`.
+Restaura la configuración desde ese mismo JSON (cuerpo de la petición = el JSON, `Content-Type: application/json`). Si trae datos de la WiFi, se ignoran. Requiere contraseña si hay una configurada, y las mismas protecciones CSRF que `/admin`.
 
 ---
 

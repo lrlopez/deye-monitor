@@ -104,8 +104,8 @@ ajustes que su equivalente en [Configuración](07-configuracion.md):
 | **Borrar historial** | Vacía el historial (con doble confirmación). |
 
 Un botón **Guardar** aplica los cambios y otro permite **reiniciar** el equipo. Solo hace falta reiniciar
-si cambias la **IP o el número de serie del datalogger** o el **nombre mDNS**, o si restauras una copia con
-otra WiFi: un aviso amarillo al principio de la página lo recuerda mientras esté pendiente.
+si cambias la **IP o el número de serie del datalogger** o el **nombre mDNS**, también
+al restaurar una copia que los cambie: un aviso amarillo al principio de la página lo recuerda mientras esté pendiente.
 
 ### Clave de administración {#clave-de-administracion}
 

@@ -91,6 +91,7 @@ desfasados, y el calendario mostraba 30 días en marzo.
 - Sin contraseña de administración (NVS `web_pass`, solo editable desde la pantalla táctil) las rutas
   sensibles (`/admin`, `/update`, import/export/wipe de datos, config import/export, `/api/restart`)
   responden **403**; ya no quedan abiertas. Con contraseña: Basic Auth `admin` + lockout con backoff + same-origin.
+- La copia de configuración (`/api/config/export`) no lleva la WiFi ni `web_pass`; al importar se ignoran `wifi_ssid`/`wifi_pass` de las copias antiguas. No volver a añadirlos.
 - Las rutas de solo lectura (`/api/data`, `/api/history`, `/api/export`, `/chart`) siguen sin auth.
 
 ## Actualización de firmware
