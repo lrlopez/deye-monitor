@@ -28,6 +28,7 @@
 #include "sht4x.h"
 #include "data_age.h"
 #include "wifi_attempt.h"
+#include "telegram_retry.h"
 #include <ArduinoJson.h>
 
 // Misma zona horaria que config.h (TIMEZONE)
@@ -229,6 +230,40 @@ void test_wifi_attempt_ignores_own_disconnect() {
     TEST_ASSERT_EQUAL(WA_WAIT, a.tick(1000 + 5 * WIFI_ATTEMPT_RETRY_MS));
     a.on_disconnect(2);                 // un fallo de verdad sí se reintenta
     TEST_ASSERT_EQUAL(WA_BEGIN, a.tick(1000 + 6 * WIFI_ATTEMPT_RETRY_MS));
+}
+
+// Envíos de Telegram
+static HttpReplyWatch tg_reply(const char* text) {
+    HttpReplyWatch w;
+    w.on_write();
+    for (const char* p = text; *p; ++p) w.on_read(*p);
+    return w;
+}
+void test_tg_send_outcome() {
+    TEST_ASSERT_EQUAL(SEND_FAILED,  HttpReplyWatch().outcome(false));            // no llegó a conectar
+    TEST_ASSERT_EQUAL(SEND_UNKNOWN, tg_reply("").outcome(false));
+    TEST_ASSERT_EQUAL(SEND_UNKNOWN, tg_reply("HTTP/1.1 2").outcome(false));
+    TEST_ASSERT_EQUAL(SEND_OK,      tg_reply("HTTP/1.1 200 OK\r\n").outcome(false));   // cuerpo cortado
+    TEST_ASSERT_EQUAL(SEND_FAILED,  tg_reply("HTTP/1.1 400 Bad Request").outcome(false));
+    TEST_ASSERT_EQUAL(SEND_UNKNOWN, tg_reply("resto de otra respuesta 200").outcome(false));
+    TEST_ASSERT_EQUAL(SEND_OK,      tg_reply("").outcome(true));
+    HttpReplyWatch w = tg_reply("HTTP/1.1 500 Error");                             // segundo envío
+    w.on_write();
+    for (const char* p = "HTTP/1.1 200 OK"; *p; ++p) w.on_read(*p);
+    TEST_ASSERT_EQUAL(SEND_OK, w.outcome(false));
+}
+void test_tg_retry_limits() {
+    SendRetry r;
+    TEST_ASSERT_TRUE(r.due(0));
+    TEST_ASSERT_FALSE(r.fail(SEND_UNKNOWN, 1000));
+    TEST_ASSERT_FALSE(r.due(5999));
+    TEST_ASSERT_TRUE(r.due(6000));
+    TEST_ASSERT_FALSE(r.fail(SEND_UNKNOWN, 6000));
+    TEST_ASSERT_TRUE(r.fail(SEND_UNKNOWN, 16000));               // dos repeticiones como mucho
+    r = SendRetry();
+    for (int i = 1; i < 13; i++) TEST_ASSERT_FALSE(r.fail(SEND_FAILED, 0));
+    TEST_ASSERT_EQUAL_UINT32(300000, r.waitMs());
+    TEST_ASSERT_TRUE(r.fail(SEND_FAILED, 0));
 }
 
 void test_wifi_attempt_not_found_and_timeout() {
@@ -2383,6 +2418,8 @@ int main(int, char**) {
     RUN_TEST(test_frame_serial);
     RUN_TEST(test_wifi_attempt_wrong_password);
     RUN_TEST(test_wifi_attempt_not_found_and_timeout);
+    RUN_TEST(test_tg_send_outcome);
+    RUN_TEST(test_tg_retry_limits);
     RUN_TEST(test_wifi_attempt_ignores_own_disconnect);
     RUN_TEST(test_daily_block_fits_buffer);
     RUN_TEST(test_fw_version_parse);
