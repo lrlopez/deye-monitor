@@ -164,6 +164,11 @@ está bloqueada).
 
 ![Página de actualización con una versión nueva disponible](img/web-actualizacion-disponible.png)
 
+!!! warning "Si tienes la versión 4.12.0 o anterior"
+    Esas versiones no aceptan el certificado nuevo de GitHub y **Buscar actualización** falla. La primera
+    vez hay que [subir el fichero a mano](#subiendo-el-fichero-a-mano) desde `/update` o actualizar
+    [por cable](#por-cable). A partir de la 4.13.0 la búsqueda vuelve a funcionar.
+
 ### Desde GitHub (recomendado)
 
 1. En el bloque **Actualizar desde GitHub**, pulsa **Buscar actualización**. El equipo consulta las

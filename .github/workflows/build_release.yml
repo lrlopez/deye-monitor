@@ -204,6 +204,13 @@ jobs:
 
           ---
 
+          ### ⚠️ Monitores con la 4.12.0 o anterior
+
+          No aceptan el certificado nuevo de GitHub y **Buscar actualización** falla. Hay que subir el
+          fichero a mano una sola vez: descarga de aquí el `.bin` de tu placa, abre
+          `http://<ip-del-esp32>/update`, selecciónalo y pulsa **Actualizar**. Se conservan los ajustes y
+          el historial, y las siguientes actualizaciones vuelven a funcionar desde el propio monitor.
+
           ### 🔄 Actualización OTA (recomendado)
 
           1. Accede a `http://<ip-del-esp32>/update` desde tu navegador

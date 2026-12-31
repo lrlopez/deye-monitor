@@ -6,6 +6,13 @@ Compatible con **ESP32-S3** (pantalla 480×272 px) y **ESP32-P4** (pantallas Gui
 
 > 📖 **Manual de usuario** (con capturas): [web](https://lrlopez.github.io/deye-monitor/), y PDF y ZIP descargables en cada [release](https://github.com/lrlopez/deye-monitor/releases). Fuente en [`docs/manual`](docs/manual).
 
+> ⚠️ **¿Tu monitor tiene la versión 4.12.0 o anterior?** No acepta el certificado nuevo de GitHub, así que **Buscar actualización** falla. Hay que subir el fichero a mano **una sola vez**:
+>
+> 1. Descarga de la [última release](https://github.com/lrlopez/deye-monitor/releases/latest) el `.bin` de tu placa (`deye_monitor_<placa>_<versión>.bin`).
+> 2. Abre `http://<ip-del-monitor>/update` (pide la clave web, que se define en la pantalla, en Configuración → Seguridad), selecciona el fichero y pulsa **Actualizar**. Se conservan los ajustes y el historial.
+>
+> A partir de la 4.13.0, las actualizaciones se vuelven a buscar e instalar desde el propio monitor.
+
 ---
 
 ## 📋 Tabla de contenidos
@@ -506,6 +513,8 @@ La historia horaria completa reside en PSRAM, por lo que **la generación de gr�
 
 ## ⚙️ Instalación y configuración
 
+**Sin compilar nada:** conecta la placa por USB y abre la [página de instalación](https://lrlopez.github.io/deye-monitor/instalar/) con Chrome, Edge o Firefox (151 o posterior) en un ordenador. Identifica la placa e instala la última versión estable, desde cero o conservando los ajustes. Para compilar el firmware tú mismo, sigue estos pasos.
+
 ### 1. Prerrequisitos
 
 - [PlatformIO](https://platformio.org/) (extensión VS Code o CLI)
@@ -649,6 +658,8 @@ En el monitor serie deberías ver:
 ## 🔄 Actualización OTA
 
 ### Desde el navegador
+
+> ⚠️ Con la versión 4.12.0 o anterior solo funciona la subida a mano, por el [cambio de certificado de GitHub](#-deye-monitor).
 
 1. Accede a `http://<ip-del-esp32>/update`
 2. Si hay contraseña configurada, el navegador pedirá usuario `admin` y la contraseña (ver [Panel de administración web](#-panel-de-administración-web))
